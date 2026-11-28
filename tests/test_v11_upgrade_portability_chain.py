@@ -26,7 +26,7 @@ from news_bulletin_playlist.managed_state import (
 )
 from news_bulletin_playlist.playlist_bundle import (
     inspect_playlist_bundle,
-    inspect_playlist_bundle_v2,
+    inspect_playlist_bundle_v3,
 )
 from news_bulletin_playlist.playlist_import import PlaylistImportError, PlaylistImportService
 from news_bulletin_playlist.portable_playlists import PlaylistExportService, PortableCoverLoader
@@ -181,7 +181,7 @@ def test_four_legacy_playlists_and_all_sources_remain_portable_after_v11(
 
 
 @pytest.mark.parametrize("schema", [6, 7, 8, 9, 10])
-def test_four_direct_upgrade_zip_v2_imports_preserve_owner_template_closure_offline(
+def test_four_direct_upgrade_zip_v3_imports_preserve_owner_template_closure_offline(
     tmp_path: Path, schema: int
 ) -> None:
     """Recover all four independently, including dormant owner policy, without Spotify."""
@@ -199,8 +199,8 @@ def test_four_direct_upgrade_zip_v2_imports_preserve_owner_template_closure_offl
         fingerprint, _, identity = exporter.preparation("managed", str(playlist.id))
         assert identity is None
         exporter.prepare("managed", str(playlist.id), fingerprint, acknowledge_v9=True)
-        _, payload = exporter.export("managed", str(playlist.id), version=2)
-        bundle = inspect_playlist_bundle_v2(payload)
+        _, payload = exporter.export("managed", str(playlist.id), version=3)
+        bundle = inspect_playlist_bundle_v3(payload)
         assert bundle.template is not None
         assert bundle.template_jpeg is not None
         assert bundle.template_attribution is not None
@@ -222,13 +222,13 @@ def test_four_direct_upgrade_zip_v2_imports_preserve_owner_template_closure_offl
     )
     created = []
     for original_playlist, bundle, payload in archives:
-        preview = import_service.preview_v2(payload)
+        preview = import_service.preview_linked(payload)
         assert not preview.blocked, preview.reason
         assert preview.owner_template is not None
         assert len(preview.owner_template.duration_policy.exceptions) == len(
             bundle.template.duration_policy.exceptions
         )
-        result = import_service.apply_v2(payload, preview.sources.fingerprint)
+        result = import_service.apply_linked(payload, preview.sources.fingerprint)
         assert result.created_sources == preview.sources.creates
         created.append(result)
         assert not fresh.load_readonly().playlists
@@ -278,10 +278,10 @@ def test_four_direct_upgrade_zip_v2_imports_preserve_owner_template_closure_offl
         assert import_service.covers.load(owner.cover_id)[0] == original_bundle.template_jpeg
 
 
-def test_v2_reuses_promoted_historical_custom_source_with_original_identity(
+def test_linked_v3_reuses_promoted_historical_custom_source_with_original_identity(
     tmp_path: Path,
 ) -> None:
-    """A legacy custom station is reused by ZIP v2 from the owner catalog, not duplicated."""
+    """A legacy custom station is reused by ZIP v3 from the owner catalog, not duplicated."""
     donor_parent = tmp_path / "donor-dataset"
     recipient_parent = tmp_path / "recipient-dataset"
     donor_parent.mkdir()
@@ -313,8 +313,8 @@ def test_v2_reuses_promoted_historical_custom_source_with_original_identity(
     fingerprint, _, identity = exporter.preparation("managed", playlist_id)
     assert identity is None
     exporter.prepare("managed", playlist_id, fingerprint, acknowledge_v9=True)
-    _, archive = exporter.export("managed", playlist_id, version=2)
-    bundle = inspect_playlist_bundle_v2(archive)
+    _, archive = exporter.export("managed", playlist_id, version=3)
+    bundle = inspect_playlist_bundle_v3(archive)
     assert station.spotify_show_id in {
         record.source.external_references[0].external_id
         for record in bundle.sources
@@ -332,14 +332,14 @@ def test_v2_reuses_promoted_historical_custom_source_with_original_identity(
         ProvisioningJournal(recipient / "managed-playlist-provisioning.json"),
         PortableCoverLoader(recipient),
     )
-    plan = importer.preview_v2(archive)
+    plan = importer.preview_linked(archive)
     historical = next(
         row for row in plan.sources.rows if row.spotify_show_id == station.spotify_show_id
     )
     assert historical.status == "identical"
     assert historical.local_id == station.id
     assert not plan.blocked
-    result = importer.apply_v2(archive, plan.sources.fingerprint)
+    result = importer.apply_linked(archive, plan.sources.fingerprint)
     assert result.created_sources == 0
     assert restored.load_readonly().playlists == before.playlists
     assert len(restored.catalog.sources) == 14
@@ -348,7 +348,7 @@ def test_v2_reuses_promoted_historical_custom_source_with_original_identity(
 
 
 @pytest.mark.parametrize("schema", [6, 7, 8, 9, 10])
-def test_v2_round_trip_keeps_nonempty_historical_duration_exception_and_show_identity(
+def test_linked_v3_round_trip_keeps_nonempty_historical_duration_exception_and_show_identity(
     tmp_path: Path, schema: int
 ) -> None:
     """A dormant exact-time override is real data, not an empty 0 == 0 assertion."""
@@ -374,8 +374,8 @@ def test_v2_round_trip_keeps_nonempty_historical_duration_exception_and_show_ide
     fingerprint, _, portable_id = exporter.preparation("managed", playlist_id)
     if portable_id is None:
         exporter.prepare("managed", playlist_id, fingerprint, acknowledge_v9=True)
-    _, archive = exporter.export("managed", playlist_id, version=2)
-    bundle = inspect_playlist_bundle_v2(archive)
+    _, archive = exporter.export("managed", playlist_id, version=3)
+    bundle = inspect_playlist_bundle_v3(archive)
     assert bundle.template is not None
     assert bundle.template.duration_policy.exceptions == original_exception
     assert (donor / "managed-state.json").read_bytes() == old_bytes
@@ -389,9 +389,9 @@ def test_v2_round_trip_keeps_nonempty_historical_duration_exception_and_show_ide
         ProvisioningJournal(recipient / "managed-playlist-provisioning.json"),
         PortableCoverLoader(recipient),
     )
-    plan = importer.preview_v2(archive)
+    plan = importer.preview_linked(archive)
     assert not plan.blocked, plan.reason
-    result = importer.apply_v2(archive, plan.sources.fingerprint)
+    result = importer.apply_linked(archive, plan.sources.fingerprint)
     template = next(t for t in restored.catalog.playlists if str(t.id) == result.owner_template_id)
     assert len(template.duration_policy.exceptions) == 1
     mapped = template.duration_policy.exceptions[0]

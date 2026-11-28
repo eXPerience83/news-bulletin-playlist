@@ -298,34 +298,40 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
     for _ in range(8):
         session = manager.create_session(now=now)
         ids.append(session)
-        manager.stage_source_import(session, document, "fingerprint", now=now, kind="playlist")
+        manager.stage_source_import(session, document, "fingerprint", now=now, kind="playlist-v3")
     session = manager.create_session(now=now)
     with pytest.raises(SourceImportCapacityError):
-        manager.stage_source_import(session, document, "fp", now=now, kind="playlist")
-    context = manager.stage_source_import(ids[0], document, "fp", now=now, kind="playlist")
+        manager.stage_source_import(session, document, "fp", now=now, kind="playlist-v3")
+    context = manager.stage_source_import(ids[0], document, "fp", now=now, kind="playlist-v3")
     assert manager.take_source_import(ids[0], context.preview_id, now=now) is None
     assert (
         manager.take_source_import(
-            ids[0], context.preview_id, now=now + timedelta(minutes=11), kind="playlist"
+            ids[0], context.preview_id, now=now + timedelta(minutes=11), kind="playlist-v3"
         )
         is None
     )
     source = manager.stage_source_import(
         ids[0], export_sources((BUILTIN_CATALOG.sources[0],)), "fp", now=now
     )
-    assert manager.take_source_import(ids[0], source.preview_id, now=now, kind="playlist") is None
+    assert (
+        manager.take_source_import(ids[0], source.preview_id, now=now, kind="playlist-v3")
+        is None
+    )
     assert manager.take_source_import(ids[0], source.preview_id, now=now) == source
 
-    # ZIP v2 has a larger bounded session payload and cannot be consumed
-    # by a ZIP v1 apply route (nor can v1 be consumed by v2).
-    v2_document = b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1)
-    v2_context = manager.stage_source_import(ids[0], v2_document, "fp", now=now, kind="playlist-v2")
+    # Retain the 2 MiB v3 session bound and reject retired kinds.
+    v3_document = b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1)
+    v3_context = manager.stage_source_import(ids[0], v3_document, "fp", now=now, kind="playlist-v3")
+    for retired in ("playlist", "playlist-v2"):
+        assert (
+            manager.take_source_import(ids[0], v3_context.preview_id, now=now, kind=retired)
+            is None
+        )
+        with pytest.raises(ValueError, match="size"):
+            manager.stage_source_import(ids[0], document, "fp", now=now, kind=retired)
     assert (
-        manager.take_source_import(ids[0], v2_context.preview_id, now=now, kind="playlist") is None
-    )
-    assert (
-        manager.take_source_import(ids[0], v2_context.preview_id, now=now, kind="playlist-v2")
-        == v2_context
+        manager.take_source_import(ids[0], v3_context.preview_id, now=now, kind="playlist-v3")
+        == v3_context
     )
     with pytest.raises(ValueError, match="size"):
         manager.stage_source_import(
@@ -333,7 +339,7 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
             b"x" * (MAX_PLAYLIST_ZIP_V2_BYTES + 1),
             "fp",
             now=now,
-            kind="playlist-v2",
+            kind="playlist-v3",
         )
 
 

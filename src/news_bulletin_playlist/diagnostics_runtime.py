@@ -63,10 +63,10 @@ from news_bulletin_playlist.playlist_bundle import PlaylistBundleError, inspect_
 from news_bulletin_playlist.playlist_import import PlaylistImportError, PlaylistImportService
 from news_bulletin_playlist.playlist_import_web import (
     imported_draft_editor,
+    preview_linked_page,
     preview_page,
-    preview_v2_page,
+    result_linked_page,
     result_page,
-    result_v2_page,
     upload_page,
 )
 from news_bulletin_playlist.portable_playlist_metadata import parse_exception, strict_json
@@ -410,19 +410,21 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                     return
                 linked = inspect_playlist_bundle_v3(document).template is not None
                 if linked:
-                    planned_v2 = service.preview_v2(document, version=version)
+                    planned_linked = service.preview_linked(document)
                     staged = security.stage_playlist_import(
-                        document, planned_v2.sources.fingerprint, version=version
+                        document, planned_linked.sources.fingerprint
                     )
-                    page = preview_v2_page(
-                        planned_v2, staged.preview_id, security.issue_csrf_token()
+                    page = preview_linked_page(
+                        planned_linked, staged.preview_id, security.issue_csrf_token()
                     )
                 else:
-                    planned_v1 = service.preview(document, version=version)
+                    planned_standalone = service.preview(document, version=version)
                     staged = security.stage_playlist_import(
-                        document, planned_v1.sources.fingerprint, version=version
+                        document, planned_standalone.sources.fingerprint
                     )
-                    page = preview_page(planned_v1, staged.preview_id, security.issue_csrf_token())
+                    page = preview_page(
+                        planned_standalone, staged.preview_id, security.issue_csrf_token()
+                    )
                 self._reply(HTTPStatus.OK, page)
                 return
             form = self._read_form(max_bytes=limit)
@@ -450,7 +452,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             preview_id = single_form_value(form, "preview_id")
             if re.fullmatch(r"[A-Za-z0-9_-]{20,128}", preview_id) is None:
                 raise ValueError("Invalid preview reference")
-            context = security.take_playlist_import(preview_id, version=version)
+            context = security.take_playlist_import(preview_id)
             if context is None:
                 raise PlaylistImportError("Preview expired or unavailable; upload a new preview")
             if linked:
@@ -462,7 +464,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                     raise ValueError("Invalid linked ZIP v3 confirmation fields")
                 action = single_form_value(form, "action")
                 if action == "cancel":
-                    self._reply(HTTPStatus.OK, result_v2_page(None, version=version))
+                    self._reply(HTTPStatus.OK, result_linked_page(None))
                     return
                 if (
                     action != "apply"
@@ -470,13 +472,12 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                     or form.get("ack_schema", ["0"]) not in (["0"], ["1"])
                 ):
                     raise ValueError("Explicit linked ZIP v3 confirmation is required")
-                result_v2 = service.apply_v2(
+                result_linked = service.apply_linked(
                     context.document,
                     context.fingerprint,
                     confirm_schema=form.get("ack_schema") == ["1"],
-                    version=version,
                 )
-                self._reply(HTTPStatus.OK, result_v2_page(result_v2, version=version))
+                self._reply(HTTPStatus.OK, result_linked_page(result_linked))
                 return
             decisions = {
                 int(k.removeprefix("decision_")): v[0]
