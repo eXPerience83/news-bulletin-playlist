@@ -94,7 +94,7 @@ def render_managed_admin_page(
                 )
                 for template in snapshot.available_templates
             )
-            or '<p class="empty">No additional built-in playlists are available.</p>'
+            or '<p class="empty">No additional playlist templates are available.</p>'
         )
     custom_sources = frozenset(source.id for source in state.sources)
     drafts = (
@@ -135,7 +135,7 @@ def render_managed_admin_page(
         "Export owner inventory</a></p>"
         '<p class="muted">Includes all saved owner templates, sources and template artwork, '
         "including unused records. Does not include playlists or operational history.</p>"
-        '<div class="admin-grid">'
+        '<details><summary>Manage saved owner templates</summary><div class="admin-grid">'
         + "".join(
             _owner_template_edit_form(
                 template,
@@ -151,7 +151,7 @@ def render_managed_admin_page(
             )
             for template in catalog.playlists
         )
-        + "</div></section>"
+        + "</div></details></section>"
         if owner_catalog_editable
         else ""
     )
@@ -236,7 +236,10 @@ def render_managed_admin_page(
   </div></div>
   <p class="muted">Choose an example to create a local draft only. Sources must first be imported
      separately from their JSON presets. No Spotify destination is created.</p>
-  <div class="admin-grid">{examples}</div>
+  <details>
+    <summary>Browse optional examples ({len(snapshot.playlist_examples)})</summary>
+    <div class="admin-grid">{examples}</div>
+  </details>
 </section>
 <section class="section admin-section" aria-labelledby="available-playlists-heading">
   <div class="section-head">
@@ -245,8 +248,11 @@ def render_managed_admin_page(
       <h2 id="available-playlists-heading">Available playlists</h2>
     </div>
   </div>
-  <p class="muted">Review the built-in defaults before creating a Spotify playlist.</p>
-  <div class="admin-grid">{available}</div>
+  <p class="muted">Review saved defaults before creating a Spotify playlist.</p>
+  <details>
+    <summary>Browse available templates ({len(snapshot.available_templates)})</summary>
+    <div class="admin-grid">{available}</div>
+  </details>
 </section>
 {owned_templates}
 """,
@@ -491,9 +497,13 @@ def _managed_card(
       <p>{status_label} {result}</p>
       <p><a href="{html.escape(spotify_url, quote=True)}" target="_blank"
             rel="noopener noreferrer">Open in Spotify</a></p>
-      <p class="muted">Spotify metadata/cover sync is independent from bulletin policy changes.</p>
+      <p class="muted">{len(playlist.source_ids)} assigned sources ·
+         {playlist.retention_hours} h retention · max {playlist.max_episodes} episodes</p>
     </div>
   </div>
+  {portable_controls("managed", str(playlist.id), playlist.portable_id)}
+  <details>
+    <summary>Edit playlist settings</summary>
   <form method="post" action="/admin/playlists/update">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
@@ -512,7 +522,10 @@ def _managed_card(
             inspection_hold,
         )
     }
-  {portable_controls("managed", str(playlist.id), playlist.portable_id)}
+  </details>
+  <details>
+    <summary>Spotify management</summary>
+    <p class="muted">Metadata/cover sync is independent from bulletin policy changes.</p>
   <form method="post" action="/admin/playlists/sync">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
@@ -525,6 +538,7 @@ def _managed_card(
       Stop managing (keep Spotify playlist)
     </button>
   </form>
+  </details>
 </article>
 """
 
@@ -557,7 +571,7 @@ def _template_card(
     {_cover_image(template.cover_id, template.display_name)}
     <div>
       <h3>{html.escape(template.display_name)}</h3>
-      <p>{status_badge("Built-in template", tone="muted")}</p>
+      <p>{status_badge("Saved template", tone="muted")}</p>
       <p class="muted">Creates a Spotify playlist and uploads the bundled cover when permitted.</p>
     </div>
   </div>
@@ -892,6 +906,9 @@ def _custom_draft_card(
       <p class="muted">Local ID: <code>{html.escape(str(draft.id))}</code></p>
     </div>
   </div>
+  {portable_controls("draft", str(draft.id), draft.portable_id)}
+  <details>
+    <summary>Edit draft settings</summary>
   {editor}
   {
         _ordering_form(
@@ -903,11 +920,14 @@ def _custom_draft_card(
             inspection_hold,
         )
     }
-  {portable_controls("draft", str(draft.id), draft.portable_id)}
   {upload_form}
+  </details>
+  <details>
+    <summary>Draft management and publishing</summary>
   {publish}
   {relink}
   {delete_control}
+  </details>
 </article>
 """
 
