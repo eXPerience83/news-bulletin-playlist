@@ -330,19 +330,18 @@ def test_admin_html_never_echoes_raw_cycle_errors(tmp_path: Path) -> None:
     assert f"{len(managed.source_ids)} assigned sources" in playlists
 
 
-def test_playlist_portability_controls_keep_legacy_routes_collapsed() -> None:
+def test_playlist_portability_controls_expose_only_v3() -> None:
     from news_bulletin_playlist.playlist_import_web import upload_page
     from news_bulletin_playlist.portable_playlists_web import portable_controls
 
     controls = portable_controls("managed", "test", "portable")
-    assert controls.index("Export complete ZIP v3") < controls.index("Legacy export formats")
-    assert "<details><summary>Legacy export formats</summary>" in controls
-    assert "version=2" in controls and "version=3" in controls
+    assert "Export complete ZIP v3" in controls
+    assert "version=2" not in controls and "version=3" in controls
+    assert controls.count("/admin/playlists/export.zip?") == 1
     for held in (False, True):
         body = upload_page("csrf", inspection_hold=held).decode()
         assert_valid_admin_html(body)
-        assert "<details><summary>Legacy import formats (ZIP v1/v2)</summary>" in body
         assert 'action="/admin/playlists/import/v3/preview"' in body
-        assert 'action="/admin/playlists/import/v2/preview"' in body
-        assert 'action="/admin/playlists/import/preview"' in body
-        assert body.count("required disabled") == (3 if held else 0)
+        assert 'action="/admin/playlists/import/v2/preview"' not in body
+        assert 'action="/admin/playlists/import/preview"' not in body
+        assert body.count("required disabled") == (1 if held else 0)

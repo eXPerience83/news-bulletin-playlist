@@ -72,7 +72,14 @@ def _unpack(payload):
 
 
 def donor(
-    tmp_path, *, template=None, playlist=None, draft=None, catalog=BUILTIN_CATALOG, state=None
+    tmp_path,
+    *,
+    template=None,
+    playlist=None,
+    draft=None,
+    catalog=BUILTIN_CATALOG,
+    state=None,
+    version=1,
 ):
     root = tmp_path / "donor"
     root.mkdir(exist_ok=True)
@@ -88,7 +95,7 @@ def donor(
     service = _service(root, state, catalog=catalog)
     kind = "draft" if draft is not None else "managed"
     id_ = str(draft.id if draft is not None else state.playlists[0].id)
-    return service.export(kind, id_)[1]
+    return service.export(kind, id_, version=version)[1]
 
 
 def rewrite(document, edit=None, *, names=None, compression=0, duplicate=False, info_edit=None):

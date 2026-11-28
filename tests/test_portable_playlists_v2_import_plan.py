@@ -467,8 +467,8 @@ def test_v2_multiple_playlists_reuse_identical_owner_sources_without_duplication
     assert not _root.joinpath("managed-state.json").exists()
 
 
-def _v2_http_preview(server, cookie, document, *, version=2):
-    """Session-bound ZIP v2 multipart preview, using the actual Admin handler."""
+def _v2_http_preview(server, cookie, document, *, version=3):
+    """Session-bound ZIP v3 multipart preview, using the actual Admin handler."""
     upload = _request(server, "GET", "/admin/playlists/import", cookie=cookie)[2]
     media_type, body = _multipart(_csrf(upload), document, media_type="application/zip")
     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
@@ -497,8 +497,8 @@ def _v2_http_confirmation(page, *, confirm=True):
     return values
 
 
-def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
-    document, template = _donor(tmp_path)
+def test_v3_admin_preview_offline_apply_and_inspection_hold(tmp_path):
+    document, template = _donor(tmp_path, version=3)
     root, store, _importer = _receiver(tmp_path)
     with _server(root) as (server, client, _legacy):
         handler = server.RequestHandlerClass
@@ -513,7 +513,7 @@ def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
         status, preview = _v2_http_preview(server, cookie, document)
         assert status == 200, preview
         assert_valid_admin_html(preview.decode())
-        assert b"Apply offline ZIP v2 import" in preview
+        assert b"Apply offline ZIP v3 import" in preview
         assert b"complete duration exceptions" in preview
         assert b"Spotify" in preview
         assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == original
@@ -523,7 +523,7 @@ def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
         status, _, body = _request(
             server,
             "POST",
-            "/admin/playlists/import/v2/apply",
+            "/admin/playlists/import/v3/linked/apply",
             cookie=cookie,
             form=_v2_http_confirmation(preview, confirm=False),
         )
@@ -535,13 +535,13 @@ def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
         status, _, result = _request(
             server,
             "POST",
-            "/admin/playlists/import/v2/apply",
+            "/admin/playlists/import/v3/linked/apply",
             cookie=cookie,
             form=_v2_http_confirmation(preview),
         )
         assert status == 200, result
         assert_valid_admin_html(result.decode())
-        assert b"ZIP v2 offline import complete" in result
+        assert b"ZIP v3 offline import complete" in result
         assert b"Spotify was not contacted" in result
         assert len(store.catalog.sources) == len(template.default_source_ids)
         assert len(store.catalog.playlists) == 1
@@ -555,7 +555,7 @@ def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
         status, duplicate = _v2_http_preview(server, cookie, document)
         assert status == 200, duplicate
         assert b"Portable identity already exists" in duplicate
-        assert b"Apply offline ZIP v2 import" not in duplicate
+        assert b"Apply offline ZIP v3 import" not in duplicate
         assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == after
 
         # A held process can display this imported draft but cannot write it
@@ -578,7 +578,7 @@ def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
             connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
             connection.request(
                 "POST",
-                "/admin/playlists/import/v2/preview",
+                "/admin/playlists/import/v3/preview",
                 body=body,
                 headers={"Cookie": cookie, "Content-Type": media_type},
             )
@@ -595,8 +595,8 @@ def test_v2_admin_preview_offline_apply_and_inspection_hold(tmp_path):
             handler.inspection_hold = False
 
 
-def test_v2_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
-    data, _ = _donor(tmp_path)
+def test_v3_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
+    data, _ = _donor(tmp_path, version=3)
     root = tmp_path / "old-receiver"
     root.mkdir()
     from news_bulletin_playlist.managed_state import ManagedStateStore
@@ -623,15 +623,15 @@ def test_v2_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
         status, page = _v2_http_preview(server, cookie, data)
         assert status == 200
         assert b'name="ack_schema"' in page
-        assert b"schema v10" in page
+        assert b"schema v11" in page
         status, _, rejected = _request(
             server,
             "POST",
-            "/admin/playlists/import/v2/apply",
+            "/admin/playlists/import/v3/linked/apply",
             cookie=cookie,
             form=_v2_http_confirmation(page),
         )
-        assert status == 409 and b"schema v10" in rejected
+        assert status == 409 and b"schema v11" in rejected
         assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
         assert {
             path.relative_to(covers): path.read_bytes()
@@ -646,13 +646,13 @@ def test_v2_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
         status, _, result = _request(
             server,
             "POST",
-            "/admin/playlists/import/v2/apply",
+            "/admin/playlists/import/v3/linked/apply",
             cookie=cookie,
             form=confirmed,
         )
         assert status == 200, result
-        assert b"ZIP v2 offline import complete" in result
-        assert open_managed_state_store(root).load_readonly().schema_version == 10
+        assert b"ZIP v3 offline import complete" in result
+        assert open_managed_state_store(root).load_readonly().schema_version == 11
         assert not client.calls
 
 

@@ -76,7 +76,25 @@ schema-11 authority is a no-op; ordinary reads/startup do not normalize older
 overlays. This is a forward-only schema adoption; use the offline dataset
 backup for rollback, not an older writer.
 
-## ZIP v2 Admin workflow (integration branch #646; not yet released)
+## Runtime playlist ZIP support — v3 only (#667)
+
+Following the successful real portable recovery rehearsal on 28 November 2026,
+Admin exports playlist ZIP v3 by default and accepts only v3 playlist uploads.
+Explicit older export versions return HTTP 400; retired v1/v2 import routes
+return HTTP 410 after authentication (inspection hold still returns HTTP 423).
+Source JSON v1, owner-inventory JSON v1 and the configuration-v1 ZIP envelope
+are independent formats and remain supported. The linked and standalone v3
+preview/apply paths retain separate confirmation and full Apply revalidation.
+
+Historical playlist ZIPs need the last compatible bridge image for offline
+conversion. Keep the immutable image
+`ghcr.io/experience83/news-bulletin-playlist:sha-bb91f68e317c7cfb5e921dd557ac0ea825463080`
+(digest `sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a`).
+Do not use a bridge to downgrade an already upgraded live dataset. The older
+sections below describe historical compatibility contracts, not current Admin
+routes. Internal legacy codec tests remain until the separate removal pass.
+
+## ZIP v2 Admin workflow (historical bridge only; integration #646)
 
 Admin offers an explicit **complete ZIP v2** download for objects with a prepared
 portable identity via `/admin/playlists/export.zip?kind=...&id=...&version=2`.
