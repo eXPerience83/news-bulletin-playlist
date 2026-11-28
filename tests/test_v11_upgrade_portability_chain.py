@@ -339,8 +339,16 @@ def test_linked_v3_reuses_promoted_historical_custom_source_with_original_identi
     assert historical.status == "identical"
     assert historical.local_id == station.id
     assert not plan.blocked
-    result = importer.apply_linked(archive, plan.sources.fingerprint)
+    assert before.schema_version == 10
+    assert plan.sources.schema_version == 10
+    authority = recipient / "managed-state-v11.json"
+    original_authority = authority.read_bytes()
+    with pytest.raises(PlaylistImportError, match="schema v11"):
+        importer.apply_linked(archive, plan.sources.fingerprint)
+    assert authority.read_bytes() == original_authority
+    result = importer.apply_linked(archive, plan.sources.fingerprint, confirm_schema=True)
     assert result.created_sources == 0
+    assert restored.load_readonly().schema_version == 11
     assert restored.load_readonly().playlists == before.playlists
     assert len(restored.catalog.sources) == 14
     assert sum(source.id == station.id for source in restored.catalog.sources) == 1
