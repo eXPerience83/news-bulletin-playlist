@@ -41,27 +41,8 @@ Maximum 2 MiB; preview is read-only.</p>
 <input type="file" name="document" accept=".zip,application/zip" required{disabled}>
 </label>
 <button class="button button-primary" type="submit"{disabled}>Preview ZIP v3</button></form>
-<details><summary>Legacy import formats (ZIP v1/v2)</summary>
-<h2>Import complete playlist ZIP v2</h2>
-<p>For older exports only. Use ZIP v3 for new exports.
-Maximum 2 MiB; preview is read-only and never contacts Spotify.</p>
-<form method="post" action="/admin/playlists/import/v2/preview" enctype="multipart/form-data">
-<input type="hidden" name="csrf_token" value="{html.escape(csrf, quote=True)}">
-<label>ZIP v2 package
-<input type="file" name="document" accept=".zip,application/zip" required{disabled}>
-</label>
-<button class="button button-primary" type="submit"{disabled}>Preview ZIP v2</button></form>
-<h2>Legacy playlist ZIP v1</h2>
-<p>Maximum 1 MiB. Preview validates everything without writing files.</p>
-<form method="post" action="/admin/playlists/import/preview" enctype="multipart/form-data">
-<input type="hidden" name="csrf_token" value="{html.escape(csrf, quote=True)}">
-<label>Playlist ZIP
-<input type="file"
-name="document" accept=".zip,application/zip"
-required{disabled}>
-</label>
-<button class="button button-primary" type="submit"{disabled}>Preview import</button></form>
-</details>''',
+<p>ZIP v1/v2 exports require the previous compatible release for offline conversion.
+Source JSON v1 and complete configuration ZIP are separate formats.</p>''',
     )
 
 

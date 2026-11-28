@@ -71,7 +71,6 @@ from news_bulletin_playlist.playlist_import_web import (
 )
 from news_bulletin_playlist.portable_playlist_metadata import parse_exception, strict_json
 from news_bulletin_playlist.portable_playlists import (
-    MAX_PLAYLIST_ZIP_BYTES,
     MAX_PLAYLIST_ZIP_V2_BYTES,
     PlaylistExportError,
     PlaylistExportService,
@@ -307,6 +306,16 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             "/admin/playlists/import/apply",
             "/admin/playlists/import/v2/preview",
             "/admin/playlists/import/v2/apply",
+        }:
+            # Reject bookmarked legacy endpoints without reading their bodies,
+            # opening a store, or consuming an import preview.
+            self.close_connection = True
+            if self._require_admin() is not None:
+                self._source_error(
+                    HTTPStatus.GONE, "Legacy playlist ZIP v1/v2 is retired; use ZIP v3"
+                )
+            return
+        if path in {
             "/admin/playlists/import/v3/preview",
             "/admin/playlists/import/v3/apply",
             "/admin/playlists/import/v3/linked/apply",
@@ -366,13 +375,9 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                 raise ValueError("Invalid playlist import headers")
             preview = path.endswith("/preview")
             edit = path.endswith("/update")
-            version = 1
-            if path.startswith("/admin/playlists/import/v3/"):
-                version = 3
-            elif path.startswith("/admin/playlists/import/v2/"):
-                version = 2
-            linked = version == 2 or path.endswith("/linked/apply")
-            document_limit = MAX_PLAYLIST_ZIP_V2_BYTES if version >= 2 else MAX_PLAYLIST_ZIP_BYTES
+            version = 3
+            linked = path.endswith("/linked/apply")
+            document_limit = MAX_PLAYLIST_ZIP_V2_BYTES
             limit = document_limit + 8192 if preview else 2 * 1024 * 1024 if edit else 4096
             length = int(lengths[0])
             if not 0 < length <= limit:
@@ -403,8 +408,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                         HTTPStatus.FORBIDDEN, "Administration form validation failed"
                     )
                     return
-                if version == 3:
-                    linked = inspect_playlist_bundle_v3(document).template is not None
+                linked = inspect_playlist_bundle_v3(document).template is not None
                 if linked:
                     planned_v2 = service.preview_v2(document, version=version)
                     staged = security.stage_playlist_import(
@@ -455,7 +459,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                     {"csrf_token", "preview_id", "action", "confirm"},
                     {"csrf_token", "preview_id", "action", "confirm", "ack_schema"},
                 ):
-                    raise ValueError("Invalid ZIP v2 confirmation fields")
+                    raise ValueError("Invalid linked ZIP v3 confirmation fields")
                 action = single_form_value(form, "action")
                 if action == "cancel":
                     self._reply(HTTPStatus.OK, result_v2_page(None, version=version))
@@ -465,7 +469,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                     or form.get("confirm") != ["1"]
                     or form.get("ack_schema", ["0"]) not in (["0"], ["1"])
                 ):
-                    raise ValueError("Explicit ZIP v2 confirmation is required")
+                    raise ValueError("Explicit linked ZIP v3 confirmation is required")
                 result_v2 = service.apply_v2(
                     context.document,
                     context.fingerprint,
@@ -498,7 +502,10 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             )
             self._reply(HTTPStatus.OK, result_page(result))
         except PlaylistBundleError as exc:
-            self._source_error(HTTPStatus.BAD_REQUEST, str(exc) + ". Nothing was installed")
+            self._source_error(
+                HTTPStatus.BAD_REQUEST,
+                str(exc) + ". Only playlist ZIP v3 is supported. Nothing was installed",
+            )
         except PlaylistImportError as exc:
             self._source_error(HTTPStatus.CONFLICT, str(exc))
         except UnsupportedSourceCapability:
@@ -711,12 +718,13 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                 raise ValueError
             if any(len(v) != 1 for v in values.values()):
                 raise ValueError
-            version_value = values.get("version", ["1"])[0]
-            if version_value not in {"1", "2", "3"}:
-                raise ValueError
             if "version" in values and not path.endswith("export.zip"):
                 raise ValueError
-            version = int(version_value)
+            version_value = values.get("version", ["3"])[0]
+            if version_value != "3":
+                self._source_error(HTTPStatus.BAD_REQUEST, "Only playlist ZIP v3 is supported")
+                return
+            version = 3
             kind, object_id = values["kind"][0], values["id"][0]
             service = self._playlist_export_service()
             if path.endswith("export.zip"):

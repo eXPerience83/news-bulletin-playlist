@@ -12,7 +12,8 @@ from _admin_http import request as _request
 from _file_snapshots import snapshot_files as _files
 from _html import assert_valid_admin_html
 from _multipart import import_upload as _multipart
-from _portable_playlist_fixtures import donor, rewrite
+from _playlist_template_fixtures import _draft
+from _portable_playlist_fixtures import UUID, donor, rewrite
 from _source_admin_http_fixtures import _server
 
 from news_bulletin_playlist.managed_state import ManagedState, ManagedStateStore
@@ -25,9 +26,14 @@ from news_bulletin_playlist.portable_playlists import (
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 
 ROOT = "/admin/playlists/import"
+V3 = ROOT + "/v3"
 
 
-def post(server, cookie, document, token, headers=None, *, path=ROOT + "/preview"):
+def _standalone(tmp_path):
+    return donor(tmp_path, draft=_draft(portable_id=UUID), version=3)
+
+
+def post(server, cookie, document, token, headers=None, *, path=V3 + "/preview"):
     kind, body = _multipart(token, document, media_type="application/zip")
     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
     extra = {"Content-Type": kind} | ({"Cookie": cookie} if cookie else {}) | (headers or {})
@@ -67,7 +73,7 @@ def preview(server, cookie, document):
 
 
 @pytest.mark.parametrize(
-    "path", [ROOT, ROOT + "/preview", ROOT + "/apply", "/admin/playlists/imported/update"]
+    "path", [ROOT, V3 + "/preview", V3 + "/apply", "/admin/playlists/imported/update"]
 )
 def test_authentication(tmp_path, path):
     with _server(tmp_path) as (server, _, store):
@@ -77,7 +83,7 @@ def test_authentication(tmp_path, path):
 
 
 def test_preview_is_readonly_and_apply_is_single_offline_commit(tmp_path, monkeypatch):
-    document = donor(tmp_path)
+    document = _standalone(tmp_path)
     with _server(tmp_path) as (server, client, store):
         store.save(ManagedState())
         cookie = _login(server)
@@ -87,7 +93,7 @@ def test_preview_is_readonly_and_apply_is_single_offline_commit(tmp_path, monkey
         _forbid_effects(monkeypatch, server.RequestHandlerClass.source_admin_service, server)
         page = preview(server, cookie, document)
         assert_valid_admin_html(page.decode())
-        assert b"schema v10" not in page or b"v9" in page
+        assert b"schema v11" not in page or b"v9" in page
         assert _files(tmp_path) == before and not client.calls
         saved = []
 
@@ -97,17 +103,17 @@ def test_preview_is_readonly_and_apply_is_single_offline_commit(tmp_path, monkey
 
         monkeypatch.setattr(ManagedStateStore, "save", save)
         status, headers, page = _request(
-            server, "POST", ROOT + "/apply", cookie=cookie, form=form(page)
+            server, "POST", V3 + "/apply", cookie=cookie, form=form(page)
         )
         assert status == 200, page
         assert headers["Cache-Control"] == "no-store"
-        assert len(saved) == 1 and saved[0].schema_version == 10
+        assert len(saved) == 1 and saved[0].schema_version == 11
         assert_valid_admin_html(page.decode())
         assert not client.calls
         after = _files(tmp_path)
         page = preview(server, cookie, document)
         assert b"identical" in page
-        assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form(page))[0] == 200
+        assert _request(server, "POST", V3 + "/apply", cookie=cookie, form=form(page))[0] == 200
         assert len(saved) == 1 and _files(tmp_path) == after
 
 
@@ -124,32 +130,32 @@ def test_preview_is_readonly_and_apply_is_single_offline_commit(tmp_path, monkey
     ],
 )
 def test_manipulated_apply_no_writes(tmp_path, change):
-    document = donor(tmp_path)
+    document = _standalone(tmp_path)
     with _server(tmp_path) as (server, _, store):
         store.save(ManagedState())
         cookie = _login(server)
         page = preview(server, cookie, document)
         before = _files(tmp_path)
-        assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form(page) | change)[
+        assert _request(server, "POST", V3 + "/apply", cookie=cookie, form=form(page) | change)[
             0
         ] in {400, 403, 409}
         assert _files(tmp_path) == before
 
 
 def test_sessions_stale_replay_and_cancel(tmp_path):
-    document = donor(tmp_path)
+    document = _standalone(tmp_path)
     with _server(tmp_path) as (server, _, store):
         store.save(ManagedState())
         a = _login(server)
         b = _login(server)
         page = preview(server, a, document)
-        assert _request(server, "POST", ROOT + "/apply", cookie=b, form=form(page))[0] == 403
+        assert _request(server, "POST", V3 + "/apply", cookie=b, form=form(page))[0] == 403
         other = preview(server, b, document)
         assert (
             _request(
                 server,
                 "POST",
-                ROOT + "/apply",
+                V3 + "/apply",
                 cookie=b,
                 form=form(other) | {"preview_id": form(page)["preview_id"]},
             )[0]
@@ -157,12 +163,12 @@ def test_sessions_stale_replay_and_cancel(tmp_path):
         )
         store.save(ManagedState(schema_version=7))
         before = _files(tmp_path)
-        assert _request(server, "POST", ROOT + "/apply", cookie=a, form=form(page))[0] == 409
+        assert _request(server, "POST", V3 + "/apply", cookie=a, form=form(page))[0] == 409
         assert _files(tmp_path) == before
         page = preview(server, a, document)
         values = form(page) | {"action": "cancel"}
-        assert _request(server, "POST", ROOT + "/apply", cookie=a, form=values)[0] == 200
-        assert _request(server, "POST", ROOT + "/apply", cookie=a, form=values)[0] == 403
+        assert _request(server, "POST", V3 + "/apply", cookie=a, form=values)[0] == 200
+        assert _request(server, "POST", V3 + "/apply", cookie=a, form=values)[0] == 403
         assert _files(tmp_path) == before
 
 
@@ -176,7 +182,7 @@ def test_unsupported_capabilities_shown_but_apply_blocked(tmp_path):
 
         m["files"]["sources.json"] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
-    document = rewrite(donor(tmp_path), edit)
+    document = rewrite(_standalone(tmp_path), edit)
     with _server(tmp_path) as (server, _, store):
         store.save(ManagedState())
         cookie = _login(server)
@@ -184,13 +190,13 @@ def test_unsupported_capabilities_shown_but_apply_blocked(tmp_path):
         page = preview(server, cookie, document)
         assert b"unsupported" in page and b"Apply import" not in page
         assert_valid_admin_html(page.decode())
-        assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form(page))[0] == 422
+        assert _request(server, "POST", V3 + "/apply", cookie=cookie, form=form(page))[0] == 422
         assert _files(tmp_path) == before
 
 
 def test_xss_and_oversized_upload(tmp_path):
     document = rewrite(
-        donor(tmp_path),
+        _standalone(tmp_path),
         lambda m, d: m["playlist"].update(display_name='<img src=x onerror="alert(1)">'),
     )
     with _server(tmp_path) as (server, _, store):
@@ -201,7 +207,13 @@ def test_xss_and_oversized_upload(tmp_path):
         token = _csrf(_request(server, "GET", ROOT, cookie=cookie)[2])
         before = _files(tmp_path)
         assert (
-            post(server, cookie, document, token, {"Content-Length": str(1024 * 1024 + 8193)})[0]
+            post(
+                server,
+                cookie,
+                document,
+                token,
+                {"Content-Length": str(MAX_PLAYLIST_ZIP_V2_BYTES + 8193)},
+            )[0]
             == 413
         )
         assert _files(tmp_path) == before
@@ -210,12 +222,12 @@ def test_xss_and_oversized_upload(tmp_path):
 def test_imported_editor_exact_seconds_exception_fields_and_no_oauth_activation(
     tmp_path, monkeypatch
 ):
-    document = donor(tmp_path)
+    document = _standalone(tmp_path)
     with _server(tmp_path) as (server, _, store):
         store.save(ManagedState())
         cookie = _login(server)
         page = preview(server, cookie, document)
-        assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form(page))[0] == 200
+        assert _request(server, "POST", V3 + "/apply", cookie=cookie, form=form(page))[0] == 200
         draft = store.load_readonly().templates[0]
         csrf = _csrf(_request(server, "GET", ROOT, cookie=cookie)[2])
         editor = imported_draft_editor(draft, csrf)
@@ -281,7 +293,7 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
 
     manager = AdminSessionManager()
     now = datetime.now(UTC)
-    document = donor(tmp_path)
+    document = _standalone(tmp_path)
     ids = []
     for _ in range(8):
         session = manager.create_session(now=now)
@@ -340,7 +352,7 @@ def test_expanded_form_reader_rejects_truncated_body():
 
 
 def test_import_and_edit_page_work_without_oauth_services(tmp_path, monkeypatch):
-    document = donor(tmp_path)
+    document = _standalone(tmp_path)
     with _server(tmp_path) as (server, _, store):
         store.save(ManagedState())
         owner = open_managed_state_store(tmp_path)
@@ -353,7 +365,7 @@ def test_import_and_edit_page_work_without_oauth_services(tmp_path, monkeypatch)
         monkeypatch.setattr(server.RequestHandlerClass, "managed_admin_service", None)
         monkeypatch.setattr(server.RequestHandlerClass, "source_admin_service", None)
         page = preview(server, cookie, document)
-        assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form(page))[0] == 200
+        assert _request(server, "POST", V3 + "/apply", cookie=cookie, form=form(page))[0] == 200
         draft = owner.load_readonly().templates[0]
         before = _files(tmp_path)
         status, headers, page = _request(
@@ -492,23 +504,48 @@ def test_browser_textarea_roundtrip_preserves_original_text(tmp_path, descriptio
     assert stored.description == draft.description and stored.display_name == draft.display_name
 
 
-def test_v2_upload_limit_is_2_mib_and_version_bound(tmp_path):
+def test_v3_upload_limit_is_2_mib(tmp_path):
     with _server(tmp_path) as (server, client, store):
         cookie = _login(server)
         original = _files(tmp_path)
-        # A ZIP larger than v1 but within v2 must reach its ZIP decoder;
-        # malformed bytes yield 400, not a misleading 413 size rejection.
         document = b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1)
         upload = _request(server, "GET", ROOT, cookie=cookie)[2]
-        status, _, _ = post(server, cookie, document, _csrf(upload), path=ROOT + "/preview")
-        assert status == 413
-        status, _, _ = post(server, cookie, document, _csrf(upload), path=ROOT + "/v2/preview")
+        status, _, _ = post(server, cookie, document, _csrf(upload))
         assert status == 400
         assert _files(tmp_path) == original and not client.calls
 
-        # Never accept a document above the v2 envelope budget.
         upload = _request(server, "GET", ROOT, cookie=cookie)[2]
         oversized = b"x" * (MAX_PLAYLIST_ZIP_V2_BYTES + 1)
-        status, _, _ = post(server, cookie, oversized, _csrf(upload), path=ROOT + "/v2/preview")
+        status, _, _ = post(server, cookie, oversized, _csrf(upload))
         assert status == 413
         assert _files(tmp_path) == original and not client.calls
+
+
+@pytest.mark.parametrize("version", ["", "/v2"])
+@pytest.mark.parametrize("action", ["preview", "apply"])
+def test_retired_import_routes_fail_closed(tmp_path, version, action):
+    path = ROOT + version + "/" + action
+    with _server(tmp_path) as (server, client, store):
+        cookie = _login(server)
+        before = _files(tmp_path)
+        assert _request(server, "POST", path)[0] in {303, 401, 403}
+        status, _, body = _request(server, "POST", path, cookie=cookie)
+        assert status == 410 and b"ZIP v3" in body
+        assert _files(tmp_path) == before and not client.calls
+        server.RequestHandlerClass.inspection_hold = True
+        try:
+            assert _request(server, "POST", path, cookie=cookie)[0] == 423
+        finally:
+            server.RequestHandlerClass.inspection_hold = False
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_old_archives_rejected_by_v3_preview(tmp_path, version):
+    document = donor(tmp_path, version=version)
+    with _server(tmp_path) as (server, client, store):
+        cookie = _login(server)
+        before = _files(tmp_path)
+        token = _csrf(_request(server, "GET", ROOT, cookie=cookie)[2])
+        status, _, body = post(server, cookie, document, token)
+        assert status == 400 and b"Only playlist ZIP v3 is supported" in body
+        assert _files(tmp_path) == before and not client.calls

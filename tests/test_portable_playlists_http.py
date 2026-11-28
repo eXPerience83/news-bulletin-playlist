@@ -12,12 +12,13 @@ from _file_snapshots import snapshot_files as _files
 from _html import assert_valid_admin_html
 from _managed_fixtures import _state
 from _playlist_template_fixtures import _draft
-from _portable_playlist_fixtures import UUID, _ready, _unpack
+from _portable_playlist_fixtures import UUID, _ready
 from _source_admin_http_fixtures import _server
 
 from news_bulletin_playlist.managed_provisioning import ProvisioningIntent, ProvisioningState
 from news_bulletin_playlist.managed_state import ManagedStateStore
 from news_bulletin_playlist.migrated_covers import MigratedCoverError
+from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
 from news_bulletin_playlist.portable_playlists_web import portable_controls
 
 EXPORT = "/admin/playlists/export.zip?kind=managed&id=spain_spanish_news"
@@ -73,9 +74,9 @@ def test_download_and_identity_get_are_offline_readonly(tmp_path, monkeypatch, k
         assert headers["Content-Type"] == "application/zip"
         assert headers["Cache-Control"] == "no-store"
         assert headers["X-Content-Type-Options"] == "nosniff"
-        assert headers["Content-Disposition"].endswith('-v1.zip"')
-        config, _ = _unpack(payload)
-        assert config["kind"] == kind
+        assert headers["Content-Disposition"].endswith('-v3.zip"')
+        bundle = inspect_playlist_bundle_v3(payload)
+        assert bundle.playlist["kind"] == kind
         status, _, page = _request(
             server, "GET", "/admin/playlists/portable/prepare?" + query, cookie=cookie
         )
@@ -238,3 +239,22 @@ def test_corrupt_persisted_cover_yields_server_error_and_no_leak(tmp_path, monke
         assert b"secret" not in body and not body.startswith(b"PK\x03\x04")
         assert before == _files(tmp_path)
         assert client.calls == []
+
+
+@pytest.mark.parametrize("version", ["1", "2", "4", ""])
+def test_retired_export_versions_never_open_store(tmp_path, monkeypatch, version):
+    with _server(tmp_path) as (server, client, store):
+        store.save(_ready())
+        cookie = _login(server)
+        before = _files(tmp_path)
+
+        def forbidden(*_args, **_kwargs):
+            pytest.fail("Unsupported export opened a configuration store")
+
+        monkeypatch.setattr(server.RequestHandlerClass, "_playlist_export_service", forbidden)
+        status, headers, body = _request(
+            server, "GET", EXPORT + "&version=" + version, cookie=cookie
+        )
+        assert status == 400 and b"Only playlist ZIP v3 is supported" in body
+        assert "Content-Disposition" not in headers
+        assert before == _files(tmp_path) and not client.calls
