@@ -525,7 +525,7 @@ def _managed_card(
   </details>
   <details>
     <summary>Spotify management</summary>
-    <p class="muted">Metadata/cover sync is independent from bulletin policy changes.</p>
+    <p class="muted">Spotify metadata/cover sync is independent from bulletin policy changes.</p>
   <form method="post" action="/admin/playlists/sync">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
