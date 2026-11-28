@@ -41,8 +41,9 @@ Maximum 2 MiB; preview is read-only.</p>
 <input type="file" name="document" accept=".zip,application/zip" required{disabled}>
 </label>
 <button class="button button-primary" type="submit"{disabled}>Preview ZIP v3</button></form>
+<details><summary>Legacy import formats (ZIP v1/v2)</summary>
 <h2>Import complete playlist ZIP v2</h2>
-<p>Recommended for lossless owner-template policy, dormant exceptions and source closure.
+<p>For older exports only. Use ZIP v3 for new exports.
 Maximum 2 MiB; preview is read-only and never contacts Spotify.</p>
 <form method="post" action="/admin/playlists/import/v2/preview" enctype="multipart/form-data">
 <input type="hidden" name="csrf_token" value="{html.escape(csrf, quote=True)}">
@@ -59,7 +60,8 @@ Maximum 2 MiB; preview is read-only and never contacts Spotify.</p>
 name="document" accept=".zip,application/zip"
 required{disabled}>
 </label>
-<button class="button button-primary" type="submit"{disabled}>Preview import</button></form>''',
+<button class="button button-primary" type="submit"{disabled}>Preview import</button></form>
+</details>''',
     )
 
 

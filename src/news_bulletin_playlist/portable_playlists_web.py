@@ -17,11 +17,12 @@ def portable_controls(kind: str, object_id: str, identity: str | None) -> str:
     v3_query = urllib.parse.urlencode({"kind": kind, "id": object_id, "version": 3})
     return (
         f'<p><a class="button" href="/admin/playlists/export.zip?'
-        f'{html.escape(v3_query, quote=True)}">Export complete ZIP v3</a> '
+        f'{html.escape(v3_query, quote=True)}">Export complete ZIP v3</a></p>'
+        "<details><summary>Legacy export formats</summary><p>"
         f'<a class="button" href="/admin/playlists/export.zip?'
         f'{html.escape(v2_query, quote=True)}">Export complete ZIP v2</a> '
         f'<a class="button" href="/admin/playlists/export.zip?'
-        f'{html.escape(query, quote=True)}">Legacy ZIP v1</a></p>'
+        f'{html.escape(query, quote=True)}">Legacy ZIP v1</a></p></details>'
     )
 
 
