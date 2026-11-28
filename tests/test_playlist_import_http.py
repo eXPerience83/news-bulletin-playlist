@@ -314,8 +314,7 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
         ids[0], export_sources((BUILTIN_CATALOG.sources[0],)), "fp", now=now
     )
     assert (
-        manager.take_source_import(ids[0], source.preview_id, now=now, kind="playlist-v3")
-        is None
+        manager.take_source_import(ids[0], source.preview_id, now=now, kind="playlist-v3") is None
     )
     assert manager.take_source_import(ids[0], source.preview_id, now=now) == source
 
@@ -324,8 +323,7 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
     v3_context = manager.stage_source_import(ids[0], v3_document, "fp", now=now, kind="playlist-v3")
     for retired in ("playlist", "playlist-v2"):
         assert (
-            manager.take_source_import(ids[0], v3_context.preview_id, now=now, kind=retired)
-            is None
+            manager.take_source_import(ids[0], v3_context.preview_id, now=now, kind=retired) is None
         )
         with pytest.raises(ValueError, match="size"):
             manager.stage_source_import(ids[0], document, "fp", now=now, kind=retired)
