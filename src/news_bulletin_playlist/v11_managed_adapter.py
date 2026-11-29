@@ -290,8 +290,6 @@ class ReadOnlyLegacyStateStore(ManagedStateStore):
 
 def open_managed_state_store_readonly(data_dir: Path) -> ManagedStateStore:
     """Read v11 if active; otherwise avoid migrating during export/preview GET."""
-    from news_bulletin_playlist.v11_operational_storage import V11_AUTHORITY_FILENAME
-
     if any(
         (data_dir / name).exists() or (data_dir / name).is_symlink()
         for name in (V11_OPERATIONAL_FILENAME, V11_AUTHORITY_FILENAME)
