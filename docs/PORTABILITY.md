@@ -92,7 +92,10 @@ conversion. Keep the immutable image
 (digest `sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a`).
 Do not use a bridge to downgrade an already upgraded live dataset. The older
 sections below describe historical compatibility contracts, not current Admin
-routes. Internal legacy codec tests remain until the separate removal pass.
+routes. Internal legacy encoder/decoder tests remain until the separate removal pass.
+The linked importer now exposes only `preview_linked` and `apply_linked` for
+ZIP v3. Its previous v2 service path and old session kinds have been retired.
+Historical method names below refer to the bridge image.
 
 ## ZIP v2 Admin workflow (historical bridge only; integration #646)
 

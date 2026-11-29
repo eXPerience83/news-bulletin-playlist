@@ -34,7 +34,6 @@ from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
 from news_bulletin_playlist.playlist_bundle import (
     PlaylistBundle,
     inspect_playlist_bundle,
-    inspect_playlist_bundle_v2,
     inspect_playlist_bundle_v3,
 )
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
@@ -85,8 +84,8 @@ class PlaylistImportResult:
 
 
 @dataclass(frozen=True, slots=True)
-class PlaylistV2ImportPlan:
-    """Read-only, fully remapped v2 plan for an explicit offline owner install."""
+class LinkedPlaylistImportPlan:
+    """Read-only, fully remapped linked plan for an explicit offline owner install."""
 
     bundle: PlaylistBundle
     sources: SourceImportPreview
@@ -97,7 +96,7 @@ class PlaylistV2ImportPlan:
 
 
 @dataclass(frozen=True, slots=True)
-class PlaylistV2ImportResult:
+class LinkedPlaylistImportResult:
     owner_template_id: str
     current_draft_id: str
     created_sources: int
@@ -120,21 +119,21 @@ class PlaylistImportService:
         )
         self.source_service = SourceImportService(store, synchronization, provisioning)
 
-    def preview_v2(self, document: bytes, *, version: int = 2) -> PlaylistV2ImportPlan:
+    def preview_linked(self, document: bytes) -> LinkedPlaylistImportPlan:
         """Read-only preview of a complete linked owner-template archive."""
-        bundle = _linked_bundle(document, version)
+        bundle = _linked_bundle(document)
         if not isinstance(self.store, ForwardOnlyManagedStateStore):
-            raise PlaylistImportError("ZIP v2 requires a v11 owner installation")
+            raise PlaylistImportError("ZIP v3 requires a v11 owner installation")
         with self.synchronization.hold():
             state = self.store.load_readonly()
-            return self._preview_v2(bundle, state, self.provisioning.load())
+            return self._preview_linked(bundle, state, self.provisioning.load())
 
-    def _preview_v2(
+    def _preview_linked(
         self,
         bundle: PlaylistBundle,
         state: ManagedState,
         pending: ProvisioningIntent | None,
-    ) -> PlaylistV2ImportPlan:
+    ) -> LinkedPlaylistImportPlan:
         """Pure plan under caller-held lock; no nested configuration locks."""
         assert isinstance(self.store, ForwardOnlyManagedStateStore)
         assert bundle.template is not None and bundle.template_jpeg is not None
@@ -162,7 +161,7 @@ class PlaylistImportService:
             state.schema_version,
         )
         if source_preview.unsupported or source_preview.conflicts:
-            return PlaylistV2ImportPlan(
+            return LinkedPlaylistImportPlan(
                 bundle,
                 source_preview,
                 None,
@@ -179,13 +178,13 @@ class PlaylistImportService:
             or (row.status in {"identical", "reuse"} and row.local_id not in owned_active_ids)
             for row in rows
         ):
-            return PlaylistV2ImportPlan(
+            return LinkedPlaylistImportPlan(
                 bundle,
                 source_preview,
                 None,
                 None,
                 True,
-                "ZIP v2 source reuse requires exact existing owner capability records "
+                "ZIP v3 source reuse requires exact existing owner capability records "
                 "and no pending provisioning",
             )
         if (
@@ -197,7 +196,7 @@ class PlaylistImportService:
                 for item in state.quarantined_templates
             )
         ):
-            return PlaylistV2ImportPlan(
+            return LinkedPlaylistImportPlan(
                 bundle,
                 source_preview,
                 None,
@@ -238,7 +237,7 @@ class PlaylistImportService:
         candidate = self.source_service.build_candidate(state, rows, pending)
         available = tuple(item.id for item in effective_sources(self.store.catalog, candidate))
         OwnerTemplateSet((remapped,)).validate_sources(available)
-        return PlaylistV2ImportPlan(
+        return LinkedPlaylistImportPlan(
             bundle,
             source_preview,
             remapped,
@@ -247,23 +246,22 @@ class PlaylistImportService:
             "Ready for confirmed offline owner-template and current-draft installation",
         )
 
-    def apply_v2(
+    def apply_linked(
         self,
         document: bytes,
         fingerprint: str,
         *,
         confirm_schema: bool = False,
-        version: int = 2,
-    ) -> PlaylistV2ImportResult:
-        """Durably install a verified v2 owner template and current local draft in one CAS.
+    ) -> LinkedPlaylistImportResult:
+        """Durably install a verified v3 owner template and current local draft in one CAS.
 
         This offline method never creates/links a Spotify destination. Safe orphan
         JPEGs may remain after a failed transaction, but partial configuration
         writes are forbidden.
         """
-        bundle = _linked_bundle(document, version)
+        bundle = _linked_bundle(document)
         if not isinstance(self.store, ForwardOnlyManagedStateStore):
-            raise PlaylistImportError("ZIP v2 requires a v11 owner installation")
+            raise PlaylistImportError("ZIP v3 requires a v11 owner installation")
         with self.synchronization.hold():
             state = self.store.load_readonly()
             required_schema = _required_schema(bundle)
@@ -271,9 +269,9 @@ class PlaylistImportService:
                 raise PlaylistImportError(
                     f"Explicit schema v{required_schema} compatibility acknowledgement is required"
                 )
-            plan = self._preview_v2(bundle, state, self.provisioning.load())
+            plan = self._preview_linked(bundle, state, self.provisioning.load())
             if plan.sources.fingerprint != fingerprint:
-                raise PlaylistImportError("V2 owner state changed; request a fresh preview")
+                raise PlaylistImportError("Linked owner state changed; request a fresh preview")
             if plan.blocked or plan.owner_template is None or plan.selected_source_ids is None:
                 raise PlaylistImportError(plan.reason)
             assert bundle.template_jpeg is not None
@@ -290,14 +288,14 @@ class PlaylistImportService:
                 )
             )
             if len(additions) != plan.sources.creates:
-                raise PlaylistImportError("Incomplete ZIP v2 source mapping")
+                raise PlaylistImportError("Incomplete ZIP v3 source mapping")
             source_records = tuple(sorted((*owner.sources, *additions), key=lambda s: str(s.id)))
             order = owner.source_order.after_records_change(owner.sources, source_records)
             templates = OwnerTemplateSet((*owner.templates.records, plan.owner_template))
             templates.validate_sources(order.ids)
             current_id = PlaylistId(str(plan.owner_template.id) + "_active")
             if current_id in {item.id for item in state.templates}:
-                raise PlaylistImportError("V2 current draft ID conflicts with an existing draft")
+                raise PlaylistImportError("Linked draft ID conflicts with an existing draft")
             mapping = {
                 row.incoming.id: SourceId(row.local_id)
                 for row in plan.sources.rows
@@ -369,21 +367,21 @@ class PlaylistImportService:
                     observed = parse_v11_operational(self.store._owner.load_bytes())
                 except OSError, ValueError:
                     raise PlaylistImportError(
-                        "ZIP v2 import outcome uncertain; inspect v11 before retrying"
+                        "ZIP v3 import outcome uncertain; inspect v11 before retrying"
                     ) from None
                 if observed.owner_inventory == inventory and observed.managed_overlay == overlay:
                     self.store.load_readonly()
-                    return PlaylistV2ImportResult(
+                    return LinkedPlaylistImportResult(
                         str(plan.owner_template.id), str(current_id), len(additions), True
                     )
                 if observed.owner_inventory == owner and observed.managed_overlay == state:
                     raise PlaylistImportError(
-                        "ZIP v2 configuration not committed; uploaded artwork can be reused"
+                        "ZIP v3 configuration not committed; uploaded artwork can be reused"
                     ) from None
                 raise PlaylistImportError(
-                    "ZIP v2 outcome is ambiguous; inspect v11 authority"
+                    "ZIP v3 outcome is ambiguous; inspect v11 authority"
                 ) from None
-            return PlaylistV2ImportResult(
+            return LinkedPlaylistImportResult(
                 str(plan.owner_template.id), str(current_id), len(additions)
             )
 
@@ -713,14 +711,11 @@ def _bundle_ordering(bundle: PlaylistBundle) -> OrderingPolicy | None:
     return OrderingPolicy(bundle.playlist["ordering_override"])
 
 
-def _linked_bundle(document: bytes, version: int) -> PlaylistBundle:
-    if version == 2:
-        return inspect_playlist_bundle_v2(document)
-    if version == 3:
-        bundle = inspect_playlist_bundle_v3(document)
-        if bundle.template is not None:
-            return bundle
-    raise PlaylistImportError("Expected a linked ZIP v2 or v3 owner template")
+def _linked_bundle(document: bytes) -> PlaylistBundle:
+    bundle = inspect_playlist_bundle_v3(document)
+    if bundle.template is None:
+        raise PlaylistImportError("Expected a linked ZIP v3 owner template")
+    return bundle
 
 
 def _standalone_bundle(document: bytes, version: int) -> PlaylistBundle:

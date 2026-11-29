@@ -1,4 +1,4 @@
-"""Lossless, read-only ZIP v2 import planning for an empty v11 owner installation."""
+"""Lossless, read-only linked ZIP v3 import planning for an empty v11 owner installation."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
 from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME, V11StoreError
 
 
-def _donor(tmp_path, *, different_cover=False, version=2):
+def _donor(tmp_path, *, different_cover=False, version=3, ordering=False):
     template = BUILTIN_CATALOG.playlists[0]
     first, last = template.default_source_ids[0], template.default_source_ids[-1]
     first_exception = DurationPolicyException("active", first, time(2, 15, 0, 123456, fold=1), 3600)
@@ -77,7 +77,7 @@ def _donor(tmp_path, *, different_cover=False, version=2):
         max_duration_seconds=3000,
         cover_id=(BUILTIN_CATALOG.playlists[1].cover_id if different_cover else template.cover_id),
     )
-    if version == 3:
+    if ordering:
         playlist = replace(playlist, ordering_override=OrderingPolicy.LATEST_PER_SOURCE_FIRST)
     service = _service(
         donor_root,
@@ -107,12 +107,12 @@ def _receiver(tmp_path, *, old_overlay=False):
     return root, store, service
 
 
-def test_v2_plan_restores_dormant_source_and_fold_without_writes(tmp_path):
+def test_linked_v3_plan_restores_dormant_source_and_fold_without_writes(tmp_path):
     data, template = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
     assert store.catalog.sources == () and store.catalog.playlists == ()
     baseline = (root / V11_OPERATIONAL_FILENAME).read_bytes()
-    first = importer.preview_v2(data)
+    first = importer.preview_linked(data)
     assert not first.blocked
     assert first.owner_template is not None
     assert first.selected_source_ids is not None
@@ -131,12 +131,12 @@ def test_v2_plan_restores_dormant_source_and_fold_without_writes(tmp_path):
         e.source_id in first.owner_template.default_source_ids
         for e in first.owner_template.duration_policy.exceptions
     )
-    assert first == importer.preview_v2(data)
+    assert first == importer.preview_linked(data)
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == baseline
     assert store.load_readonly().playlists == ()
 
 
-def test_v2_plan_blocks_source_metadata_collision_without_write(tmp_path):
+def test_linked_v3_plan_blocks_source_metadata_collision_without_write(tmp_path):
     data, template = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
     from news_bulletin_playlist.managed_state import InstalledSource
@@ -146,19 +146,19 @@ def test_v2_plan_blocks_source_metadata_collision_without_write(tmp_path):
     )
     store.install_owner_sources((replace(InstalledSource.from_definition(first), enabled=False),))
     before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
-    plan = importer.preview_v2(data)
+    plan = importer.preview_linked(data)
     assert plan.blocked and plan.sources.conflicts
     assert plan.owner_template is None
     assert plan.selected_source_ids is None
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
 
 
-def test_v2_import_commits_full_owner_and_current_projection_atomically(tmp_path):
+def test_linked_v3_import_commits_full_owner_and_current_projection_atomically(tmp_path):
     data, template = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
     before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
-    plan = importer.preview_v2(data)
-    result = importer.apply_v2(data, plan.sources.fingerprint)
+    plan = importer.preview_linked(data)
+    result = importer.apply_linked(data, plan.sources.fingerprint)
     assert result.created_sources == len(template.default_source_ids)
     assert result.owner_template_id != result.current_draft_id
     assert not result.recovered
@@ -197,26 +197,26 @@ def test_v2_import_commits_full_owner_and_current_projection_atomically(tmp_path
     covers = CustomCoverAssetStore(root / "custom-covers")
     assert covers.load(owner_template.cover_id)
     assert covers.load(state.templates[0].cover_id)
-    assert importer.preview_v2(data).blocked
+    assert importer.preview_linked(data).blocked
 
 
-def test_v2_apply_refuses_stale_preview_without_installing_artwork(tmp_path):
+def test_linked_v3_apply_refuses_stale_preview_without_installing_artwork(tmp_path):
     data, _ = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
-    plan = importer.preview_v2(data)
-    # Fresh v11 already stores schema 10; make a real unrelated durable edit.
+    plan = importer.preview_linked(data)
+    # Fresh v11 already stores schema 11; make a real unrelated durable edit.
     store.install_owner_sources((InstalledSource.from_definition(BUILTIN_CATALOG.sources[0]),))
     before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
     with pytest.raises(PlaylistImportError, match="changed"):
-        importer.apply_v2(data, plan.sources.fingerprint)
+        importer.apply_linked(data, plan.sources.fingerprint)
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
     assert not (root / "custom-covers").exists()
 
 
-def test_v2_failed_cas_cannot_publish_partial_sources_or_templates(tmp_path, monkeypatch):
+def test_linked_v3_failed_cas_cannot_publish_partial_sources_or_templates(tmp_path, monkeypatch):
     data, _ = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
-    plan = importer.preview_v2(data)
+    plan = importer.preview_linked(data)
     before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
 
     def fail_before_commit(*_args, **_kwargs):
@@ -224,7 +224,7 @@ def test_v2_failed_cas_cannot_publish_partial_sources_or_templates(tmp_path, mon
 
     monkeypatch.setattr(store, "save_owner_bundle", fail_before_commit)
     with pytest.raises(PlaylistImportError, match="not committed"):
-        importer.apply_v2(data, plan.sources.fingerprint)
+        importer.apply_linked(data, plan.sources.fingerprint)
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
     reopened = open_managed_state_store(root)
     assert not reopened.catalog.sources
@@ -233,25 +233,25 @@ def test_v2_failed_cas_cannot_publish_partial_sources_or_templates(tmp_path, mon
     assert not (root / "managed-state.json").exists()
 
 
-def test_v2_reexport_restored_draft_preserves_owner_closure_on_second_install(tmp_path):
+def test_linked_v3_reexport_restored_draft_preserves_owner_closure_on_second_install(tmp_path):
     original, historical = _donor(tmp_path, different_cover=True)
     root, store, importer = _receiver(tmp_path)
-    first = importer.preview_v2(original)
-    first_result = importer.apply_v2(original, first.sources.fingerprint)
+    first = importer.preview_linked(original)
+    first_result = importer.apply_linked(original, first.sources.fingerprint)
     exporter = PlaylistExportService(
         store, ConfigurationSynchronization(), PortableCoverLoader(root)
     )
     with pytest.raises(PlaylistExportError, match="ZIP v2"):
         exporter.export("draft", first_result.current_draft_id)
-    identity, outgoing = exporter.export("draft", first_result.current_draft_id, version=2)
+    identity, outgoing = exporter.export("draft", first_result.current_draft_id, version=3)
     assert identity == UUID
-    parsed = inspect_playlist_bundle_v2(outgoing)
+    parsed = inspect_playlist_bundle_v3(outgoing)
     assert parsed.playlist["kind"] == "draft"
     assert parsed.template is not None
     assert len(parsed.template.default_source_ids) == len(historical.default_source_ids)
     assert len(parsed.template.duration_policy.exceptions) == 2
     assert len(parsed.playlist["source_ids"]) == 1
-    before = inspect_playlist_bundle_v2(original)
+    before = inspect_playlist_bundle_v3(original)
     assert before.jpeg != before.template_jpeg
     assert parsed.jpeg == before.jpeg
     assert parsed.template_jpeg == before.template_jpeg
@@ -261,20 +261,20 @@ def test_v2_reexport_restored_draft_preserves_owner_closure_on_second_install(tm
     separate = tmp_path / "second"
     separate.mkdir()
     _root_2, store_2, importer_2 = _receiver(separate)
-    second = importer_2.preview_v2(outgoing)
+    second = importer_2.preview_linked(outgoing)
     assert not second.blocked
-    second_result = importer_2.apply_v2(outgoing, second.sources.fingerprint)
+    second_result = importer_2.apply_linked(outgoing, second.sources.fingerprint)
     assert second_result.created_sources == len(historical.default_source_ids)
     assert len(store_2.catalog.playlists[0].duration_policy.exceptions) == 2
     assert len(store_2.load_readonly().templates[0].default_source_ids) == 1
     assert store_2.load_readonly().templates[0].owner_template_id == second_result.owner_template_id
 
 
-def test_v2_owner_template_cannot_be_deleted_while_current_draft_references_it(tmp_path):
+def test_linked_v3_owner_template_cannot_be_deleted_while_current_draft_references_it(tmp_path):
     data, _historical = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
-    plan = importer.preview_v2(data)
-    result = importer.apply_v2(data, plan.sources.fingerprint)
+    plan = importer.preview_linked(data)
+    result = importer.apply_linked(data, plan.sources.fingerprint)
     before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
     with pytest.raises(ManagedStateError, match="could not be deleted"):
         store.delete_owner_template(PlaylistId(result.owner_template_id))
@@ -282,11 +282,11 @@ def test_v2_owner_template_cannot_be_deleted_while_current_draft_references_it(t
     assert store.load_readonly().templates[0].owner_template_id == result.owner_template_id
 
 
-def test_v2_reassignment_duration_edits_and_source_toggle_preserve_original_owner(tmp_path):
+def test_linked_v3_reassignment_duration_edits_and_source_toggle_preserve_original_owner(tmp_path):
     data, historical = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
-    plan = importer.preview_v2(data)
-    result = importer.apply_v2(data, plan.sources.fingerprint)
+    plan = importer.preview_linked(data)
+    result = importer.apply_linked(data, plan.sources.fingerprint)
     reopened = open_managed_state_store(root)
     original_owner = reopened.catalog.playlists[0]
     assert len(original_owner.duration_policy.exceptions) == 2
@@ -320,8 +320,8 @@ def test_v2_reassignment_duration_edits_and_source_toggle_preserve_original_owne
     exporter = PlaylistExportService(
         disabled, ConfigurationSynchronization(), PortableCoverLoader(root)
     )
-    outgoing = exporter.export("draft", result.current_draft_id, version=2)[1]
-    parsed = inspect_playlist_bundle_v2(outgoing)
+    outgoing = exporter.export("draft", result.current_draft_id, version=3)[1]
+    parsed = inspect_playlist_bundle_v3(outgoing)
     assert parsed.template is not None
     assert parsed.template.duration_policy == original_owner.duration_policy
     assert parsed.playlist["duration_policy"]["max_seconds"] == 2000
@@ -331,7 +331,7 @@ def test_v2_reassignment_duration_edits_and_source_toggle_preserve_original_owne
     assert (root / "managed-state.json").exists() is False
 
 
-def test_v2_quarantined_portable_uuid_cannot_be_reinstalled(tmp_path):
+def test_linked_v3_quarantined_portable_uuid_cannot_be_reinstalled(tmp_path):
     data, _ = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
     state = store.load_readonly()
@@ -342,13 +342,13 @@ def test_v2_quarantined_portable_uuid_cannot_be_reinstalled(tmp_path):
     )
     store.save(replace(state, quarantined_templates=(quarantined,)))
     before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
-    plan = importer.preview_v2(data)
+    plan = importer.preview_linked(data)
     assert plan.blocked
     assert "identity" in plan.reason.lower()
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
 
 
-def test_v2_restore_sorts_current_draft_with_existing_unrelated_draft(tmp_path):
+def test_linked_v3_restore_sorts_current_draft_with_existing_unrelated_draft(tmp_path):
     data, historical = _donor(tmp_path)
     _root, store, importer = _receiver(tmp_path)
     unrelated_source = next(
@@ -366,9 +366,9 @@ def test_v2_restore_sorts_current_draft_with_existing_unrelated_draft(tmp_path):
         (InstalledSource.from_definition(unrelated_source),),
         overlay=replace(state, templates=(existing,)),
     )
-    plan = importer.preview_v2(data)
+    plan = importer.preview_linked(data)
     assert not plan.blocked
-    result = importer.apply_v2(data, plan.sources.fingerprint)
+    result = importer.apply_linked(data, plan.sources.fingerprint)
     assert tuple(t.id for t in store.load_readonly().templates) == tuple(
         sorted((existing.id, result.current_draft_id))
     )
@@ -376,10 +376,10 @@ def test_v2_restore_sorts_current_draft_with_existing_unrelated_draft(tmp_path):
     assert unrelated_source.id in {source.id for source in store.catalog.sources}
 
 
-def test_v2_recovered_post_commit_durability_exception_refreshes_adapter(tmp_path, monkeypatch):
+def test_linked_v3_post_commit_durability_error_refreshes_adapter(tmp_path, monkeypatch):
     data, _ = _donor(tmp_path)
     root, store, importer = _receiver(tmp_path)
-    preview = importer.preview_v2(data)
+    preview = importer.preview_linked(data)
     real_save = store._owner.save_owner_inventory
 
     def publish_then_raise(*args, **kwargs):
@@ -389,7 +389,7 @@ def test_v2_recovered_post_commit_durability_exception_refreshes_adapter(tmp_pat
         raise V11StoreError("synthetic error after fsync")
 
     monkeypatch.setattr(store._owner, "save_owner_inventory", publish_then_raise)
-    result = importer.apply_v2(data, preview.sources.fingerprint)
+    result = importer.apply_linked(data, preview.sources.fingerprint)
     assert result.recovered
     assert store.catalog.playlists
     assert store.catalog.sources
@@ -397,11 +397,11 @@ def test_v2_recovered_post_commit_durability_exception_refreshes_adapter(tmp_pat
     assert (root / V11_OPERATIONAL_FILENAME).is_file()
 
 
-def test_v2_activated_managed_playlist_keeps_owner_and_current_cover_credit(tmp_path):
+def test_linked_v3_activated_managed_playlist_keeps_owner_and_current_cover_credit(tmp_path):
     original, historical = _donor(tmp_path, different_cover=True)
     root, store, importer = _receiver(tmp_path)
-    preview = importer.preview_v2(original)
-    importer.apply_v2(original, preview.sources.fingerprint)
+    preview = importer.preview_linked(original)
+    importer.apply_linked(original, preview.sources.fingerprint)
     state = store.load_readonly()
     linked = state.templates[0]
     activated = replace(
@@ -414,9 +414,9 @@ def test_v2_activated_managed_playlist_keeps_owner_and_current_cover_credit(tmp_
     )
     with pytest.raises(PlaylistExportError, match="ZIP v1"):
         exporter.export("managed", str(activated.id))
-    output = exporter.export("managed", str(activated.id), version=2)[1]
-    restored = inspect_playlist_bundle_v2(output)
-    first = inspect_playlist_bundle_v2(original)
+    output = exporter.export("managed", str(activated.id), version=3)[1]
+    restored = inspect_playlist_bundle_v3(output)
+    first = inspect_playlist_bundle_v3(original)
     assert restored.template is not None
     assert restored.template.duration_policy.default_max_seconds == (
         first.template.duration_policy.default_max_seconds
@@ -436,7 +436,7 @@ def test_v2_activated_managed_playlist_keeps_owner_and_current_cover_credit(tmp_
     assert b"NOT-A-REAL-DESTINATION" not in output
 
 
-def test_v2_multiple_playlists_reuse_identical_owner_sources_without_duplication(tmp_path):
+def test_linked_v3_multiple_playlists_reuse_identical_owner_sources_without_duplication(tmp_path):
     first_zip, original_template = _donor(tmp_path)
 
     def second_playlist_identity(manifest, _entries):
@@ -445,16 +445,16 @@ def test_v2_multiple_playlists_reuse_identical_owner_sources_without_duplication
 
     second_zip = rewrite(first_zip, second_playlist_identity)
     _root, store, importer = _receiver(tmp_path)
-    first_plan = importer.preview_v2(first_zip)
+    first_plan = importer.preview_linked(first_zip)
     assert not first_plan.blocked
-    first_result = importer.apply_v2(first_zip, first_plan.sources.fingerprint)
+    first_result = importer.apply_linked(first_zip, first_plan.sources.fingerprint)
     assert first_result.created_sources == len(original_template.default_source_ids)
     first_ids = tuple(source.id for source in store.catalog.sources)
-    next_plan = importer.preview_v2(second_zip)
+    next_plan = importer.preview_linked(second_zip)
     assert not next_plan.blocked
     assert next_plan.sources.creates == 0
     assert all(row.status in {"identical", "reuse"} for row in next_plan.sources.rows)
-    second_result = importer.apply_v2(second_zip, next_plan.sources.fingerprint)
+    second_result = importer.apply_linked(second_zip, next_plan.sources.fingerprint)
     assert second_result.created_sources == 0
     assert tuple(source.id for source in store.catalog.sources) == first_ids
     assert len(store.catalog.playlists) == 2
@@ -498,7 +498,7 @@ def _v2_http_confirmation(page, *, confirm=True):
 
 
 def test_v3_admin_preview_offline_apply_and_inspection_hold(tmp_path):
-    document, template = _donor(tmp_path, version=3)
+    document, template = _donor(tmp_path, ordering=True)
     root, store, _importer = _receiver(tmp_path)
     with _server(root) as (server, client, _legacy):
         handler = server.RequestHandlerClass
@@ -596,7 +596,7 @@ def test_v3_admin_preview_offline_apply_and_inspection_hold(tmp_path):
 
 
 def test_v3_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
-    data, _ = _donor(tmp_path, version=3)
+    data, _ = _donor(tmp_path, ordering=True)
     root = tmp_path / "old-receiver"
     root.mkdir()
     from news_bulletin_playlist.managed_state import ManagedStateStore
@@ -658,7 +658,7 @@ def test_v3_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
 
 @pytest.mark.parametrize("old_overlay", [False, True])
 def test_v3_linked_ordering_round_trip_preserves_owner_closure(tmp_path, old_overlay):
-    data, historical = _donor(tmp_path, different_cover=True, version=3)
+    data, historical = _donor(tmp_path, different_cover=True, ordering=True)
     parsed = inspect_playlist_bundle_v3(data)
     assert parsed.playlist["ordering"] == "latest_per_source_first"
     assert parsed.playlist["ordering_override"] == "latest_per_source_first"
@@ -668,16 +668,14 @@ def test_v3_linked_ordering_round_trip_preserves_owner_closure(tmp_path, old_ove
         inspect_playlist_bundle_v2(data)
 
     root, store, importer = _receiver(tmp_path, old_overlay=old_overlay)
-    plan = importer.preview_v2(data, version=3)
+    plan = importer.preview_linked(data)
     assert not plan.blocked
     baseline = (root / V11_OPERATIONAL_FILENAME).read_bytes()
     if old_overlay:
         with pytest.raises(PlaylistImportError, match="schema v11"):
-            importer.apply_v2(data, plan.sources.fingerprint, version=3)
+            importer.apply_linked(data, plan.sources.fingerprint)
         assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == baseline
-    result = importer.apply_v2(
-        data, plan.sources.fingerprint, confirm_schema=old_overlay, version=3
-    )
+    result = importer.apply_linked(data, plan.sources.fingerprint, confirm_schema=old_overlay)
     draft = store.load_readonly().templates[0]
     assert draft.ordering_override is OrderingPolicy.LATEST_PER_SOURCE_FIRST
     assert store.load_readonly().playlists == ()
@@ -766,10 +764,10 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
 
 
 def test_v3_standalone_uuid_cannot_match_existing_linked_draft(tmp_path):
-    data, _ = _donor(tmp_path, different_cover=True, version=3)
+    data, _ = _donor(tmp_path, different_cover=True, ordering=True)
     root, store, importer = _receiver(tmp_path)
-    plan = importer.preview_v2(data, version=3)
-    importer.apply_v2(data, plan.sources.fingerprint, confirm_schema=True, version=3)
+    plan = importer.preview_linked(data)
+    importer.apply_linked(data, plan.sources.fingerprint, confirm_schema=True)
     state = store.load_readonly()
     linked = state.templates[0]
     assert linked.owner_template_id is not None
@@ -811,7 +809,7 @@ def test_v3_standalone_uuid_cannot_match_existing_linked_draft(tmp_path):
 
 @pytest.mark.parametrize("override", ["future_policy", False, None])
 def test_v3_rejects_unknown_or_inconsistent_ordering(tmp_path, override):
-    data, _ = _donor(tmp_path, version=3)
+    data, _ = _donor(tmp_path, ordering=True)
 
     def edit(manifest, _files):
         manifest["playlist"]["ordering_override"] = override
@@ -824,7 +822,7 @@ def test_v3_rejects_unknown_or_inconsistent_ordering(tmp_path, override):
 @pytest.mark.parametrize("old_overlay", [False, True])
 def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay):
     if linked:
-        document, _ = _donor(tmp_path, version=3)
+        document, _ = _donor(tmp_path, ordering=True)
     else:
         draft = _draft(portable_id=UUID, ordering_override=OrderingPolicy.LATEST_PER_SOURCE_FIRST)
         donor = _service(
@@ -881,3 +879,20 @@ def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay):
         assert parsed.playlist["ordering_override"] == "latest_per_source_first"
         assert (parsed.template is not None) == linked
         assert not client.calls
+
+
+def test_linked_import_rejects_legacy_v2_before_state_access(tmp_path, monkeypatch):
+    data, _ = _donor(tmp_path, version=2)
+    root, store, importer = _receiver(tmp_path)
+    before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("Legacy ZIP reached state access")
+
+    monkeypatch.setattr(store, "load_readonly", forbidden)
+    with pytest.raises(PlaylistBundleError):
+        importer.preview_linked(data)
+    with pytest.raises(PlaylistBundleError):
+        importer.apply_linked(data, "unused")
+    assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
+    assert not (root / "custom-covers").exists()

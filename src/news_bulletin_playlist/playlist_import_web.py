@@ -9,10 +9,10 @@ import json
 from news_bulletin_playlist.admin_web import render_admin_shell
 from news_bulletin_playlist.custom_playlist_templates import LocalPlaylistTemplate
 from news_bulletin_playlist.playlist_import import (
+    LinkedPlaylistImportPlan,
+    LinkedPlaylistImportResult,
     PlaylistImportPreview,
     PlaylistImportResult,
-    PlaylistV2ImportPlan,
-    PlaylistV2ImportResult,
 )
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
 from news_bulletin_playlist.portable_playlists import canonical_json
@@ -51,10 +51,8 @@ def preview_page(preview: PlaylistImportPreview, preview_id: str, csrf: str) -> 
     p = preview.bundle.playlist
     details = esc(canonical_json(p).decode("utf-8"))
     ack = ""
-    schema = 11 if preview.bundle.version == 3 else 10
-    action_url = (
-        "/admin/playlists/import/v3/apply" if schema == 11 else "/admin/playlists/import/apply"
-    )
+    schema = 11
+    action_url = "/admin/playlists/import/v3/apply"
     if preview.status == "create" and preview.sources.schema_version < schema:
         ack = f"""<p class="notice">This import explicitly adopts managed-state v{schema}
 (including v9 UUID identities).
@@ -219,17 +217,13 @@ Imported origin observations and attribution remain recorded below.</p>
 <button class="button" type="submit">Save imported draft</button></form>'''
 
 
-def preview_v2_page(plan: PlaylistV2ImportPlan, preview_id: str, csrf: str) -> bytes:
-    """Review the whole v2 source/template closure before any local publication."""
+def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: str) -> bytes:
+    """Review the whole linked v3 source/template closure before local publication."""
     esc = html.escape
     playlist = plan.bundle.playlist
-    version = plan.bundle.version
-    schema = 11 if version == 3 else 10
-    action_url = (
-        "/admin/playlists/import/v3/linked/apply"
-        if version == 3
-        else "/admin/playlists/import/v2/apply"
-    )
+    version = 3
+    schema = 11
+    action_url = "/admin/playlists/import/v3/linked/apply"
     source_rows = "".join(
         "<tr>"
         f"<td><code>{esc(str(getattr(row.incoming, 'id', 'unsupported')))}</code></td>"
@@ -303,7 +297,8 @@ Cancel import</button></form>"""
     )
 
 
-def result_v2_page(result: PlaylistV2ImportResult | None, *, version: int = 2) -> bytes:
+def result_linked_page(result: LinkedPlaylistImportResult | None) -> bytes:
+    version = 3
     if result is None:
         body = f"<h2>ZIP v{version} import cancelled</h2><p>No configuration was installed.</p>"
     else:

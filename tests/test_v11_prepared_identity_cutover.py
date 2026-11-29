@@ -26,7 +26,7 @@ from news_bulletin_playlist.managed_state import (
     effective_sources,
 )
 from news_bulletin_playlist.models import PublicReleaseMode, SourceId, TemporalStrategy
-from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v2
+from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
 from news_bulletin_playlist.playlist_import import PlaylistImportService
 from news_bulletin_playlist.portable_identity import portable_id
 from news_bulletin_playlist.portable_playlists import PlaylistExportService, PortableCoverLoader
@@ -48,7 +48,7 @@ def no_external_calls(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("legacy_schema", [6, 7, 8, 9, 10])
-def test_prepare_in_old_version_then_held_v11_zip_v2_and_all_sources_are_restorable(
+def test_prepare_in_old_version_then_held_v11_zip_v3_and_all_sources_are_restorable(
     tmp_path: Path, legacy_schema: int
 ) -> None:
     # Emulate *existing* v0.2.3b1 Admin "Prepare portable export identity"
@@ -108,10 +108,10 @@ def test_prepare_in_old_version_then_held_v11_zip_v2_and_all_sources_are_restora
     )
     bundles = []
     for current in reopened.playlists:
-        identity, raw_zip = exporter.export("managed", str(current.id), version=2)
+        identity, raw_zip = exporter.export("managed", str(current.id), version=3)
         assert identity == allocated[str(current.id)]
         assert current.destination.external_id.encode() not in raw_zip
-        parsed = inspect_playlist_bundle_v2(raw_zip)
+        parsed = inspect_playlist_bundle_v3(raw_zip)
         assert parsed.playlist["source_ids"] == list(current.source_ids)
         assert parsed.template is not None
         assert parsed.template_jpeg is not None
@@ -122,7 +122,7 @@ def test_prepare_in_old_version_then_held_v11_zip_v2_and_all_sources_are_restora
     assert upgrade_inspection_report(root) == held
 
     # A totally fresh root has no configured presets or destinations.
-    # Restore the independently downloaded global JSON + four complete ZIP v2.
+    # Restore the independently downloaded global JSON + four complete ZIP v3.
     other = tmp_path / "clean-import"
     other.mkdir()
     receiver = open_managed_state_store(other)
@@ -141,9 +141,9 @@ def test_prepare_in_old_version_then_held_v11_zip_v2_and_all_sources_are_restora
     assert import_result.created == len(source_rows)
     importer = PlaylistImportService(receiver, sync, pending, PortableCoverLoader(other))
     for old_playlist, parsed, raw_zip in bundles:
-        preview = importer.preview_v2(raw_zip)
+        preview = importer.preview_linked(raw_zip)
         assert not preview.blocked, preview.reason
-        result = importer.apply_v2(raw_zip, preview.sources.fingerprint)
+        result = importer.apply_linked(raw_zip, preview.sources.fingerprint)
         assert not result.recovered
         assert result.current_draft_id != result.owner_template_id
         # ZIP alone never silently creates or relinks a Spotify destination.
@@ -181,7 +181,7 @@ def test_prepare_in_old_version_then_held_v11_zip_v2_and_all_sources_are_restora
             ProvisioningJournal(isolated / "managed-playlist-provisioning.json"),
             PortableCoverLoader(isolated),
         )
-        preview = separate.preview_v2(raw_zip)
+        preview = separate.preview_linked(raw_zip)
         assert not preview.blocked, preview.reason
         assert preview.sources.creates > 0
         assert preview.owner_template is not None
@@ -189,7 +189,7 @@ def test_prepare_in_old_version_then_held_v11_zip_v2_and_all_sources_are_restora
         assert len(preview.owner_template.default_source_ids) == len(
             bundle.template.default_source_ids
         )
-        result = separate.apply_v2(raw_zip, preview.sources.fingerprint)
+        result = separate.apply_linked(raw_zip, preview.sources.fingerprint)
         assert not result.recovered
         assert result.created_sources == preview.sources.creates
         assert len(separate_store.catalog.sources) == result.created_sources
