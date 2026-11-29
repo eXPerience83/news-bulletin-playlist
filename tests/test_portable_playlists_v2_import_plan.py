@@ -722,7 +722,7 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
                 plan.sources.fingerprint,
                 keep_local=frozenset(),
                 confirm_schema=False,
-                   )
+            )
         assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == baseline
     result = importer.apply(
         data,
@@ -797,7 +797,7 @@ def test_v3_standalone_uuid_cannot_match_existing_linked_draft(tmp_path):
             conflict.sources.fingerprint,
             keep_local=frozenset(),
             confirm_schema=True,
-           )
+        )
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == baseline
     assert store.load_readonly() == state
     assert exporter.export("draft", str(linked.id), version=3)[1] == original
