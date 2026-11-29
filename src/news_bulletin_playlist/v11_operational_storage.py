@@ -1,4 +1,4 @@
-"""Explicit forward-only schema-v11 owner store (not yet wired to startup).
+"""Forward-only schema-v11 owner store shared by startup and Admin.
 
 Reads/writes exactly one v11 authority and retains legacy managed-state.json
 only as inert evidence. Atomic creation and CAS edits never fall back on a
@@ -193,7 +193,11 @@ class V11OperationalStore:
             return parse_v11_operational(next_bytes)
 
     def initialize_fresh(self) -> V11OperationalState:
-        """Create a native empty v11 inventory, without a legacy conversion."""
+        """Open an existing v11 authority or initialize a native empty inventory.
+
+        Legacy-only roots are refused. Retained historical bytes are never read
+        on this path, and a missing document with an authority marker fails closed.
+        """
         with _locked_root(self.root) as dir_fd:
             prior = _read_existing(dir_fd)
             if prior is not None:

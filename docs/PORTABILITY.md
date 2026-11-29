@@ -47,6 +47,22 @@ This change does not normalize existing nested overlays, retire any archive
 version, or change migrated installations on read or restart. Explicit
 ordering/import schema acknowledgement remains for older overlays only.
 
+## Separate native and historical startup paths (#667)
+
+Normal startup and writable Admin now open an existing v11 authority through
+the same native initialization path as a fresh installation, without calling
+the legacy conversion entrypoint. Retained historical files are inert. A
+missing or invalid authority is rejected rather than converted again.
+The temporary pre-v11-only bridge remains confined to roots that have legacy
+state and no v11 document or authority marker; a subsequent breaking-change
+pass will remove that automatic conversion after porting its callers and
+fixtures. Read-only pre-cutover preview compatibility is also still present.
+
+The historical witness and current v11 reader, inspection fence, overlay
+normalization, migrated artwork and provisioning recovery remain supported.
+Restart tests prohibit the legacy conversion call on native and migrated v11
+roots, including damaged authorities.
+
 ## Explicit offline nested overlay normalization (#667)
 
 Existing operational v11 documents may contain nested schema 6–10. Stop the
