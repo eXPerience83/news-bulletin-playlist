@@ -37,24 +37,20 @@ class ForwardOnlyManagedStateStore(ManagedStateStore):
         super().__init__(data_dir / MANAGED_STATE_FILENAME)
         self._owner = V11OperationalStore(data_dir)
         legacy = data_dir / MANAGED_STATE_FILENAME
-        owned_path = data_dir / V11_OPERATIONAL_FILENAME
         try:
-            if readonly:
-                raw = self._owner.load_bytes()
-                owned = parse_v11_operational(raw)
-            elif (
-                legacy.exists()
-                or legacy.is_symlink()
-                or owned_path.exists()
-                or owned_path.is_symlink()
-                or (data_dir / V11_AUTHORITY_FILENAME).exists()
-                or (data_dir / V11_AUTHORITY_FILENAME).is_symlink()
-            ):
-                owned = self._owner.initialize_from_legacy(catalog=self.catalog)
-                raw = self._owner.load_bytes()
-            else:
-                owned = self._owner.initialize_fresh()
-                raw = self._owner.load_bytes()
+            if not readonly:
+                has_v11_evidence = any(
+                    (data_dir / name).exists() or (data_dir / name).is_symlink()
+                    for name in (V11_OPERATIONAL_FILENAME, V11_AUTHORITY_FILENAME)
+                )
+                if not has_v11_evidence and (legacy.exists() or legacy.is_symlink()):
+                    # Temporary bridge for pre-v11-only roots. Existing authorities
+                    # never enter the legacy conversion path, even with inert evidence.
+                    self._owner.initialize_from_legacy(catalog=self.catalog)
+                else:
+                    self._owner.initialize_fresh()
+            raw = self._owner.load_bytes()
+            owned = parse_v11_operational(raw)
         except (V11StoreError, OSError, ValueError) as exc:
             raise ManagedStateError("forward-only v11 conversion failed") from exc
         self.catalog = owned.active_catalog

@@ -25,6 +25,7 @@ from news_bulletin_playlist.v11_managed_adapter import (
 from news_bulletin_playlist.v11_operational_storage import (
     V11_AUTHORITY_FILENAME,
     V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
 )
 
 
@@ -215,3 +216,42 @@ def test_ordering_override_survives_v11_owner_restart_without_changing_frozen_da
     runtime = load_effective_config(root, {})
     assert runtime is not None
     assert runtime.playlists[0].ordering is OrderingPolicy.EDITION_AT_DESC
+
+
+@pytest.mark.parametrize("damage", [None, "missing", "invalid", "symlink"])
+def test_existing_v11_never_reenters_legacy_conversion(tmp_path, monkeypatch, damage):
+    root, _ = _root(tmp_path, 10)
+    initial = V11OperationalStore(root).initialize_from_legacy()
+    legacy = root / "managed-state.json"
+    witness = legacy.read_bytes()
+    marker = root / V11_AUTHORITY_FILENAME
+    marker_bytes = marker.read_bytes()
+    authority = root / V11_OPERATIONAL_FILENAME
+    original = authority.read_bytes()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("An existing v11 authority reached the legacy conversion path")
+
+    monkeypatch.setattr(V11OperationalStore, "initialize_from_legacy", forbidden)
+    if damage is None:
+        store = open_managed_state_store(root)
+        assert store.load() == initial.managed_overlay
+        assert store.catalog == initial.active_catalog
+        assert authority.read_bytes() == original
+    else:
+        if damage == "invalid":
+            authority.write_bytes(b"invalid")
+        else:
+            authority.unlink()
+            if damage == "symlink":
+                authority.symlink_to(legacy)
+        with pytest.raises(ManagedStateError):
+            open_managed_state_store(root)
+        if damage == "invalid":
+            assert authority.read_bytes() == b"invalid"
+        elif damage == "symlink":
+            assert authority.is_symlink()
+        else:
+            assert not authority.exists()
+    assert legacy.read_bytes() == witness
+    assert marker.read_bytes() == marker_bytes

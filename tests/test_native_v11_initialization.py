@@ -53,6 +53,7 @@ def test_native_first_boot_and_restart_never_build_legacy_candidate(tmp_path, mo
     ):
         monkeypatch.setattr(storage, name, forbidden)
     monkeypatch.setattr(socket.socket, "connect", forbidden)
+    monkeypatch.setattr(V11OperationalStore, "initialize_from_legacy", forbidden)
     store = V11OperationalStore(tmp_path)
     first = store.initialize_fresh()
     assert first.native_origin
