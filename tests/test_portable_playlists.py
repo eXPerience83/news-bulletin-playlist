@@ -36,6 +36,7 @@ from news_bulletin_playlist.models import (
     PublicReleaseMode,
     SourceId,
 )
+from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
 from news_bulletin_playlist.portable_playlists import (
     PlaylistExportError,
     PortableCoverLoader,
@@ -445,7 +446,9 @@ def test_uploaded_fifo_is_rejected_without_blocking(tmp_path):
 @pytest.mark.parametrize("version", [1, 2])
 @pytest.mark.parametrize("ordering", list(OrderingPolicy))
 @pytest.mark.parametrize("kind", ["managed", "draft"])
-def test_legacy_zip_refuses_to_lose_explicit_ordering(tmp_path, version, ordering, kind):
+def test_legacy_zip_versions_rejected_without_state_access(
+    tmp_path, version, ordering, kind, monkeypatch
+):
     if kind == "managed":
         target = replace(
             activate_template(BUILTIN_CATALOG.playlists[0], "PRIVATE"),
@@ -458,20 +461,29 @@ def test_legacy_zip_refuses_to_lose_explicit_ordering(tmp_path, version, orderin
         state = ManagedState(schema_version=PLAYLIST_ORDERING_SCHEMA_VERSION, templates=(target,))
     service = _service(tmp_path, state)
     original = service.store.path.read_bytes()
-    with pytest.raises(PlaylistExportError, match="cannot represent this playlist ordering"):
-        service.export(kind, str(target.id), version=version)
+
+    def forbidden():
+        pytest.fail("Retired export version accessed state")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service.store, "load_readonly", forbidden)
+        with pytest.raises(PlaylistExportError, match="Only playlist ZIP v3"):
+            service.export(kind, str(target.id), version=version)
+    restored = inspect_playlist_bundle_v3(service.export(kind, str(target.id))[1])
+    assert restored.playlist["ordering_override"] == ordering.value
     assert service.store.path.read_bytes() == original
 
 
-@pytest.mark.parametrize("version", [1, 2])
-def test_legacy_zip_still_exports_inherited_ordering_from_new_overlay(tmp_path, version):
+def test_v3_default_export_retains_inherited_ordering_from_new_overlay(tmp_path):
     playlist = replace(activate_template(BUILTIN_CATALOG.playlists[0], "PRIVATE"), portable_id=UUID)
     service = _service(
         tmp_path,
         ManagedState(schema_version=PLAYLIST_ORDERING_SCHEMA_VERSION, playlists=(playlist,)),
     )
     original = service.store.path.read_bytes()
-    assert service.export("managed", str(playlist.id), version=version)[0] == UUID
+    identity, payload = service.export("managed", str(playlist.id))
+    assert identity == UUID
+    assert inspect_playlist_bundle_v3(payload).playlist["ordering_override"] is None
     assert service.store.path.read_bytes() == original
 
 

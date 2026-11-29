@@ -16,7 +16,7 @@ from _html import assert_valid_admin_html
 from _multipart import import_upload as _multipart
 from _native_v11_fixtures import old_empty_v11_bytes
 from _playlist_template_fixtures import _draft
-from _portable_playlist_fixtures import UUID, _service, rewrite
+from _portable_playlist_fixtures import UUID, _service, legacy_archive, rewrite
 from _source_admin_http_fixtures import _server
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG, BuiltInCatalog
@@ -38,15 +38,9 @@ from news_bulletin_playlist.models import (
     OrderingPolicy,
     PlaylistId,
 )
-from news_bulletin_playlist.playlist_bundle import (
-    PlaylistBundleError,
-    inspect_playlist_bundle,
-    inspect_playlist_bundle_v2,
-    inspect_playlist_bundle_v3,
-)
+from news_bulletin_playlist.playlist_bundle import PlaylistBundleError, inspect_playlist_bundle_v3
 from news_bulletin_playlist.playlist_import import PlaylistImportError, PlaylistImportService
 from news_bulletin_playlist.portable_playlists import (
-    PlaylistExportError,
     PlaylistExportService,
     PortableCoverLoader,
     playlist_bundle,
@@ -87,7 +81,8 @@ def _donor(tmp_path, *, different_cover=False, version=3, ordering=False):
         ),
         catalog=catalog,
     )
-    return service.export("managed", str(playlist.id), version=version)[1], template
+    data = service.export("managed", str(playlist.id))[1]
+    return (data if version == 3 else legacy_archive(data, version)), template
 
 
 def _receiver(tmp_path, *, old_overlay=False):
@@ -241,8 +236,6 @@ def test_linked_v3_reexport_restored_draft_preserves_owner_closure_on_second_ins
     exporter = PlaylistExportService(
         store, ConfigurationSynchronization(), PortableCoverLoader(root)
     )
-    with pytest.raises(PlaylistExportError, match="ZIP v2"):
-        exporter.export("draft", first_result.current_draft_id)
     identity, outgoing = exporter.export("draft", first_result.current_draft_id, version=3)
     assert identity == UUID
     parsed = inspect_playlist_bundle_v3(outgoing)
@@ -412,8 +405,6 @@ def test_linked_v3_activated_managed_playlist_keeps_owner_and_current_cover_cred
     exporter = PlaylistExportService(
         store, ConfigurationSynchronization(), PortableCoverLoader(root)
     )
-    with pytest.raises(PlaylistExportError, match="ZIP v1"):
-        exporter.export("managed", str(activated.id))
     output = exporter.export("managed", str(activated.id), version=3)[1]
     restored = inspect_playlist_bundle_v3(output)
     first = inspect_playlist_bundle_v3(original)
@@ -664,8 +655,6 @@ def test_v3_linked_ordering_round_trip_preserves_owner_closure(tmp_path, old_ove
     assert parsed.playlist["ordering_override"] == "latest_per_source_first"
     assert parsed.template is not None
     assert parsed.template.ordering is OrderingPolicy.EDITION_AT_DESC
-    with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle_v2(data)
 
     root, store, importer = _receiver(tmp_path, old_overlay=old_overlay)
     plan = importer.preview_linked(data)
@@ -707,10 +696,6 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
     parsed = inspect_playlist_bundle_v3(data)
     assert parsed.template is None
     assert parsed.playlist["ordering_override"] == (ordering.value if ordering else None)
-    with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle(data)
-    with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle_v2(data)
     root, store, importer = _receiver(tmp_path, old_overlay=old_overlay)
     plan = importer.preview(data)
     assert plan.status == "create"

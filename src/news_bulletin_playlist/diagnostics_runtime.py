@@ -71,7 +71,7 @@ from news_bulletin_playlist.playlist_import_web import (
 )
 from news_bulletin_playlist.portable_playlist_metadata import parse_exception, strict_json
 from news_bulletin_playlist.portable_playlists import (
-    MAX_PLAYLIST_ZIP_V2_BYTES,
+    MAX_PLAYLIST_ZIP_BYTES,
     PlaylistExportError,
     PlaylistExportService,
     PortableCoverLoader,
@@ -376,7 +376,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             preview = path.endswith("/preview")
             edit = path.endswith("/update")
             linked = path.endswith("/linked/apply")
-            document_limit = MAX_PLAYLIST_ZIP_V2_BYTES
+            document_limit = MAX_PLAYLIST_ZIP_BYTES
             limit = document_limit + 8192 if preview else 2 * 1024 * 1024 if edit else 4096
             length = int(lengths[0])
             if not 0 < length <= limit:

@@ -50,7 +50,7 @@ def _unpack(payload):
     with ZipFile(io.BytesIO(payload)) as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
         assert archive.namelist()[:3] == ["manifest.json", "manifest.sha256", "sources.json"]
-        assert len(files) == 4
+        assert len(files) in (4, 5, 6)
         assert all(
             i.date_time == (1980, 1, 1, 0, 0, 0)
             and not i.extra
@@ -79,7 +79,7 @@ def donor(
     draft=None,
     catalog=BUILTIN_CATALOG,
     state=None,
-    version=1,
+    version=3,
 ):
     root = tmp_path / "donor"
     root.mkdir(exist_ok=True)
@@ -95,7 +95,8 @@ def donor(
     service = _service(root, state, catalog=catalog)
     kind = "draft" if draft is not None else "managed"
     id_ = str(draft.id if draft is not None else state.playlists[0].id)
-    return service.export(kind, id_, version=version)[1]
+    data = service.export(kind, id_)[1]
+    return data if version == 3 else legacy_archive(data, version)
 
 
 def standalone_projection(document):
@@ -139,6 +140,23 @@ def standalone_projection(document):
             info.external_attr = (stat.S_IFREG | 0o600) << 16
             archive.writestr(info, data)
     return output.getvalue()
+
+
+def legacy_archive(document, version):
+    """Generate a historical-shaped negative fixture, never a runtime export."""
+    assert version in (1, 2)
+    if version == 1:
+        document = standalone_projection(document)
+
+    def edit(manifest, _data):
+        assert manifest["playlist"].pop("ordering_override") is None
+        manifest["version"] = version
+        if version == 1:
+            assert manifest.pop("template") is None
+        else:
+            assert manifest["template"] is not None
+
+    return rewrite(document, edit)
 
 
 def standalone_donor(tmp_path, **kwargs):

@@ -92,7 +92,10 @@ conversion. Keep the immutable image
 (digest `sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a`).
 Do not use a bridge to downgrade an already upgraded live dataset. The older
 sections below describe historical compatibility contracts, not current Admin
-routes. Internal legacy encoder/decoder tests remain until the separate removal pass.
+routes. Individual playlist encoding and decoding now support only ZIP v3; the
+legacy encoder/decoder branches have been removed. Negative tests construct
+historical-shaped packages independently to ensure rejection. ZIP v3 retains
+the same 2 MiB limit and strict archive/manifest/source/artwork validation.
 The linked importer exposes only `preview_linked` and `apply_linked` for
 ZIP v3. The standalone `preview` and `apply` service methods likewise accept
 only standalone ZIP v3. Both require explicit schema v11 acknowledgement

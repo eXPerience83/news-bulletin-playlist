@@ -20,7 +20,6 @@ from news_bulletin_playlist.managed_state import ManagedState, ManagedStateStore
 from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists import (
     MAX_PLAYLIST_ZIP_BYTES,
-    MAX_PLAYLIST_ZIP_V2_BYTES,
     canonical_json,
 )
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
@@ -212,7 +211,7 @@ def test_xss_and_oversized_upload(tmp_path):
                 cookie,
                 document,
                 token,
-                {"Content-Length": str(MAX_PLAYLIST_ZIP_V2_BYTES + 8193)},
+                {"Content-Length": str(MAX_PLAYLIST_ZIP_BYTES + 8193)},
             )[0]
             == 413
         )
@@ -319,7 +318,7 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
     assert manager.take_source_import(ids[0], source.preview_id, now=now) == source
 
     # Retain the 2 MiB v3 session bound and reject retired kinds.
-    v3_document = b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1)
+    v3_document = b"x" * (1024 * 1024 + 1)
     v3_context = manager.stage_source_import(ids[0], v3_document, "fp", now=now, kind="playlist-v3")
     for retired in ("playlist", "playlist-v2"):
         assert (
@@ -334,7 +333,7 @@ def test_preview_expiry_capacity_and_document_kind_binding(tmp_path):
     with pytest.raises(ValueError, match="size"):
         manager.stage_source_import(
             ids[0],
-            b"x" * (MAX_PLAYLIST_ZIP_V2_BYTES + 1),
+            b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1),
             "fp",
             now=now,
             kind="playlist-v3",
@@ -512,14 +511,14 @@ def test_v3_upload_limit_is_2_mib(tmp_path):
     with _server(tmp_path) as (server, client, store):
         cookie = _login(server)
         original = _files(tmp_path)
-        document = b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1)
+        document = b"x" * (1024 * 1024 + 1)
         upload = _request(server, "GET", ROOT, cookie=cookie)[2]
         status, _, _ = post(server, cookie, document, _csrf(upload))
         assert status == 400
         assert _files(tmp_path) == original and not client.calls
 
         upload = _request(server, "GET", ROOT, cookie=cookie)[2]
-        oversized = b"x" * (MAX_PLAYLIST_ZIP_V2_BYTES + 1)
+        oversized = b"x" * (MAX_PLAYLIST_ZIP_BYTES + 1)
         status, _, _ = post(server, cookie, oversized, _csrf(upload))
         assert status == 413
         assert _files(tmp_path) == original and not client.calls
