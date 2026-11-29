@@ -1,6 +1,6 @@
 """Durable operator inspection gate for a forward-only v11 cutover.
 
-A one-time explicit inspection request is persisted before the legacy conversion.
+An explicit inspection request is persisted before provider reconciliation.
 The gate remains held across crashes, restarts and environment changes, and is
 only released by an explicit, exact-state-hash CLI acknowledgement. No remote
 Spotify or SQLite interaction is performed by this module.
@@ -146,9 +146,8 @@ def _write(fd: int, state: str, release_sha256: str | None = None) -> None:
 def startup_gate(data_dir: Path, *, requested: bool) -> bool:
     """Return whether provider reconciliation is held this process lifetime.
 
-    This runs before v11 legacy conversion and before scheduler initialization.
-    Only pristine roots are initialized fresh first, to avoid misclassifying
-    an inspection marker as a pre-existing installation identity.
+    This runs after the current v11 authority is established and before scheduler
+    initialization. The historical bridge must establish the hold before migration.
     """
     try:
         with _locked_root(data_dir) as fd:

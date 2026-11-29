@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Offline smoke test of the *packaged* Docker image's forward-only v10 -> v11
-# migration. It uses a throwaway Docker volume and synthetic Spotify IDs.
+# Offline smoke test of a packaged image rejecting a pre-v11 root, then
+# restarting an explicitly seeded migrated v11 authority under durable hold.
 # No Spotify, GHCR publication, OAuth, or production /data access is permitted.
 set -euo pipefail
 
@@ -120,6 +120,33 @@ print("PASS: four synthetic destinations, owner sources, templates, inherited ar
 print("      held/matching report, no external network and durable restart.")
 PY
 }
+
+# Old-only data must be refused without any mutation, even when inspection is requested.
+if docker run --rm --network none --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --env NEWS_PLAYLIST_STARTUP_INSPECTION=1 \
+  --mount "type=volume,src=$volume,dst=/data" "$image" > "$first_report" 2>&1; then
+  echo "ERROR: pre-v11 root unexpectedly started" >&2
+  exit 1
+fi
+grep -F "documented bridge" "$first_report"
+
+# Explicit synthetic fixture migration only. Production startup may not call it.
+docker run --rm --network none --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --mount "type=volume,src=$volume,dst=/data" \
+  --entrypoint python "$image" -c '
+from pathlib import Path
+from news_bulletin_playlist.inspection_fence import startup_gate
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
+
+root = Path("/data")
+assert {p.name for p in root.iterdir()} == {"managed-state.json"}
+startup_gate(root, requested=True)
+V11OperationalStore(root).initialize_from_legacy()
+'
 
 start_held first
 docker exec "$container" news-playlist inspection-report --data-dir /data > "$first_report"

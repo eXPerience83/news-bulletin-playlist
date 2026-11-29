@@ -11,7 +11,7 @@ import pytest
 from _admin_http import csrf as _csrf
 from _admin_http import login as _login
 from _admin_http import request as _request
-from _legacy_dataset import legacy_root as _root
+from _legacy_dataset import migrated_root as _root
 from _legacy_materialization_fixtures import _catalog_with_duration_exception, _legacy_state
 from _source_admin_http_fixtures import _server
 

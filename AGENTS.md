@@ -19,7 +19,8 @@ Instructions for AI coding/review agents working in this repository.
 ## Startup inspection for a forward-only cutover (#630)
 
 When `NEWS_PLAYLIST_STARTUP_INSPECTION=1` is set, a private durable hold marker
-must be published before any v6-v10 -> v11 conversion or Spotify cycle; it must
+must be published before any Spotify cycle (and before migration in the historical
+bridge image); it must
 survive restart even when the env setting is absent. Never automatically start,
 wake or reconcile a scheduler, finalize uncertain provisioning or accept Admin
 configuration/provider POST/OAuth writes while this process is held. Only the

@@ -30,7 +30,10 @@ from news_bulletin_playlist.source_import import (
     StaleSourceImport,
 )
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -57,6 +60,7 @@ def test_legacy_forward_migration_preserves_synthetic_wal_and_all_four_destinati
         conn.commit()
         assert database.with_name(database.name + "-wal").is_file()
         before = _files(root)
+        V11OperationalStore(root).initialize_from_legacy()
         store = open_managed_state_store(root)
         actual = store.load_readonly()
         assert actual == preview.original_state

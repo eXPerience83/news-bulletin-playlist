@@ -30,7 +30,10 @@ from news_bulletin_playlist.managed_state import (
 from news_bulletin_playlist.models import PlaylistId, SourceId
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+)
 
 
 def _draft(id_value: str) -> LocalPlaylistTemplate:
@@ -88,6 +91,7 @@ def test_invalid_unreferenced_draft_does_not_stop_four_existing_destinations(
     assert json.loads(loaded.quarantined_templates[0].raw_json)["max_duration_seconds"] == -123
     assert loaded.playlists == original.playlists
 
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     config = load_effective_config(tmp_path, {})
     assert config is not None
     assert len(config.playlists) == 4
@@ -125,6 +129,7 @@ def test_invalid_referenced_custom_draft_suspends_only_its_destination(tmp_path:
     assert len(loaded.playlists) == 5
     assert len(loaded.quarantined_templates) == 1
 
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     config = load_effective_config(tmp_path, {})
     assert config is not None
     assert len(config.playlists) == 4
@@ -241,6 +246,7 @@ def test_backup_confirmed_repair_discards_only_explicit_unreferenced_record(
     assert after.templates == (_draft("custom_safe"),)
     assert after.playlists == _state().playlists
     assert "DO-NOT-EXPOSE-IN-ADMIN" not in store.path.read_text()
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     assert len(load_effective_config(tmp_path, {}).playlists) == 4
 
 
@@ -273,6 +279,7 @@ def test_missing_draft_id_still_suspends_unresolved_custom_destination(tmp_path:
     assert len(state.quarantined_templates) == 1
     assert state.quarantined_templates[0].template_id is None
 
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     config = load_effective_config(tmp_path, {})
     assert config is not None
     assert len(config.playlists) == 4

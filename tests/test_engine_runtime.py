@@ -57,7 +57,10 @@ from news_bulletin_playlist.spotify.public_detector import (
     PublicDetector,
     PublicDetectorJournal,
 )
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+)
 
 NOW = datetime(2026, 8, 30, 10, 0, tzinfo=UTC)
 
@@ -138,6 +141,7 @@ def _write_managed_config(tmp_path: Path) -> Path:
     playlist = activate_template(template, "playlist-id")
     path = tmp_path / MANAGED_STATE_FILENAME
     ManagedStateStore(path).save(ManagedState(playlists=(playlist,)))
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     return path
 
 

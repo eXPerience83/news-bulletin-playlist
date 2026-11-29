@@ -14,9 +14,9 @@ The earlier v8–v10 adoption and rollback notes below are historical design con
 **Unreleased `main` now uses forward-only v11** as the single operative configuration
 authority (#552); fresh roots contain **zero** installed sources, templates and
 destinations. Image source and playlist examples are explicitly imported/converted
-into local configuration. Existing v6–v10 installations migrate once, preserving
-their identities and historical catalogue, with no supported downgrade to old
-images. Do not use an old `managed-state.json` file to recover a damaged v11.
+into local configuration. Existing v6–v10 installations must migrate first using
+the documented bridge image, preserving their identities and historical catalogue.
+There is no supported downgrade after cutover. Do not use an old `managed-state.json` file to recover a damaged v11.
 Before a future *authorized* live migration, a one-off independent full `/data`
 copy is prudent; **portable JSON and ZIP are not production backups**.
 Acceptance on isolated synthetic roots is tracked by #553 and later beta gates by
@@ -53,10 +53,16 @@ Normal startup and writable Admin now open an existing v11 authority through
 the same native initialization path as a fresh installation, without calling
 the legacy conversion entrypoint. Retained historical files are inert. A
 missing or invalid authority is rejected rather than converted again.
-The temporary pre-v11-only bridge remains confined to roots that have legacy
-state and no v11 document or authority marker; a subsequent breaking-change
-pass will remove that automatic conversion after porting its callers and
-fixtures. Read-only pre-cutover preview compatibility is also still present.
+**Current runtime refuses pre-v11-only roots before SQLite, OAuth, provisioning
+or inspection writes.** Use the historical bridge image by immutable digest:
+`ghcr.io/experience83/news-bulletin-playlist@sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a`
+(commit `bb91f68e317c7cfb5e921dd557ac0ea825463080`) for an explicitly authorized
+forward migration with startup inspection held. Verify the complete migrated
+authority and release the inspection fence explicitly before normal operation.
+Never use the bridge to downgrade a current authority. The old conversion
+helper remains for synthetic fixtures and historical offline tooling; current
+startup never calls it. Read-only pre-cutover preview compatibility remains
+pending its separate retirement.
 
 The historical witness and current v11 reader, inspection fence, overlay
 normalization, migrated artwork and provisioning recovery remain supported.
@@ -104,8 +110,8 @@ preview/apply paths retain separate confirmation and full Apply revalidation.
 
 Historical playlist ZIPs need the last compatible bridge image for offline
 conversion. Keep the immutable image
-`ghcr.io/experience83/news-bulletin-playlist:sha-bb91f68e317c7cfb5e921dd557ac0ea825463080`
-(digest `sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a`).
+`ghcr.io/experience83/news-bulletin-playlist@sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a`
+(commit `bb91f68e317c7cfb5e921dd557ac0ea825463080`).
 Do not use a bridge to downgrade an already upgraded live dataset. The older
 sections below describe historical compatibility contracts, not current Admin
 routes. Individual playlist encoding and decoding now support only ZIP v3; the

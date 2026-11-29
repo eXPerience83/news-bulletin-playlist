@@ -23,6 +23,7 @@ from news_bulletin_playlist.portable_playlists import (
     canonical_json,
 )
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 ROOT = "/admin/playlists/import"
 V3 = ROOT + "/v3"
@@ -358,6 +359,7 @@ def test_import_and_edit_page_work_without_oauth_services(tmp_path, monkeypatch)
     document = _standalone(tmp_path)
     with _server(tmp_path) as (server, _, store):
         store.save(ManagedState())
+        V11OperationalStore(tmp_path).initialize_from_legacy()
         owner = open_managed_state_store(tmp_path)
         cookie = _login(server)
         _request(server, "GET", ROOT, cookie=cookie)

@@ -12,7 +12,7 @@ import pytest
 from _admin_http import csrf as _csrf
 from _admin_http import login as _login
 from _admin_http import request as _request
-from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root
 from _source_admin_http_fixtures import _server
 from PIL import Image
 
@@ -247,7 +247,7 @@ def test_managed_custom_can_return_to_bundled_cover_without_spotify(
 def test_v11_migrated_playlists_allow_owner_cover_upload_without_spotify(
     tmp_path: Path,
 ) -> None:
-    root, original = legacy_root(tmp_path, 10)
+    root, original = migrated_root(tmp_path, 10)
     original_legacy_bytes = (root / "managed-state.json").read_bytes()
     with _server(root) as (server, client, _legacy_store):
         store = open_managed_state_store(root)
@@ -319,7 +319,7 @@ def test_v11_migrated_playlists_allow_owner_cover_upload_without_spotify(
 def test_v11_inspection_hold_hides_migrated_cover_mutations_and_rejects_upload(
     tmp_path: Path,
 ) -> None:
-    root, _preview = legacy_root(tmp_path, 10)
+    root, _preview = migrated_root(tmp_path, 10)
     with _server(root) as (server, client, _legacy_store):
         store = open_managed_state_store(root)
         service = _setup_service(store, root)

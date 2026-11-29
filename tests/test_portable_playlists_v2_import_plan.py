@@ -47,7 +47,11 @@ from news_bulletin_playlist.portable_playlists import (
 )
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME, V11StoreError
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+    V11StoreError,
+)
 
 
 def _donor(tmp_path, *, different_cover=False, version=3, ordering=False):
@@ -593,6 +597,7 @@ def test_v3_legacy_overlay_v9_requires_explicit_schema_ack_over_http(tmp_path):
     from news_bulletin_playlist.managed_state import ManagedStateStore
 
     ManagedStateStore(root / "managed-state.json").save(ManagedState(schema_version=9))
+    V11OperationalStore(root).initialize_from_legacy()
     store = open_managed_state_store(root)
     assert store.load_readonly().schema_version == 9
     with _server(root) as (server, client, _unused):

@@ -12,6 +12,7 @@ from news_bulletin_playlist.managed_state import (
     ManagedStateStore,
     activate_template,
 )
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 
 def legacy_root(tmp_path: Path, schema: int = 6):
@@ -44,4 +45,11 @@ def legacy_root(tmp_path: Path, schema: int = 6):
     (root / "history.sqlite3").write_bytes(b"secret-history")
     (root / "pending-post.json").write_bytes(b"pending-post")
     preview = preview_legacy_materialization(BUILTIN_CATALOG, state.load_readonly())
+    return root, preview
+
+
+def migrated_root(tmp_path: Path, schema: int = 6):
+    """Explicit bridge setup; runtime under test must not migrate implicitly."""
+    root, preview = legacy_root(tmp_path, schema)
+    V11OperationalStore(root).initialize_from_legacy()
     return root, preview
