@@ -281,9 +281,8 @@ def _inspect(document: bytes) -> PlaylistBundle:
         required_ids.update(owner_template.default_source_ids)
         required_ids.update(e.source_id for e in owner_template.duration_policy.exceptions)
         if p["kind"] == "managed":
-            if (
-                p["countries"] != list(owner_template.countries)
-                or p["languages"] != list(owner_template.languages)
+            if p["countries"] != list(owner_template.countries) or p["languages"] != list(
+                owner_template.languages
             ):
                 raise PlaylistBundleError("ZIP v3 current policy disagrees with owner template")
             expected_active = tuple(

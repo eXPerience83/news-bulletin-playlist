@@ -461,6 +461,7 @@ def test_legacy_zip_versions_rejected_without_state_access(
         state = ManagedState(schema_version=PLAYLIST_ORDERING_SCHEMA_VERSION, templates=(target,))
     service = _service(tmp_path, state)
     original = service.store.path.read_bytes()
+
     def forbidden():
         pytest.fail("Retired export version accessed state")
 
