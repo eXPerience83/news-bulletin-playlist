@@ -31,6 +31,16 @@ case "$1 $2" in
       *' --network none '*) : ;;
       *) echo 'Offline seed requested external network' >&2; exit 9 ;;
     esac
+    case " $* " in
+      *' --entrypoint python '*) : ;;
+      *)
+        if [ "$FAKE_DOCKER_SCENARIO" = legacy_accepted ]; then
+          exit 0
+        fi
+        echo 'valid v11 is required. Use the documented bridge for pre-v11 installations.' >&2
+        exit 1
+        ;;
+    esac
     ;;
   'run -d')
     case " $* " in
@@ -184,6 +194,7 @@ def test_cutover_accepts_matching_held_restart_and_cleans_resources(
         ("released", "durable inspection gate missing"),
         ("sha_changed", "restart rewrote v11"),
         ("timeout", "did not become healthy"),
+        ("legacy_accepted", "pre-v11 root unexpectedly started"),
     ],
 )
 def test_cutover_fails_closed_and_cleans_resources(
@@ -192,6 +203,6 @@ def test_cutover_fails_closed_and_cleans_resources(
     result, starts, inspections, _events = _run_cutover(fake_docker, scenario)
     assert result.returncode != 0, "Unsafe cutover was incorrectly accepted"
     assert failure_message in result.stderr
-    assert starts == (1 if scenario == "timeout" else 2)
+    assert starts == {"legacy_accepted": 0, "timeout": 1}.get(scenario, 2)
     if scenario == "timeout":
         assert inspections >= 30, "Health timeout did not bound the wait"

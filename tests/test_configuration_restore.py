@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from _file_snapshots import snapshot_files as _files
-from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root
 from _playlist_template_fixtures import _draft
 
 from news_bulletin_playlist import (
@@ -58,7 +58,7 @@ def no_network(monkeypatch):
 
 
 def _donor(tmp_path, *, local_managed=False, linked=False):
-    root, _ = legacy_root(tmp_path, 10)
+    root, _ = migrated_root(tmp_path, 10)
     store = ForwardOnlyManagedStateStore(root)
     state = store.load_readonly()
     draft = _draft(

@@ -43,7 +43,9 @@ def test_container_and_beta_both_require_packaged_offline_migration() -> None:
 def test_offline_cutover_has_hold_restart_and_exact_destinations() -> None:
     script = SCRIPT.read_text(encoding="utf-8")
     assert script.startswith("#!/usr/bin/env bash")
-    assert script.count("--network none") == 3, "seed + held boot + restart must deny egress"
+    assert script.count("--network none") == 5, "all five isolated runs must deny egress"
+    assert "pre-v11 root unexpectedly started" in script
+    assert 'grep -F "documented bridge"' in script
     assert "NEWS_PLAYLIST_STARTUP_INSPECTION=1" in script
     assert "start_held first" in script
     assert "start_held restart" in script
