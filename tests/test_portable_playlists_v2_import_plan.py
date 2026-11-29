@@ -712,7 +712,7 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
     with pytest.raises(PlaylistBundleError):
         inspect_playlist_bundle_v2(data)
     root, store, importer = _receiver(tmp_path, old_overlay=old_overlay)
-    plan = importer.preview(data, version=3)
+    plan = importer.preview(data)
     assert plan.status == "create"
     baseline = (root / V11_OPERATIONAL_FILENAME).read_bytes()
     if old_overlay:
@@ -722,7 +722,6 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
                 plan.sources.fingerprint,
                 keep_local=frozenset(),
                 confirm_schema=False,
-                version=3,
             )
         assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == baseline
     result = importer.apply(
@@ -730,7 +729,6 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
         plan.sources.fingerprint,
         keep_local=frozenset(),
         confirm_schema=old_overlay,
-        version=3,
     )
     assert result.created_draft
     assert store.catalog.playlists == ()
@@ -749,14 +747,13 @@ def test_v3_standalone_draft_round_trip_without_synthetic_owner_template(
     assert again.jpeg == parsed.jpeg
     # A genuinely standalone duplicate remains an idempotent no-op.
     baseline = (root / V11_OPERATIONAL_FILENAME).read_bytes()
-    duplicate = importer.preview(outgoing, version=3)
+    duplicate = importer.preview(outgoing)
     assert duplicate.status == "identical"
     repeated = importer.apply(
         outgoing,
         duplicate.sources.fingerprint,
         keep_local=frozenset(),
         confirm_schema=False,
-        version=3,
     )
     assert repeated.local_id == result.local_id
     assert not repeated.created_draft
@@ -790,7 +787,7 @@ def test_v3_standalone_uuid_cannot_match_existing_linked_draft(tmp_path):
     assert parsed.playlist == original_bundle.playlist
     assert parsed.jpeg == original_bundle.jpeg
 
-    conflict = importer.preview(incoming, version=3)
+    conflict = importer.preview(incoming)
     assert conflict.status == "uuid_conflict"
     assert conflict.blocked
     assert "linked owner-template draft" in conflict.reason
@@ -800,7 +797,6 @@ def test_v3_standalone_uuid_cannot_match_existing_linked_draft(tmp_path):
             conflict.sources.fingerprint,
             keep_local=frozenset(),
             confirm_schema=True,
-            version=3,
         )
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == baseline
     assert store.load_readonly() == state

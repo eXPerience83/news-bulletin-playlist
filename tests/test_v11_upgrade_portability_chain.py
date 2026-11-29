@@ -14,6 +14,7 @@ import pytest
 from _installed_fixtures import _installed
 from _legacy_dataset import legacy_root
 from _legacy_materialization_fixtures import _catalog_with_duration_exception, _legacy_state
+from _portable_playlist_fixtures import standalone_projection
 
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
 from news_bulletin_playlist.managed_provisioning import ProvisioningJournal
@@ -24,10 +25,7 @@ from news_bulletin_playlist.managed_state import (
     effective_sources,
     source_definition,
 )
-from news_bulletin_playlist.playlist_bundle import (
-    inspect_playlist_bundle,
-    inspect_playlist_bundle_v3,
-)
+from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
 from news_bulletin_playlist.playlist_import import PlaylistImportError, PlaylistImportService
 from news_bulletin_playlist.portable_playlists import PlaylistExportService, PortableCoverLoader
 from news_bulletin_playlist.portable_sources import PortableSource, export_sources, parse_sources
@@ -89,8 +87,8 @@ def test_four_legacy_playlists_and_all_sources_remain_portable_after_v11(
         fingerprint, _, identity = exporter.preparation("managed", identifier)
         assert identity is None
         assert exporter.prepare("managed", identifier, fingerprint, acknowledge_v9=True)
-        _, archive = exporter.export("managed", identifier)
-        bundle = inspect_playlist_bundle(archive)
+        _, archive = exporter.export("managed", identifier, version=3)
+        bundle = inspect_playlist_bundle_v3(archive)
         assert bundle.playlist["kind"] == "managed"
         assert bundle.playlist["configuration"]["enabled"] is playlist.enabled
         assert bundle.playlist["source_ids"] == list(playlist.source_ids)
@@ -130,15 +128,10 @@ def test_four_legacy_playlists_and_all_sources_remain_portable_after_v11(
     )
 
     for archive in archives.values():
-        preview = playlists.preview(archive)
-        assert preview.status == "create"
-        result = playlists.apply(
-            archive,
-            preview.sources.fingerprint,
-            keep_local=preview.sources.conflicts,
-            confirm_schema=False,
-        )
-        assert result.created_draft
+        preview = playlists.preview_linked(archive)
+        assert not preview.blocked
+        result = playlists.apply_linked(archive, preview.sources.fingerprint)
+        assert result.current_draft_id
 
     before = {source.external_references[0].external_id: source for source in effective}
     after = {
@@ -157,7 +150,7 @@ def test_four_legacy_playlists_and_all_sources_remain_portable_after_v11(
     local_sources = {source.id: source for source in effective_sources(restored.catalog, final)}
     originals = {str(p.id): p for p in legacy.original_state.playlists}
     for identifier, archive in archives.items():
-        bundle = inspect_playlist_bundle(archive)
+        bundle = inspect_playlist_bundle_v3(archive)
         original = originals[identifier]
         candidate = next(
             template
@@ -449,8 +442,8 @@ def test_json_preview_rejects_retired_id_aba_before_source_id_changes(tmp_path: 
     assert (root / "managed-state-v11.json").read_bytes() == before
 
 
-def test_zip_v1_preview_rejects_retired_id_aba_before_draft_commit(tmp_path: Path) -> None:
-    """A ZIP v1 cannot silently change a source mapping after a retirement ABA."""
+def test_zip_v3_preview_rejects_retired_id_aba_before_draft_commit(tmp_path: Path) -> None:
+    """A standalone ZIP v3 cannot silently remap a source after a retirement ABA."""
     donor, legacy = legacy_root(tmp_path, 10)
     store = open_managed_state_store(donor)
     exporter = PlaylistExportService(
@@ -460,7 +453,8 @@ def test_zip_v1_preview_rejects_retired_id_aba_before_draft_commit(tmp_path: Pat
     fingerprint, _, portable_id = exporter.preparation("managed", playlist_id)
     assert portable_id is None
     exporter.prepare("managed", playlist_id, fingerprint, acknowledge_v9=True)
-    _, archive = exporter.export("managed", playlist_id, version=1)
+    _, archive = exporter.export("managed", playlist_id, version=3)
+    archive = standalone_projection(archive)
 
     target = tmp_path / "empty-target"
     target.mkdir()

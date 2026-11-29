@@ -16,7 +16,14 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import pytest
 from _installed_fixtures import EMPTY, _installed, _rich_state
 from _playlist_template_fixtures import _draft
-from _portable_playlist_fixtures import OTHER_UUID, UUID, _ready, donor, rewrite
+from _portable_playlist_fixtures import (
+    OTHER_UUID,
+    UUID,
+    _ready,
+    rewrite,
+    standalone_donor,
+    standalone_projection,
+)
 from _portable_playlist_fixtures import _service as export_service
 from _provisioning_fixtures import _request_intent
 
@@ -35,7 +42,7 @@ from news_bulletin_playlist.managed_state import (
     serialize_managed_state,
 )
 from news_bulletin_playlist.models import DurationPolicy, DurationPolicyException, SourceId
-from news_bulletin_playlist.playlist_bundle import PlaylistBundleError, inspect_playlist_bundle
+from news_bulletin_playlist.playlist_bundle import PlaylistBundleError, inspect_playlist_bundle_v3
 from news_bulletin_playlist.playlist_import import PlaylistImportError, PlaylistImportService
 from news_bulletin_playlist.portable_playlists import PortableCoverLoader, canonical_json
 from news_bulletin_playlist.portable_sources import PortableSourceError
@@ -79,7 +86,7 @@ def files(root):
 
 @pytest.mark.parametrize("template", BUILTIN_CATALOG.playlists, ids=lambda t: t.id)
 def test_roundtrip_empty_independent_installation(tmp_path, template, monkeypatch):
-    document = donor(tmp_path, template=template)
+    document = standalone_donor(tmp_path, template=template)
     service = receiver(tmp_path)
     before = files(service.store.path.parent)
     preview = service.preview(document)
@@ -96,7 +103,7 @@ def test_roundtrip_empty_independent_installation(tmp_path, template, monkeypatc
     result = apply(service, document)
     assert result.created_draft and len(saves) == 1
     state = service.store.load_readonly()
-    assert state.schema_version == 10 and not state.playlists
+    assert state.schema_version == 11 and not state.playlists
     assert state.templates[0].portable_id == UUID
     assert len(state.sources) == len(template.default_source_ids)
     assert all(isinstance(s, InstalledSource) for s in state.sources)
@@ -114,10 +121,12 @@ def test_roundtrip_empty_independent_installation(tmp_path, template, monkeypatc
     assert len(saves) == 1 and files(service.store.path.parent) == after
     exported = export_service(service.store.path.parent, catalog=EMPTY)
     exported.store = service.store
-    again = inspect_playlist_bundle(exported.export("draft", str(state.templates[0].id))[1])
+    again = inspect_playlist_bundle_v3(
+        exported.export("draft", str(state.templates[0].id), version=3)[1]
+    )
     assert again.jpeg == preview.bundle.jpeg and again.playlist["portable_id"] == UUID
     assert not apply(
-        restarted, exported.export("draft", str(state.templates[0].id))[1]
+        restarted, exported.export("draft", str(state.templates[0].id), version=3)[1]
     ).created_draft
 
 
@@ -129,7 +138,7 @@ def test_all_thirteen_specialized_capabilities_disabled_assignments(tmp_path):
         portable_id=UUID,
         source_ids=tuple(s.id for s in BUILTIN_CATALOG.sources) + (installed.id,),
     )
-    document = donor(
+    document = standalone_donor(
         tmp_path, state=ManagedState(schema_version=9, playlists=(p,), sources=(installed,))
     )
     service = receiver(tmp_path)
@@ -165,7 +174,7 @@ def test_legacy_policy_exceptions_multilingual_and_exact_editing(tmp_path):
         min_duration_seconds=121,
         max_duration_seconds=100001,
     )
-    document = donor(tmp_path, catalog=catalog, playlist=playlist)
+    document = standalone_donor(tmp_path, catalog=catalog, playlist=playlist)
     service = receiver(tmp_path)
     result = apply(service, document)
     draft = service.store.load_readonly().templates[0]
@@ -205,22 +214,22 @@ def test_legacy_policy_exceptions_multilingual_and_exact_editing(tmp_path):
 @pytest.mark.parametrize("schema", [6, 7, 8, 9, 10])
 def test_explicit_schema_adoption_and_readonly_compatibility(tmp_path, schema):
     service = receiver(tmp_path, schema=schema)
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     old = files(service.store.path.parent)
     preview = service.preview(document)
     assert files(service.store.path.parent) == old
-    if schema < 10:
+    if schema < 11:
         with pytest.raises(PlaylistImportError, match="acknowledgement"):
             service.apply(
                 document, preview.sources.fingerprint, keep_local=frozenset(), confirm_schema=False
             )
         assert files(service.store.path.parent) == old
     apply(service, document)
-    assert service.store.load_readonly().schema_version == 10
+    assert service.store.load_readonly().schema_version == 11
 
 
 def test_uuid_name_and_content_conflicts(tmp_path):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     service = receiver(tmp_path)
     apply(service, document)
     changed = rewrite(document, lambda m, d: m["playlist"].update(description="different"))
@@ -235,7 +244,7 @@ def test_uuid_name_and_content_conflicts(tmp_path):
 
 
 def test_managed_uuid_blocks_import(tmp_path):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     state = _ready()
     service = receiver(tmp_path, catalog=BUILTIN_CATALOG, state=state)
     assert service.preview(document).status == "managed_uuid"
@@ -246,8 +255,8 @@ def test_managed_uuid_blocks_import(tmp_path):
 
 
 def test_same_show_different_local_id_and_keep_local(tmp_path):
-    document = donor(tmp_path)
-    definitions = inspect_playlist_bundle(document).sources
+    document = standalone_donor(tmp_path)
+    definitions = inspect_playlist_bundle_v3(document).sources
     installed = tuple(
         InstalledSource.from_definition(replace(r.source, id=SourceId("alias_" + str(i))))
         for i, r in enumerate(definitions)
@@ -287,7 +296,7 @@ def test_same_show_different_local_id_and_keep_local(tmp_path):
     ],
 )
 def test_hostile_zip_rejected_without_writes(tmp_path, damage):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     if damage == "truncated":
         document = document[:-1]
     elif damage == "trailing":
@@ -329,9 +338,9 @@ def test_hostile_zip_rejected_without_writes(tmp_path, damage):
     "field,value", [("version", True), ("version", 2), ("unknown", "x"), ("format", "unknown")]
 )
 def test_manifest_root_strict(tmp_path, field, value):
-    document = rewrite(donor(tmp_path), lambda m, d: m.update({field: value}))
+    document = rewrite(standalone_donor(tmp_path), lambda m, d: m.update({field: value}))
     with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle(document)
+        inspect_playlist_bundle_v3(document)
 
 
 @pytest.mark.parametrize(
@@ -388,7 +397,7 @@ def test_content_validation_and_unsupported_preview(tmp_path, damage):
                 "size": len(raw),
             }
 
-    document = rewrite(donor(tmp_path), edit)
+    document = rewrite(standalone_donor(tmp_path), edit)
     service = receiver(tmp_path)
     before = files(service.store.path.parent)
     if damage == "future_capability":
@@ -404,7 +413,7 @@ def test_content_validation_and_unsupported_preview(tmp_path, damage):
 
 @pytest.mark.parametrize("stage", ["replace", "file_fsync", "privacy", "directory_fsync"])
 def test_atomic_state_faults_orphans_restart_and_retry(tmp_path, monkeypatch, stage):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     service = receiver(tmp_path)
     before = service.store.path.read_bytes()
 
@@ -442,7 +451,7 @@ def test_state_and_pending_quarantine_preserved_stale_preview(tmp_path):
     state = _rich_state()
     service = receiver(tmp_path, catalog=BUILTIN_CATALOG, state=state)
     service.provisioning.save(_request_intent())
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     preview = service.preview(document)
     service.provisioning.save(_request_intent().with_destination("SYNTHETIC"))
     before = files(service.store.path.parent)
@@ -486,7 +495,7 @@ def test_imported_runtime_keeps_chronology_and_filter_decisions(tmp_path, source
 
     original = next(s for s in BUILTIN_CATALOG.sources if s.id == source_id)
     template = replace(BUILTIN_CATALOG.playlists[0], default_source_ids=(original.id,))
-    document = donor(tmp_path, template=template)
+    document = standalone_donor(tmp_path, template=template)
     service = receiver(tmp_path)
     apply(service, document)
     restored = effective_sources(EMPTY, service.store.load_readonly())[0]
@@ -529,11 +538,11 @@ def test_draft_cover_bytes_and_hidden_observation(tmp_path, cover):
         root.mkdir()
         raw = PortableCoverLoader(root).load("international_english_news")[0]
         draft = replace(draft, cover_id=CustomCoverAssetStore(root / "custom-covers").save(raw))
-    document = donor(tmp_path, draft=draft)
+    document = standalone_donor(tmp_path, draft=draft)
     service = receiver(tmp_path)
     apply(service, document)
     stored = service.store.load_readonly().templates[0]
-    bundle = inspect_playlist_bundle(document)
+    bundle = inspect_playlist_bundle_v3(document)
     assert stored.hidden and json.loads(stored.portable_metadata)["configuration"] == {
         "enabled": None,
         "hidden": True,
@@ -546,9 +555,9 @@ def test_draft_cover_bytes_and_hidden_observation(tmp_path, cover):
     ["asset_write", "asset_link", "asset_directory_fsync", "bad_existing", "symlink", "fifo"],
 )
 def test_asset_faults_never_publish_state_and_do_not_overwrite(tmp_path, monkeypatch, failure):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     service = receiver(tmp_path)
-    jpeg = inspect_playlist_bundle(document).jpeg
+    jpeg = inspect_playlist_bundle_v3(document).jpeg
     cover_id = "uploaded_" + hashlib.sha256(jpeg).hexdigest()
     root = service.covers.store.root
     if failure in {"bad_existing", "symlink", "fifo"}:
@@ -595,7 +604,7 @@ def test_asset_faults_never_publish_state_and_do_not_overwrite(tmp_path, monkeyp
 
 
 def test_save_readback_failure_reports_uncertainty_without_second_save(tmp_path, monkeypatch):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     service = receiver(tmp_path)
     preview = service.preview(document)
     original_load = service.store.load_readonly
@@ -623,23 +632,23 @@ def test_save_readback_failure_reports_uncertainty_without_second_save(tmp_path,
     assert not service.store.load_readonly().templates
 
 
-def test_import_metadata_requires_explicit_v10_and_other_operations_keep_v10(tmp_path):
+def test_import_metadata_requires_explicit_v11_and_other_operations_keep_v11(tmp_path):
     from _source_import_fixtures import _document
 
     from news_bulletin_playlist.managed_state import ManagedStateError
 
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     service = receiver(tmp_path, catalog=BUILTIN_CATALOG)
     apply(service, document)
     state = service.store.load_readonly()
     with pytest.raises(ManagedStateError):
         serialize_managed_state(replace(state, schema_version=9))
-    # Adding sources and preparing other legacy identities may not downgrade schema v10.
+    # Adding sources and preparing other legacy identities may not downgrade schema v11.
     preview = service.source_service.preview(_document())
     service.source_service.apply(
         _document(), preview.fingerprint, keep_local=preview.conflicts, confirm_v8=False
     )
-    assert service.store.load_readonly().schema_version == 10
+    assert service.store.load_readonly().schema_version == 11
     old = service.store.load_readonly()
     admin = ManagedAdminService(service.store, catalog=BUILTIN_CATALOG)
     draft = admin.create_local_template(
@@ -658,7 +667,7 @@ def test_import_metadata_requires_explicit_v10_and_other_operations_keep_v10(tmp
 
 def test_identical_prepared_v9_draft_is_true_noop_without_schema_or_assets(tmp_path, monkeypatch):
     draft = _draft(portable_id=UUID)
-    document = donor(tmp_path, draft=draft)
+    document = standalone_donor(tmp_path, draft=draft)
     service = receiver(
         tmp_path, catalog=BUILTIN_CATALOG, state=ManagedState(schema_version=9, templates=(draft,))
     )
@@ -688,7 +697,7 @@ def test_quarantined_uuid_is_reserved_and_never_overwritten(tmp_path):
     service = receiver(
         tmp_path, state=ManagedState(schema_version=9, quarantined_templates=(quarantine,))
     )
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     before = files(service.store.path.parent)
     assert service.preview(document).status == "uuid_conflict"
     with pytest.raises(PlaylistImportError, match="quarantined"):
@@ -715,7 +724,7 @@ def test_quarantined_uuid_is_reserved_and_never_overwritten(tmp_path):
 def test_additional_strict_bounds_and_header_corruption(tmp_path, damage):
     import struct
 
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     if damage in {"encrypted", "reserved", "zip64", "huge_entry", "crc", "local_time"}:
         raw = bytearray(document)
         with ZipFile(io.BytesIO(document)) as archive:
@@ -766,7 +775,7 @@ def test_additional_strict_bounds_and_header_corruption(tmp_path, damage):
         elif damage == "duplicate_root_key":
             with ZipFile(io.BytesIO(document)) as archive:
                 items = [(i, archive.read(i)) for i in archive.infolist()]
-            changed = items[0][1].replace(b'"version": 1', b'"version": 1, "version": 1')
+            changed = items[0][1].replace(b'"version": 3', b'"version": 3, "version": 3')
             output = io.BytesIO()
             with ZipFile(output, "w") as archive:
                 for i, b in items:
@@ -779,7 +788,7 @@ def test_additional_strict_bounds_and_header_corruption(tmp_path, damage):
         else:
             document = rewrite(document, edit)
     with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle(document)
+        inspect_playlist_bundle_v3(document)
 
 
 @pytest.mark.parametrize(
@@ -799,11 +808,11 @@ def test_unsupported_capability_categories_block_entire_zip(tmp_path, monkeypatc
         d["sources.json"] = raw
         m["files"]["sources.json"] = {"size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
-    document = rewrite(donor(tmp_path), edit)
+    document = rewrite(standalone_donor(tmp_path), edit)
     if capability == "missing_registry":
         from news_bulletin_playlist.registry import TITLE_PARSERS
 
-        source = inspect_playlist_bundle(document).sources[0].source
+        source = inspect_playlist_bundle_v3(document).sources[0].source
         monkeypatch.delitem(TITLE_PARSERS, str(source.parser_id))
     service = receiver(tmp_path)
     before = files(service.store.path.parent)
@@ -815,7 +824,7 @@ def test_unsupported_capability_categories_block_entire_zip(tmp_path, monkeypatc
 
 
 def test_cover_replacement_keeps_origin_observations_but_not_wrong_current_credit(tmp_path):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     service = receiver(tmp_path)
     apply(service, document)
     state = service.store.load_readonly()
@@ -826,7 +835,7 @@ def test_cover_replacement_keeps_origin_observations_but_not_wrong_current_credi
     service.store.save(replace(state, templates=(replace(draft, cover_id=new_cover),)))
     export = export_service(service.store.path.parent, catalog=EMPTY)
     export.store = service.store
-    bundle = inspect_playlist_bundle(export.export("draft", str(draft.id))[1])
+    bundle = inspect_playlist_bundle_v3(export.export("draft", str(draft.id), version=3)[1])
     assert (
         bundle.playlist["cover"]["attribution"]["provenance"]
         == "User-uploaded artwork; rights not recorded"
@@ -847,20 +856,20 @@ def test_malformed_jpeg_with_valid_manifest_and_file_hashes_is_rejected(tmp_path
         del m["files"][old]
         m["files"][path] = {"sha256": sha, "size": len(bad)}
 
-    document = rewrite(donor(tmp_path), edit, names={3: path})
+    document = rewrite(standalone_donor(tmp_path), edit, names={3: path})
     with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle(document)
+        inspect_playlist_bundle_v3(document)
 
 
 def test_compression_rejected_before_any_entry_inflation(tmp_path, monkeypatch):
-    document = rewrite(donor(tmp_path), compression=ZIP_DEFLATED)
+    document = rewrite(standalone_donor(tmp_path), compression=ZIP_DEFLATED)
 
     def forbidden(*a, **kw):
         pytest.fail("Unsupported compression was inflated")
 
     monkeypatch.setattr(ZipFile, "open", forbidden)
     with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle(document)
+        inspect_playlist_bundle_v3(document)
 
 
 def test_uuid_comparison_distinguishes_exception_dst_fold(tmp_path):
@@ -875,12 +884,14 @@ def test_uuid_comparison_distinguishes_exception_dst_fold(tmp_path):
     p = replace(activate_template(template, "synthetic"), portable_id=UUID)
     initial = ManagedState(schema_version=9, playlists=(p,))
     donor_store = ManagedStateStore(tmp_path / "unused-donor.json", catalog=catalog)
-    document = playlist_bundle(
-        initial, donor_store, "managed", str(p.id), PortableCoverLoader(tmp_path)
-    )[1]
+    document = standalone_projection(
+        playlist_bundle(
+            initial, donor_store, "managed", str(p.id), PortableCoverLoader(tmp_path), version=3
+        )[1]
+    )
 
     class MemoryStore(ManagedStateStore):
-        state = ManagedState(schema_version=10)
+        state = ManagedState(schema_version=11)
 
         def load_readonly(self):
             return self.state
@@ -894,7 +905,7 @@ def test_uuid_comparison_distinguishes_exception_dst_fold(tmp_path):
     )
     candidate = service.preview(document).draft
     store.state = ManagedState(
-        schema_version=10, templates=(replace(candidate, cover_id=p.cover_id),)
+        schema_version=11, templates=(replace(candidate, cover_id=p.cover_id),)
     )
     assert service.preview(document).status == "identical"
     changed = rewrite(
@@ -916,16 +927,19 @@ def test_ambiguous_readback_does_not_confirm_different_exception_fold(tmp_path, 
     catalog = BuiltInCatalog(BUILTIN_CATALOG.sources, (template,))
     p = replace(activate_template(template, "synthetic"), portable_id=UUID)
     donor_store = ManagedStateStore(tmp_path / "unused-donor.json", catalog=catalog)
-    document = playlist_bundle(
-        ManagedState(schema_version=9, playlists=(p,)),
-        donor_store,
-        "managed",
-        str(p.id),
-        PortableCoverLoader(tmp_path),
-    )[1]
+    document = standalone_projection(
+        playlist_bundle(
+            ManagedState(schema_version=9, playlists=(p,)),
+            donor_store,
+            "managed",
+            str(p.id),
+            PortableCoverLoader(tmp_path),
+            version=3,
+        )[1]
+    )
 
     class MemoryStore(ManagedStateStore):
-        state = ManagedState(schema_version=10)
+        state = ManagedState(schema_version=11)
 
         def load_readonly(self):
             return self.state
@@ -1004,11 +1018,14 @@ def test_four_public_product_shapes_portable_batch_into_truly_empty_root(tmp_pat
     donor_before = files(donor_root)
 
     archives = {
-        str(playlist.id): exporter.export("managed", str(playlist.id))[1] for playlist in managed
+        str(playlist.id): standalone_projection(
+            exporter.export("managed", str(playlist.id), version=3)[1]
+        )
+        for playlist in managed
     }
     assert set(archives) == set(selected_ids)
     assert files(donor_root) == donor_before
-    bundles = {id_: inspect_playlist_bundle(data) for id_, data in archives.items()}
+    bundles = {id_: inspect_playlist_bundle_v3(data) for id_, data in archives.items()}
     for id_, data in archives.items():
         assert b"PRIVATE-DESTINATION-" not in data
         assert b"PRIVATE-OAUTH-SENTINEL" not in data
@@ -1036,7 +1053,7 @@ def test_four_public_product_shapes_portable_batch_into_truly_empty_root(tmp_pat
         assert apply(recipient, archives[id_]).created_draft
 
     imported_state = store.load_readonly()
-    assert imported_state.schema_version == 10
+    assert imported_state.schema_version == 11
     assert not imported_state.playlists  # No Spotify destination may be activated.
     assert len(imported_state.templates) == 4
     drafts = {template.portable_id: template for template in imported_state.templates}
@@ -1075,7 +1092,9 @@ def test_four_public_product_shapes_portable_batch_into_truly_empty_root(tmp_pat
             definition = record.source
             show_id = definition.external_references[0].external_id
             assert replace(installed[show_id], id=definition.id) == definition
-        roundtrip_bundle = inspect_playlist_bundle(exported.export("draft", str(draft.id))[1])
+        roundtrip_bundle = inspect_playlist_bundle_v3(
+            exported.export("draft", str(draft.id), version=3)[1]
+        )
         assert roundtrip_bundle.jpeg == donor_bundle.jpeg
         assert roundtrip_bundle.playlist["portable_id"] == identity
         assert roundtrip_bundle.playlist["retention_hours"] == original.retention_hours
@@ -1099,3 +1118,21 @@ def test_four_public_product_shapes_portable_batch_into_truly_empty_root(tmp_pat
         assert not apply(restarted, archives[id_]).created_draft
     assert files(recipient_root) == snapshot
     assert files(donor_root) == donor_before
+
+
+def test_standalone_import_rejects_legacy_v1_before_state_access(tmp_path, monkeypatch):
+    from _portable_playlist_fixtures import donor
+
+    document = donor(tmp_path, version=1)
+    service = receiver(tmp_path)
+    before = files(service.store.path.parent)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Legacy ZIP reached state access")
+
+    monkeypatch.setattr(service.store, "load_readonly", forbidden)
+    with pytest.raises(PlaylistBundleError):
+        service.preview(document)
+    with pytest.raises(PlaylistBundleError):
+        service.apply(document, "unused", keep_local=frozenset(), confirm_schema=True)
+    assert files(service.store.path.parent) == before

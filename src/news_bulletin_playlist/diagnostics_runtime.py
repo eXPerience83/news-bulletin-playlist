@@ -375,7 +375,6 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                 raise ValueError("Invalid playlist import headers")
             preview = path.endswith("/preview")
             edit = path.endswith("/update")
-            version = 3
             linked = path.endswith("/linked/apply")
             document_limit = MAX_PLAYLIST_ZIP_V2_BYTES
             limit = document_limit + 8192 if preview else 2 * 1024 * 1024 if edit else 4096
@@ -418,7 +417,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                         planned_linked, staged.preview_id, security.issue_csrf_token()
                     )
                 else:
-                    planned_standalone = service.preview(document, version=version)
+                    planned_standalone = service.preview(document)
                     staged = security.stage_playlist_import(
                         document, planned_standalone.sources.fingerprint
                     )
@@ -499,7 +498,6 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                 context.fingerprint,
                 keep_local=frozenset(decisions),
                 confirm_schema=form.get("ack_schema") == ["1"],
-                version=version,
             )
             self._reply(HTTPStatus.OK, result_page(result))
         except PlaylistBundleError as exc:

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _portable_playlist_fixtures import donor
+from _portable_playlist_fixtures import standalone_donor
 
 from news_bulletin_playlist.catalog import BuiltInCatalog
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
@@ -69,11 +69,11 @@ class FakeSpotify:
 
 
 def setup_import(tmp_path: Path, client: FakeSpotify):
-    archive = donor(tmp_path)
+    archive = standalone_donor(tmp_path)
     receiver = tmp_path / "receiver"
     receiver.mkdir()
     store = ManagedStateStore(receiver / "managed-state.json", catalog=EMPTY_CATALOG)
-    store.save(ManagedState(schema_version=10))
+    store.save(ManagedState(schema_version=11))
     journal = ProvisioningJournal(receiver / "provisioning.json")
     covers = PortableCoverLoader(receiver)
     importer = PlaylistImportService(store, ConfigurationSynchronization(), journal, covers)
