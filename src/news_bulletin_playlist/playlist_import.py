@@ -11,7 +11,6 @@ from news_bulletin_playlist.custom_cover_assets import CustomCoverAssetStore
 from news_bulletin_playlist.custom_playlist_templates import LocalPlaylistTemplate
 from news_bulletin_playlist.managed_provisioning import ProvisioningIntent, ProvisioningJournal
 from news_bulletin_playlist.managed_state import (
-    IMPORTED_PLAYLIST_SCHEMA_VERSION,
     PLAYLIST_ORDERING_SCHEMA_VERSION,
     InstalledSource,
     ManagedState,
@@ -33,7 +32,6 @@ from news_bulletin_playlist.owner_inventory import OwnerInventory
 from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
 from news_bulletin_playlist.playlist_bundle import (
     PlaylistBundle,
-    inspect_playlist_bundle,
     inspect_playlist_bundle_v3,
 )
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
@@ -264,7 +262,7 @@ class PlaylistImportService:
             raise PlaylistImportError("ZIP v3 requires a v11 owner installation")
         with self.synchronization.hold():
             state = self.store.load_readonly()
-            required_schema = _required_schema(bundle)
+            required_schema = PLAYLIST_ORDERING_SCHEMA_VERSION
             if state.schema_version < required_schema and not confirm_schema:
                 raise PlaylistImportError(
                     f"Explicit schema v{required_schema} compatibility acknowledgement is required"
@@ -385,8 +383,8 @@ class PlaylistImportService:
                 str(plan.owner_template.id), str(current_id), len(additions)
             )
 
-    def preview(self, document: bytes, *, version: int = 1) -> PlaylistImportPreview:
-        bundle = _standalone_bundle(document, version)
+    def preview(self, document: bytes) -> PlaylistImportPreview:
+        bundle = _standalone_bundle(document)
         with self.synchronization.hold():
             state = self.store.load_readonly()
             return self._preview(bundle, state, self.provisioning.load())
@@ -454,7 +452,7 @@ class PlaylistImportService:
         existing = next((t for t in state.templates if t.portable_id == uuid), None)
         # ZIP v3 standalone explicitly asserts the absence of an owner template.
         # Matching current fields cannot establish identity with a linked draft.
-        if bundle.version == 3 and existing is not None and existing.owner_template_id is not None:
+        if existing is not None and existing.owner_template_id is not None:
             return PlaylistImportPreview(
                 bundle,
                 source_preview,
@@ -498,7 +496,7 @@ class PlaylistImportService:
             duration_exceptions=tuple(
                 replace(e, source_id=SourceId(mapping[e.source_id])) for e in bundle.exceptions
             ),
-            hidden=p["configuration"]["hidden"] if p["kind"] == "draft" else False,
+            hidden=p["configuration"]["hidden"],
             ordering_override=_bundle_ordering(bundle),
         )
         if existing:
@@ -552,7 +550,7 @@ class PlaylistImportService:
         full = self.source_service.build_candidate(state, rows, pending)
         full = replace(
             full,
-            schema_version=max(full.schema_version, _required_schema(bundle)),
+            schema_version=max(full.schema_version, PLAYLIST_ORDERING_SCHEMA_VERSION),
             templates=full.templates + (candidate,),
         )
         serialize_managed_state(full, catalog=self.store.catalog)
@@ -571,10 +569,9 @@ class PlaylistImportService:
         *,
         keep_local: frozenset[int],
         confirm_schema: bool,
-        version: int = 1,
     ) -> PlaylistImportResult:
         with self.synchronization.hold():
-            bundle = _standalone_bundle(document, version)
+            bundle = _standalone_bundle(document)
             # Strict capability decoder remains the installation authority.
             parse_sources(bundle.source_document)
             state = self.store.load_readonly()
@@ -599,7 +596,7 @@ class PlaylistImportService:
                 )
             if preview.status == "identical":
                 return PlaylistImportResult(str(preview.draft.id), 0, False)
-            required_schema = _required_schema(bundle)
+            required_schema = PLAYLIST_ORDERING_SCHEMA_VERSION
             if state.schema_version < required_schema and not confirm_schema:
                 raise PlaylistImportError(
                     f"Explicit schema v{required_schema} compatibility and backup "
@@ -697,16 +694,8 @@ class PlaylistImportService:
             return PlaylistImportResult(str(preview.draft.id), creates, True)
 
 
-def _required_schema(bundle: PlaylistBundle) -> int:
-    return (
-        PLAYLIST_ORDERING_SCHEMA_VERSION
-        if bundle.version == 3
-        else IMPORTED_PLAYLIST_SCHEMA_VERSION
-    )
-
-
 def _bundle_ordering(bundle: PlaylistBundle) -> OrderingPolicy | None:
-    if bundle.version != 3 or bundle.playlist["ordering_override"] is None:
+    if bundle.playlist["ordering_override"] is None:
         return None
     return OrderingPolicy(bundle.playlist["ordering_override"])
 
@@ -718,11 +707,8 @@ def _linked_bundle(document: bytes) -> PlaylistBundle:
     return bundle
 
 
-def _standalone_bundle(document: bytes, version: int) -> PlaylistBundle:
-    if version == 1:
-        return inspect_playlist_bundle(document)
-    if version == 3:
-        bundle = inspect_playlist_bundle_v3(document)
-        if bundle.template is None:
-            return bundle
-    raise PlaylistImportError("Expected ZIP v1 or a standalone ZIP v3 draft")
+def _standalone_bundle(document: bytes) -> PlaylistBundle:
+    bundle = inspect_playlist_bundle_v3(document)
+    if bundle.template is not None:
+        raise PlaylistImportError("Expected a standalone ZIP v3 draft")
+    return bundle

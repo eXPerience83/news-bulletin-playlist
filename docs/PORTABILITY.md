@@ -93,9 +93,12 @@ conversion. Keep the immutable image
 Do not use a bridge to downgrade an already upgraded live dataset. The older
 sections below describe historical compatibility contracts, not current Admin
 routes. Internal legacy encoder/decoder tests remain until the separate removal pass.
-The linked importer now exposes only `preview_linked` and `apply_linked` for
-ZIP v3. Its previous v2 service path and old session kinds have been retired.
-Historical method names below refer to the bridge image.
+The linked importer exposes only `preview_linked` and `apply_linked` for
+ZIP v3. The standalone `preview` and `apply` service methods likewise accept
+only standalone ZIP v3. Both require explicit schema v11 acknowledgement
+when a creating import promotes an older local overlay. Old v1/v2 session
+kinds and service dispatch have been retired; historical compatibility
+method names below refer to the bridge image.
 
 ## ZIP v2 Admin workflow (historical bridge only; integration #646)
 

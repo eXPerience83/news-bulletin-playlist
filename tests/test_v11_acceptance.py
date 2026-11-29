@@ -18,7 +18,7 @@ from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
 from news_bulletin_playlist.managed_admin import ManagedAdminService
 from news_bulletin_playlist.managed_provisioning import ProvisioningJournal
 from news_bulletin_playlist.managed_state import effective_sources
-from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle
+from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
 from news_bulletin_playlist.playlist_import import PlaylistImportService
 from news_bulletin_playlist.portable_playlists import (
     PlaylistExportService,
@@ -120,9 +120,9 @@ def test_fresh_v11_source_json_example_draft_zip_import_two_independent_roots(
     assert original_store.load_readonly().playlists == ()
 
     exporter = PlaylistExportService(original_store, sync, PortableCoverLoader(donor))
-    portable_identity, archive = exporter.export("draft", str(draft.id))
+    portable_identity, archive = exporter.export("draft", str(draft.id), version=3)
     assert portable_identity == draft.portable_id
-    bundle = inspect_playlist_bundle(archive)
+    bundle = inspect_playlist_bundle_v3(archive)
     assert len(bundle.sources) == 1
     assert isinstance(bundle.sources[0], PortableSource)
     assert bundle.sources[0].provenance == "custom"

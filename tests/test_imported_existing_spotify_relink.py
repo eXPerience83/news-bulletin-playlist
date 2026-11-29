@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _portable_playlist_fixtures import OTHER_UUID, donor
+from _portable_playlist_fixtures import OTHER_UUID, standalone_donor
 from _provisioning_fixtures import _request_intent
 
 from news_bulletin_playlist.catalog import BuiltInCatalog
@@ -86,11 +86,11 @@ class SpotifyReadOnly:
 
 
 def fixture(tmp_path: Path):
-    document = donor(tmp_path)
+    document = standalone_donor(tmp_path)
     root = tmp_path / "receiver"
     root.mkdir()
     store = ManagedStateStore(root / "managed-state.json", catalog=EMPTY)
-    store.save(ManagedState(schema_version=10))
+    store.save(ManagedState(schema_version=11))
     journal = ProvisioningJournal(root / "provisioning.json")
     covers = PortableCoverLoader(root)
     importer = PlaylistImportService(store, ConfigurationSynchronization(), journal, covers)

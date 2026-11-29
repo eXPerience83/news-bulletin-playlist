@@ -98,6 +98,53 @@ def donor(
     return service.export(kind, id_, version=version)[1]
 
 
+def standalone_projection(document):
+    """Test-only detached v3 draft from a valid v3 archive's current policy.
+
+    Linked v3 recovery is tested separately. Keep just the selected source
+    closure so standalone conflict, fault injection and hostile ZIP tests
+    continue to exercise their original local-draft contract.
+    """
+    with ZipFile(io.BytesIO(document)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    manifest = json.loads(files["manifest.json"])
+    assert manifest["version"] == 3
+    if manifest["template"] is None:
+        return document
+    playlist = manifest["playlist"]
+    playlist["kind"] = "draft"
+    playlist["configuration"] = {"enabled": None, "hidden": False}
+    manifest["template"] = None
+    sources = json.loads(files["sources.json"])
+    sources["sources"] = [
+        source for source in sources["sources"] if source["original_id"] in playlist["source_ids"]
+    ]
+    source_bytes = canonical_json(sources)
+    cover_path = playlist["cover"]["path"]
+    payload = {"sources.json": source_bytes, cover_path: files[cover_path]}
+    manifest["files"] = {
+        name: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        for name, data in payload.items()
+    }
+    raw = canonical_json(manifest)
+    output = io.BytesIO()
+    with ZipFile(output, "w", allowZip64=False) as archive:
+        for name, data in (
+            ("manifest.json", raw),
+            ("manifest.sha256", (hashlib.sha256(raw).hexdigest() + "\n").encode()),
+            *payload.items(),
+        ):
+            info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o600) << 16
+            archive.writestr(info, data)
+    return output.getvalue()
+
+
+def standalone_donor(tmp_path, **kwargs):
+    return standalone_projection(donor(tmp_path, version=3, **kwargs))
+
+
 def rewrite(document, edit=None, *, names=None, compression=0, duplicate=False, info_edit=None):
     with ZipFile(io.BytesIO(document)) as archive:
         entries = [(i, archive.read(i)) for i in archive.infolist()]
