@@ -28,6 +28,7 @@ from news_bulletin_playlist.managed_state import (
 from news_bulletin_playlist.models import CountryCode, LanguageTag, PublicReleaseMode, SourceId
 from news_bulletin_playlist.portable_sources import parse_sources
 from news_bulletin_playlist.registry import TITLE_PARSERS
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 EXPORT = "/admin/sources/export.json"
 
@@ -396,6 +397,12 @@ def test_export_works_without_oauth_or_spotify_source_service(installation, monk
     monkeypatch.setattr(server.RequestHandlerClass, "spotify_auth", None)
     monkeypatch.setattr(server.RequestHandlerClass, "managed_admin_auth", None)
     monkeypatch.setattr(server.RequestHandlerClass, "managed_admin_service", None)
+    status, _, body = _request(server, "GET", EXPORT, cookie=cookie)
+    assert status == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert body == b"Source export is unavailable"
+    assert _files(store.path.parent) == before
+    V11OperationalStore(store.path.parent).initialize_from_legacy()
+    before = _files(store.path.parent)
     status, _, body = _request(server, "GET", EXPORT, cookie=cookie)
     assert status == HTTPStatus.OK
     assert len(parse_sources(body)) == 14

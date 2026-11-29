@@ -312,18 +312,20 @@ def test_import_escapes_untrusted_names_and_is_available_without_oauth_service(
     monkeypatch.setattr(server.RequestHandlerClass, "source_admin_service", None)
     monkeypatch.setattr(server.RequestHandlerClass, "managed_admin_service", None)
     name = '<script>alert("x")</script>'
+    before = _files(store.path.parent)
+    status, _, body = _post(server, cookie, _document(display_name=name), _csrf(page))
+    assert status == 500 and b"Source configuration is unavailable" in body
+    assert _files(store.path.parent) == before
+    # The historical bridge is explicit fixture setup, not a preview side effect.
+    V11OperationalStore(store.path.parent).initialize_from_legacy()
+    page = _request(server, "GET", ROOT, cookie=cookie)[2]
+    before = _files(store.path.parent)
     status, _, body = _post(server, cookie, _document(display_name=name), _csrf(page))
     assert status == 200
     assert name.encode() not in body and b"&lt;script&gt;" in body
     assert_valid_admin_html(body.decode())
-    # Simulate the explicit historical bridge between preview and confirmation.
-    V11OperationalStore(store.path.parent).initialize_from_legacy()
+    assert _files(store.path.parent) == before
     flags["allow_save"] = True
-    status, _, result = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))
-    assert status == 409 and b"Upload a new preview" in result
-    page = _request(server, "GET", ROOT, cookie=cookie)[2]
-    status, _, body = _post(server, cookie, _document(display_name=name), _csrf(page))
-    assert status == 200
     status, _, body = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))
     assert status == 200 and client.calls == []
 

@@ -25,6 +25,7 @@ from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
 from news_bulletin_playlist.managed_state import ManagedStateStore
 from news_bulletin_playlist.models import SourceId
 from news_bulletin_playlist.spotify.auth import AuthorizationState
+from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 
 _PASSWORD = "long-enough-admin-password"
 _SECRET = "raw-provider-error-sentinel"
@@ -195,6 +196,7 @@ def test_un_origin_is_rendered_in_sources_and_playlist_selectors(tmp_path: Path)
 
 
 def test_sources_are_readable_without_oauth_after_authentication(tmp_path: Path) -> None:
+    open_managed_state_store(tmp_path)
     unauthorized, _ = _get(
         tmp_path,
         path="/admin/sources",

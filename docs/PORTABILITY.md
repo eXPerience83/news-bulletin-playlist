@@ -61,8 +61,10 @@ forward migration with startup inspection held. Verify the complete migrated
 authority and release the inspection fence explicitly before normal operation.
 Never use the bridge to downgrade a current authority. The old conversion
 helper remains for synthetic fixtures and historical offline tooling; current
-startup never calls it. Read-only pre-cutover preview compatibility remains
-pending its separate retirement.
+startup never calls it. Read-only runtime and Admin access (including export
+and import preview without OAuth) also require an existing valid v11 authority.
+They never initialize, migrate or read pre-v11 state as a fallback. Historical
+offline inspection remains separate.
 
 The historical witness and current v11 reader, inspection fence, overlay
 normalization, migrated artwork and provisioning recovery remain supported.
