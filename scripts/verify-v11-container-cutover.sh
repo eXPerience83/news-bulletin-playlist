@@ -122,15 +122,32 @@ PY
 }
 
 # Old-only data must be refused without any mutation, even when inspection is requested.
-if docker run --rm --network none --read-only \
+docker run -d --name "$container" --network none --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --env NEWS_PLAYLIST_STARTUP_INSPECTION=1 \
-  --mount "type=volume,src=$volume,dst=/data" "$image" > "$first_report" 2>&1; then
+  --mount "type=volume,src=$volume,dst=/data" "$image" >/dev/null
+
+for attempt in $(seq 1 30); do
+  state="$(docker inspect --format '{{.State.Status}}' "$container")"
+  if [[ "$state" == exited ]]; then
+    break
+  fi
+  sleep 1
+done
+if [[ "$state" != exited ]]; then
+  docker logs "$container" >&2
+  echo "ERROR: pre-v11 root did not exit within rejection deadline" >&2
+  exit 1
+fi
+exit_code="$(docker inspect --format '{{.State.ExitCode}}' "$container")"
+if [[ "$exit_code" == 0 ]]; then
   echo "ERROR: pre-v11 root unexpectedly started" >&2
   exit 1
 fi
+docker logs "$container" > "$first_report" 2>&1
 grep -F "documented bridge" "$first_report"
+docker rm "$container" >/dev/null
 
 # Explicit synthetic fixture migration only. Production startup may not call it.
 docker run --rm --network none --read-only \
