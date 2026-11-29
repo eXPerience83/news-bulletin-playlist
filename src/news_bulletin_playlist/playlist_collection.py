@@ -13,7 +13,7 @@ from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
 from news_bulletin_playlist.portable_playlists import (
-    MAX_PLAYLIST_ZIP_V2_BYTES,
+    MAX_PLAYLIST_ZIP_BYTES,
     canonical_json,
 )
 
@@ -59,7 +59,7 @@ def _members(documents: Iterable[bytes]) -> list[Member]:
         total += len(document)
         if len(members) >= MAX_MEMBERS or total > MAX_PAYLOAD_BYTES:
             raise CollectionError("Collection exceeds aggregate limits")
-        if not 0 < len(document) <= MAX_PLAYLIST_ZIP_V2_BYTES:
+        if not 0 < len(document) <= MAX_PLAYLIST_ZIP_BYTES:
             raise CollectionError("Collection member exceeds size limit")
         try:
             playlist = inspect_playlist_bundle_v3(document).playlist
@@ -163,7 +163,7 @@ def inspect_collection(document: bytes) -> tuple[Member, ...]:
                 elif name == _HASH:
                     limit = 65
                 elif re.fullmatch(r"playlists/[0-9a-f-]{36}\.zip", name):
-                    limit = MAX_PLAYLIST_ZIP_V2_BYTES
+                    limit = MAX_PLAYLIST_ZIP_BYTES
                     total += info.file_size
                 else:
                     raise CollectionError("Invalid collection path")

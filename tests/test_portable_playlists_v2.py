@@ -1,4 +1,4 @@
-"""Offline ZIP v2 codec: complete historical template, dormant selectors and cover closure."""
+"""Offline ZIP v3 codec: complete historical template, dormant selectors and cover closure."""
 
 from __future__ import annotations
 
@@ -10,16 +10,12 @@ from datetime import time
 from zipfile import ZipFile
 
 import pytest
-from _portable_playlist_fixtures import UUID, _service, rewrite
+from _portable_playlist_fixtures import UUID, _service, legacy_archive, rewrite
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG, BuiltInCatalog
 from news_bulletin_playlist.managed_state import ManagedState, activate_template
 from news_bulletin_playlist.models import DurationPolicy, DurationPolicyException
-from news_bulletin_playlist.playlist_bundle import (
-    PlaylistBundleError,
-    inspect_playlist_bundle,
-    inspect_playlist_bundle_v2,
-)
+from news_bulletin_playlist.playlist_bundle import PlaylistBundleError, inspect_playlist_bundle_v3
 from news_bulletin_playlist.portable_playlists import PlaylistExportError
 from news_bulletin_playlist.portable_sources import parse_sources
 
@@ -57,20 +53,16 @@ def _donor(tmp_path, *, different_cover: bool = False):
     return store, playlist, template, active_exception, dormant_exception
 
 
-def test_v2_retains_full_dormant_template_and_selected_runtime(tmp_path):
+def test_v3_retains_full_dormant_template_and_selected_runtime(tmp_path):
     store, playlist, template, active, dormant = _donor(tmp_path)
     before = store.store.path.read_bytes()
-    with pytest.raises(PlaylistExportError, match="ZIP v2"):
-        store.export("managed", str(playlist.id))
-    identity, data = store.export("managed", str(playlist.id), version=2)
+    identity, data = store.export("managed", str(playlist.id), version=3)
     assert identity == UUID
-    assert store.export("managed", str(playlist.id), version=2)[1] == data
+    assert store.export("managed", str(playlist.id), version=3)[1] == data
     assert store.store.path.read_bytes() == before
     assert b"SECRET-REMOTE-DESTINATION" not in data
-    with pytest.raises(PlaylistBundleError, match="ZIP envelope"):
-        inspect_playlist_bundle(data)
-    parsed = inspect_playlist_bundle_v2(data)
-    assert parsed.version == 2
+    parsed = inspect_playlist_bundle_v3(data)
+    assert parsed.version == 3
     assert parsed.template == template
     assert parsed.playlist["source_ids"] == list(playlist.source_ids)
     assert parsed.playlist["duration_policy"]["max_seconds"] == 3000
@@ -84,16 +76,16 @@ def test_v2_retains_full_dormant_template_and_selected_runtime(tmp_path):
     assert dormant in parsed.template.duration_policy.exceptions
 
 
-def test_v2_preserves_different_current_and_template_cover_assets(tmp_path):
+def test_v3_preserves_different_current_and_template_cover_assets(tmp_path):
     store, playlist, template, _active, _dormant = _donor(tmp_path, different_cover=True)
     assert playlist.cover_id != template.cover_id
-    payload = store.export("managed", str(playlist.id), version=2)[1]
-    parsed = inspect_playlist_bundle_v2(payload)
+    payload = store.export("managed", str(playlist.id), version=3)[1]
+    parsed = inspect_playlist_bundle_v3(payload)
     with ZipFile(io.BytesIO(payload)) as archive:
         entries = archive.namelist()
         assert len(entries) == 6
         manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["version"] == 2
+        assert manifest["version"] == 3
         assert manifest["template"]["cover"]["original_id"] == template.cover_id
         assert manifest["playlist"]["cover"]["original_id"] == playlist.cover_id
         assert parsed.template_jpeg == archive.read(manifest["template"]["cover"]["path"])
@@ -112,9 +104,9 @@ def test_v2_preserves_different_current_and_template_cover_assets(tmp_path):
         "cover_sha",
     ],
 )
-def test_v2_rejects_corrupt_or_incomplete_closure(tmp_path, mutation):
+def test_v3_rejects_corrupt_or_incomplete_closure(tmp_path, mutation):
     store, playlist, _template, _active, _dormant = _donor(tmp_path)
-    payload = store.export("managed", str(playlist.id), version=2)[1]
+    payload = store.export("managed", str(playlist.id), version=3)[1]
     before = store.store.path.read_bytes()
 
     def edit(manifest, data):
@@ -144,17 +136,18 @@ def test_v2_rejects_corrupt_or_incomplete_closure(tmp_path, mutation):
 
     invalid = rewrite(payload, edit)
     with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle_v2(invalid)
+        inspect_playlist_bundle_v3(invalid)
     assert store.store.path.read_bytes() == before
 
 
-def test_v1_v2_decoders_never_cross_accept(tmp_path):
+@pytest.mark.parametrize("version", [1, 2])
+def test_v3_decoder_rejects_retired_archives(tmp_path, version):
     template = BUILTIN_CATALOG.playlists[0]
     playlist = replace(activate_template(template, "PRIVATE"), portable_id=UUID)
     store = _service(tmp_path, ManagedState(schema_version=9, playlists=(playlist,)))
-    v1 = store.export("managed", str(playlist.id))[1]
-    assert inspect_playlist_bundle(v1).version == 1
+    payload = store.export("managed", str(playlist.id))[1]
+    assert inspect_playlist_bundle_v3(payload).version == 3
     with pytest.raises(PlaylistBundleError):
-        inspect_playlist_bundle_v2(v1)
+        inspect_playlist_bundle_v3(legacy_archive(payload, version))
     with pytest.raises(PlaylistExportError):
-        store.export("draft", str(playlist.id), version=2)
+        store.export("draft", str(playlist.id))

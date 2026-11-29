@@ -12,7 +12,7 @@ from threading import RLock
 from typing import Any
 from weakref import WeakKeyDictionary
 
-from news_bulletin_playlist.portable_playlists import MAX_PLAYLIST_ZIP_V2_BYTES
+from news_bulletin_playlist.portable_playlists import MAX_PLAYLIST_ZIP_BYTES
 from news_bulletin_playlist.portable_sources import MAX_SOURCE_DOCUMENT_BYTES
 
 ADMIN_SESSION_COOKIE = "news_playlist_admin_session"
@@ -142,7 +142,7 @@ class AdminSessionManager:
     ) -> SourceImportContext:
         limits = {
             "sources": MAX_SOURCE_DOCUMENT_BYTES,
-            "playlist-v3": MAX_PLAYLIST_ZIP_V2_BYTES,
+            "playlist-v3": MAX_PLAYLIST_ZIP_BYTES,
         }
         limit = limits.get(kind)
         if limit is None or not isinstance(document, bytes) or not 0 < len(document) <= limit:
