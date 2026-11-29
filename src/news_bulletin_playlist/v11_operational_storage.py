@@ -210,7 +210,9 @@ class V11OperationalStore:
             except FileNotFoundError:
                 pass
             else:
-                raise V11StoreError("legacy installation requires forward migration")
+                raise V11StoreError(
+                    "legacy installation requires forward migration using the bridge"
+                )
             entries = set(os.listdir(dir_fd))
             if entries:
                 inspection = inspect_installation_root(self.root)

@@ -13,9 +13,10 @@ describes unreleased `main`, not the deployed TrueNAS image.
 DOWNGRADE.** Fresh installations start with **zero** installed sources, playlist
 templates, local drafts and Spotify destinations; image-owned 13 source presets
 and seven playlist examples are *read-only* until explicitly installed.
-Existing v6–v10 installations migrate once, preserving their full historical
-source/catalogue and four real destination identities; `managed-state-v11.json`
-is then authoritative, and `managed-state.json` remains **inert evidence**.
+Existing v6–v10 installations must first migrate through the documented bridge
+image, preserving their historical catalogue and destination identities. Current
+startup rejects pre-v11-only roots before runtime writes. `managed-state-v11.json`
+is authoritative, and `managed-state.json` remains **inert evidence**.
 Missing, corrupt or ambiguous v11 state must fail closed, never reimport
 legacy state as a fallback. No support for booting an old image after migration.
 

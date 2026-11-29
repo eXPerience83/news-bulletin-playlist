@@ -121,10 +121,6 @@ from news_bulletin_playlist.v11_managed_adapter import (
     ForwardOnlyManagedStateStore,
     open_managed_state_store,
 )
-from news_bulletin_playlist.v11_operational_storage import (
-    V11_AUTHORITY_FILENAME,
-    V11_OPERATIONAL_FILENAME,
-)
 
 _INTERVAL_SECONDS_ENV = "NEWS_PLAYLIST_INTERVAL_SECONDS"
 _SPOTIFY_INACTIVITY_HOURS_ENV = "NEWS_PLAYLIST_SPOTIFY_INACTIVITY_HOURS"
@@ -1495,19 +1491,17 @@ def serve(
     _reject_obsolete_configuration(data_dir, env)
     # Reject invalid inspection settings before any initialization writes.
     inspect_requested = inspection_requested(env)
-    # A pristine root must become v11 before SQLite, OAuth or journals write
-    # durable files. Existing roots without state cannot be claimed fresh.
-    if not any(
-        (data_dir / name).exists() or (data_dir / name).is_symlink()
-        for name in ("managed-state.json", V11_OPERATIONAL_FILENAME, V11_AUTHORITY_FILENAME)
-    ):
-        data_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            open_managed_state_store(data_dir)
-        except ManagedStateError as exc:
-            raise RuntimeError("installation identity/configuration is ambiguous") from exc
-    # On an occupied legacy root, persist the inspection fence BEFORE the
-    # first call that might initiate the irreversible v11 conversion.
+    # Validate the v11 authority or initialize a pristine root before any
+    # SQLite, OAuth, provisioning or inspection writes. No automatic migration.
+    data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        open_managed_state_store(data_dir)
+    except ManagedStateError as exc:
+        raise RuntimeError(
+            "installation identity/configuration is ambiguous; valid v11 is required. "
+            "Use the documented bridge for pre-v11 installations."
+        ) from exc
+    # The durable inspection fence still precedes provider reconciliation.
     inspection_hold = startup_gate(data_dir, requested=inspect_requested)
     database_path = initialize_runtime_storage(data_dir)
     store = SQLiteStore(database_path)

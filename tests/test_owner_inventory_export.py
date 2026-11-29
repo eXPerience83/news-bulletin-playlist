@@ -10,7 +10,7 @@ from _admin_effect_guards import forbid_effects as _forbid_effects
 from _admin_http import login as _login
 from _admin_http import request as _request
 from _file_snapshots import snapshot_files as _files
-from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root
 from _source_admin_http_fixtures import _server
 
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
@@ -37,7 +37,7 @@ EXPORT = "/admin/playlists/owner-inventory.json"
 
 
 def test_all_owner_templates_and_sources_round_trip(tmp_path):
-    root, _ = legacy_root(tmp_path, 10)
+    root, _ = migrated_root(tmp_path, 10)
     store = open_managed_state_store(root)
     owned = V11OperationalStore(root).load()
     used = {p.template_id for p in store.load_readonly().playlists}
@@ -80,7 +80,7 @@ def _json_bytes(value):
 
 
 def test_effective_source_override_and_tampered_artwork(tmp_path):
-    root, _ = legacy_root(tmp_path, 10)
+    root, _ = migrated_root(tmp_path, 10)
     store = open_managed_state_store(root)
     state = store.load_readonly()
     owned = V11OperationalStore(root).load()
@@ -137,7 +137,7 @@ def test_missing_authority_does_not_initialize(tmp_path):
 
 
 def test_authenticated_held_export_and_late_artwork_failure(tmp_path, monkeypatch, capfd):
-    root, _ = legacy_root(tmp_path, 10)
+    root, _ = migrated_root(tmp_path, 10)
     open_managed_state_store(root)
     secrets = (
         "owner-export-access-token-sentinel",

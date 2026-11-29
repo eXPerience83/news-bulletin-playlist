@@ -56,6 +56,7 @@ from news_bulletin_playlist.spotify_metrics import (
     SpotifyWebApiOperation,
 )
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 PASSWORD = "long-enough-admin-password"
 SHOW = "A" * 22
@@ -346,6 +347,7 @@ def _exercise_admin_wake(
         source_ids=(SourceId("abc"),) if mutation == "assignment" else (SourceId("abc"), CUSTOM_ID),
     )
     managed_store.save(ManagedState(sources=(custom,), playlists=(playlist,)))
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     managed_store = open_managed_state_store(tmp_path)
     progress = threading.Event()
     providers = _Providers(metrics, progress)

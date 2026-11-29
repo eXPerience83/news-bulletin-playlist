@@ -464,10 +464,12 @@ class _FakeAuth:
 
 
 @pytest.mark.parametrize("schema", [6, 10])
-def test_serve_direct_cutover_and_next_restart_do_not_run_enabled_playlists(
+def test_serve_already_migrated_and_next_restart_do_not_run_enabled_playlists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, schema: int
 ):
     root, original = _legacy_root(tmp_path, schema)
+    startup_gate(root, requested=True)
+    V11OperationalStore(root).initialize_from_legacy()
     auth = _FakeAuth()
 
     monkeypatch.setattr(
@@ -598,3 +600,27 @@ def test_pending_known_provisioning_is_readonly_during_inspection(
                 )
         finally:
             server.RequestHandlerClass.inspection_hold = False
+
+
+@pytest.mark.parametrize("requested", [False, True])
+@pytest.mark.parametrize("schema", [6, 7, 8, 9, 10])
+def test_serve_rejects_pre_v11_before_any_runtime_writes(tmp_path, monkeypatch, requested, schema):
+    root, _ = _legacy_root(tmp_path, schema)
+    before = {p.name: p.read_bytes() for p in root.iterdir()}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Pre-v11 startup reached migration or runtime initialization")
+
+    monkeypatch.setattr(V11OperationalStore, "initialize_from_legacy", forbidden)
+    monkeypatch.setattr(engine_runtime, "startup_gate", forbidden)
+    monkeypatch.setattr(engine_runtime, "initialize_runtime_storage", forbidden)
+    monkeypatch.setattr(engine_runtime, "build_engine_runtime_auth", forbidden)
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(RuntimeError, match="documented bridge"):
+        engine_runtime.serve(
+            data_dir=root,
+            stop_event=stop,
+            environ={INSPECTION_ENV: "1"} if requested else {},
+        )
+    assert {p.name: p.read_bytes() for p in root.iterdir()} == before

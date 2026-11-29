@@ -35,7 +35,10 @@ from news_bulletin_playlist.source_admin import export_source_configuration
 from news_bulletin_playlist.source_import import SourceImportService
 from news_bulletin_playlist.upgrade_inspection_report import upgrade_inspection_report
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -78,6 +81,7 @@ def test_prepare_in_old_version_then_held_v11_zip_v3_and_all_sources_are_restora
 
     # The irreversible v11 first boot is held *before* data conversion.
     startup_gate(root, requested=True)
+    V11OperationalStore(root).initialize_from_legacy()
     migrated = open_managed_state_store(root)
     held = upgrade_inspection_report(root)
     assert held["gate"] == "held"
@@ -259,6 +263,7 @@ def test_custom_disabled_and_unassigned_source_policies_survive_held_export_and_
     assert preflight["destination_count"] == 4
 
     startup_gate(root, requested=True)
+    V11OperationalStore(root).initialize_from_legacy()
     migrated = open_managed_state_store(root)
     retained = migrated.load_readonly()
     inspection = upgrade_inspection_report(root)

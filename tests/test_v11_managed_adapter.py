@@ -7,7 +7,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from _legacy_dataset import legacy_root as _root
+from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root as _root
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
 from news_bulletin_playlist.effective_config import load_effective_config
@@ -62,7 +63,7 @@ def test_invalid_v11_blocks_legacy_reader_and_future_reupgrade(tmp_path: Path) -
     (root / V11_OPERATIONAL_FILENAME).write_bytes(b"broken v11")
     with pytest.raises(RuntimeError, match="invalid managed configuration"):
         load_effective_config(root, {})
-    with pytest.raises(ManagedStateError, match="conversion"):
+    with pytest.raises(ManagedStateError, match="initialization"):
         open_managed_state_store(root)
     assert (root / "managed-state.json").exists()
 
@@ -91,7 +92,7 @@ def test_missing_v11_after_activation_never_reimports_legacy(tmp_path: Path) -> 
     (root / V11_OPERATIONAL_FILENAME).unlink()
     with pytest.raises(RuntimeError, match="invalid managed configuration"):
         load_effective_config(root, {})
-    with pytest.raises(ManagedStateError, match="conversion"):
+    with pytest.raises(ManagedStateError, match="initialization"):
         open_managed_state_store(root)
     assert (root / "managed-state.json").read_bytes() == before
     assert not (root / V11_OPERATIONAL_FILENAME).exists()
@@ -143,7 +144,7 @@ def test_fresh_install_never_materializes_bundled_source_presets(tmp_path: Path)
 def test_unknown_occupied_root_must_not_be_reclaimed_fresh(tmp_path: Path) -> None:
     prior = tmp_path / "historical-data.sqlite3"
     prior.write_bytes(b"prior installation")
-    with pytest.raises(ManagedStateError, match="conversion"):
+    with pytest.raises(ManagedStateError, match="initialization"):
         open_managed_state_store(tmp_path)
     assert prior.read_bytes() == b"prior installation"
     assert not (tmp_path / V11_OPERATIONAL_FILENAME).exists()
@@ -220,7 +221,7 @@ def test_ordering_override_survives_v11_owner_restart_without_changing_frozen_da
 
 @pytest.mark.parametrize("damage", [None, "missing", "invalid", "symlink"])
 def test_existing_v11_never_reenters_legacy_conversion(tmp_path, monkeypatch, damage):
-    root, _ = _root(tmp_path, 10)
+    root, _ = legacy_root(tmp_path, 10)
     initial = V11OperationalStore(root).initialize_from_legacy()
     legacy = root / "managed-state.json"
     witness = legacy.read_bytes()

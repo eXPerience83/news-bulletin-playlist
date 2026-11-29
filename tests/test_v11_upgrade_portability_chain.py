@@ -58,6 +58,7 @@ def test_four_legacy_playlists_and_all_sources_remain_portable_after_v11(
     # A single direct migration; the image's original catalogue is frozen in
     # /data and the existing runtime, source order and destination IDs survive.
     original_runtime = legacy.original_runtime
+    V11OperationalStore(donor).initialize_from_legacy()
     store = open_managed_state_store(donor)
     assert store.catalog.sources
     assert store.load_readonly() == replace(legacy.original_state, sources=())
@@ -180,6 +181,7 @@ def test_four_direct_upgrade_zip_v3_imports_preserve_owner_template_closure_offl
     """Recover all four independently, including dormant owner policy, without Spotify."""
     donor, evidence = legacy_root(tmp_path, schema)
     before_legacy = (donor / "managed-state.json").read_bytes()
+    V11OperationalStore(donor).initialize_from_legacy()
     store = open_managed_state_store(donor)
     exporter = PlaylistExportService(
         store, ConfigurationSynchronization(), PortableCoverLoader(donor)
@@ -298,6 +300,8 @@ def test_linked_v3_reuses_promoted_historical_custom_source_with_original_identi
         )
         old.save(replace(state, sources=(station,), playlists=playlists))
     original_recipient = (recipient / "managed-state.json").read_bytes()
+    V11OperationalStore(donor).initialize_from_legacy()
+    V11OperationalStore(recipient).initialize_from_legacy()
     donor_store = open_managed_state_store(donor)
     exporter = PlaylistExportService(
         donor_store, ConfigurationSynchronization(), PortableCoverLoader(donor)
@@ -445,6 +449,7 @@ def test_json_preview_rejects_retired_id_aba_before_source_id_changes(tmp_path: 
 def test_zip_v3_preview_rejects_retired_id_aba_before_draft_commit(tmp_path: Path) -> None:
     """A standalone ZIP v3 cannot silently remap a source after a retirement ABA."""
     donor, legacy = legacy_root(tmp_path, 10)
+    V11OperationalStore(donor).initialize_from_legacy()
     store = open_managed_state_store(donor)
     exporter = PlaylistExportService(
         store, ConfigurationSynchronization(), PortableCoverLoader(donor)

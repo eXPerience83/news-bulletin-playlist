@@ -10,7 +10,8 @@ from _admin_http import csrf as _csrf
 from _admin_http import login as _login
 from _admin_http import request as _request
 from _installed_fixtures import _installed
-from _legacy_dataset import legacy_root as _root
+from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root as _root
 from _source_admin_http_fixtures import _server
 
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
@@ -25,7 +26,10 @@ from news_bulletin_playlist.portable_sources import export_sources
 from news_bulletin_playlist.source_import import SourceImportService
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+)
 
 
 def test_owner_source_delete_rejects_historical_template_reference(tmp_path: Path) -> None:
@@ -110,12 +114,13 @@ def test_owner_source_delete_unreferenced_keeps_order_and_other_parsers(tmp_path
 def test_legacy_installed_custom_source_deletion_clears_owner_and_overlay_together(
     tmp_path: Path,
 ) -> None:
-    root, _ = _root(tmp_path, 10)
+    root, _ = legacy_root(tmp_path, 10)
     original_store = ManagedStateStore(root / "managed-state.json")
     legacy = original_store.load_readonly()
     installed = _installed()
     original_store.save(replace(legacy, sources=(installed,)))
     immutable = original_store.path.read_bytes()
+    V11OperationalStore(root).initialize_from_legacy()
     with _server(root) as (server, client, _unused):
         store = open_managed_state_store(root)
         before = parse_v11_operational((root / V11_OPERATIONAL_FILENAME).read_bytes())

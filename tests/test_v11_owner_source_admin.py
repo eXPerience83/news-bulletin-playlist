@@ -11,7 +11,8 @@ from _admin_http import csrf as _csrf
 from _admin_http import login as _login
 from _admin_http import request as _request
 from _installed_fixtures import _installed
-from _legacy_dataset import legacy_root as _root
+from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root as _root
 from _managed_fixtures import _source
 from _source_admin_http_fixtures import _server
 
@@ -29,7 +30,10 @@ from news_bulletin_playlist.source_admin import export_source_configuration
 from news_bulletin_playlist.source_import import SourceImportService
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
-from news_bulletin_playlist.v11_operational_storage import V11_OPERATIONAL_FILENAME
+from news_bulletin_playlist.v11_operational_storage import (
+    V11_OPERATIONAL_FILENAME,
+    V11OperationalStore,
+)
 
 
 def test_admin_edits_historical_source_metadata_without_changing_parser_or_spotify(
@@ -276,12 +280,13 @@ def test_legacy_custom_is_owner_managed_after_direct_migration(tmp_path: Path) -
     """Historical owner overlay is promoted without losing special capabilities."""
     from news_bulletin_playlist.managed_state import ManagedStateStore
 
-    root, _ = _root(tmp_path, 10)
+    root, _ = legacy_root(tmp_path, 10)
     old = ManagedStateStore(root / "managed-state.json")
     legacy = old.load_readonly()
     installed = _installed()
     old.save(replace(legacy, sources=(installed,)))
     original_bytes = old.path.read_bytes()
+    V11OperationalStore(root).initialize_from_legacy()
     store = open_managed_state_store(root)
     owned = parse_v11_operational((root / V11_OPERATIONAL_FILENAME).read_bytes())
     assert owned.owner_sources_complete

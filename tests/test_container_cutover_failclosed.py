@@ -31,25 +31,52 @@ case "$1 $2" in
       *' --network none '*) : ;;
       *) echo 'Offline seed requested external network' >&2; exit 9 ;;
     esac
+    case " $* " in
+      *' --entrypoint python '*) : ;;
+      *) echo 'Unexpected foreground runtime' >&2; exit 9 ;;
+    esac
     ;;
   'run -d')
     case " $* " in
       *' --network none '*) : ;;
       *) echo 'Offline runtime requested external network' >&2; exit 9 ;;
     esac
-    count="$(cat "$root/starts")"
-    printf '%s\\n' "$((count + 1))" > "$root/starts"
+    if [ ! -e "$root/rejection_started" ]; then
+      touch "$root/rejection_started" "$root/rejection_container"
+    else
+      count="$(cat "$root/starts")"
+      printf '%s\\n' "$((count + 1))" > "$root/starts"
+    fi
     touch "$root/container"
     echo synthetic-container
     ;;
   'inspect --format')
     count="$(cat "$root/inspections")"
     printf '%s\\n' "$((count + 1))" > "$root/inspections"
-    if [ "$FAKE_DOCKER_SCENARIO" = timeout ]; then
-      echo starting
-    else
-      echo healthy
-    fi
+    case "$3" in
+      '{{.State.Status}}')
+        if [ "$FAKE_DOCKER_SCENARIO" = legacy_running ]; then
+          echo running
+        else
+          echo exited
+        fi
+        ;;
+      '{{.State.ExitCode}}')
+        if [ "$FAKE_DOCKER_SCENARIO" = legacy_accepted ]; then
+          echo 0
+        else
+          echo 1
+        fi
+        ;;
+      '{{.State.Health.Status}}')
+        if [ "$FAKE_DOCKER_SCENARIO" = timeout ]; then
+          echo starting
+        else
+          echo healthy
+        fi
+        ;;
+      *) echo "Unexpected inspect format: $3" >&2; exit 9 ;;
+    esac
     ;;
   'exec '* )
     if [ "$(cat "$root/starts")" -eq 2 ]; then
@@ -63,10 +90,14 @@ case "$1 $2" in
     cat "$root/report-success.json"
     ;;
   'stop '*|'rm '* )
-    rm -f "$root/container"
+    rm -f "$root/container" "$root/rejection_container"
     ;;
   'logs '* )
-    echo 'Synthetic diagnostic without credentials' >&2
+    if [ -e "$root/rejection_container" ] && [ "$FAKE_DOCKER_SCENARIO" != legacy_wrong_error ]; then
+      echo 'valid v11 is required. Use the documented bridge for pre-v11 installations.' >&2
+    else
+      echo 'Synthetic diagnostic without credentials' >&2
+    fi
     ;;
   *) echo "Unexpected Docker double call: $*" >&2; exit 9 ;;
 esac
@@ -184,6 +215,8 @@ def test_cutover_accepts_matching_held_restart_and_cleans_resources(
         ("released", "durable inspection gate missing"),
         ("sha_changed", "restart rewrote v11"),
         ("timeout", "did not become healthy"),
+        ("legacy_accepted", "pre-v11 root unexpectedly started"),
+        ("legacy_running", "pre-v11 root did not exit within rejection deadline"),
     ],
 )
 def test_cutover_fails_closed_and_cleans_resources(
@@ -192,6 +225,16 @@ def test_cutover_fails_closed_and_cleans_resources(
     result, starts, inspections, _events = _run_cutover(fake_docker, scenario)
     assert result.returncode != 0, "Unsafe cutover was incorrectly accepted"
     assert failure_message in result.stderr
-    assert starts == (1 if scenario == "timeout" else 2)
+    assert starts == {"legacy_accepted": 0, "legacy_running": 0, "timeout": 1}.get(scenario, 2)
     if scenario == "timeout":
         assert inspections >= 30, "Health timeout did not bound the wait"
+    if scenario == "legacy_running":
+        assert inspections == 30, "Rejection deadline did not bound the wait"
+
+
+def test_cutover_rejects_unrelated_startup_error(
+    fake_docker: tuple[Path, Path, Path],
+) -> None:
+    result, starts, _, _ = _run_cutover(fake_docker, "legacy_wrong_error")
+    assert result.returncode != 0
+    assert starts == 0

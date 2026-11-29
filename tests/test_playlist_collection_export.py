@@ -142,6 +142,7 @@ def test_reject_outer_metadata_before_zipfile(tmp_path, monkeypatch, malformatio
 def test_v11_held_download_without_managed_service_reads_once_under_lock(tmp_path, monkeypatch):
     with _server(tmp_path) as (server, client, legacy):
         legacy.save(_both())
+        V11OperationalStore(tmp_path).initialize_from_legacy()
         owned = open_managed_state_store(tmp_path)
         assert len(owned.load_readonly().playlists) == 1
         handler = server.RequestHandlerClass

@@ -61,6 +61,7 @@ from news_bulletin_playlist.spotify.first_models import (
 )
 from news_bulletin_playlist.spotify.public_detector import PublicEpisodeObservation
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 
 def test_parallel_source_admin_servers_keep_independent_handler_state(tmp_path: Path) -> None:
@@ -1884,6 +1885,7 @@ def test_real_startup_recovers_supported_legacy_dormant_state_and_allows_admin_r
     store.save(legacy)  # Supported dormant assignments retain their durable contract.
     assert store.load() == legacy and legacy.schema_version == 6
     old_json = json.loads(store.path.read_text())
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     provider_calls: list[str] = []
 
     def no_provider(*args: Any, **kwargs: Any) -> Any:

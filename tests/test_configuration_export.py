@@ -10,7 +10,7 @@ from _admin_effect_guards import forbid_effects as _forbid_effects
 from _admin_http import login as _login
 from _admin_http import request as _request
 from _file_snapshots import snapshot_files as _files
-from _legacy_dataset import legacy_root
+from _legacy_dataset import migrated_root
 from _playlist_template_fixtures import _draft
 from _source_admin_http_fixtures import _server
 
@@ -44,7 +44,7 @@ EXPORT = "/admin/playlists/export-configuration.zip"
 
 
 def _installation(tmp_path, *, linked=False):
-    root, _ = legacy_root(tmp_path, 10)
+    root, _ = migrated_root(tmp_path, 10)
     store = open_managed_state_store(root)
     state = store.load_readonly()
     draft = _draft(

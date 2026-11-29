@@ -1,6 +1,6 @@
 """Forward-only managed-state adapter shared by runtime and Admin.
 
-Existing installation state upgrades once from v6-v10 to owner-controlled v11.
+Existing installations require a valid owner-controlled v11 authority.
 Legacy managed-state.json remains inert. Fresh installations start directly
 in v11, without creating any Spotify managed destination automatically.
 """
@@ -36,23 +36,15 @@ class ForwardOnlyManagedStateStore(ManagedStateStore):
     def __init__(self, data_dir: Path, *, readonly: bool = False) -> None:
         super().__init__(data_dir / MANAGED_STATE_FILENAME)
         self._owner = V11OperationalStore(data_dir)
-        legacy = data_dir / MANAGED_STATE_FILENAME
         try:
             if not readonly:
-                has_v11_evidence = any(
-                    (data_dir / name).exists() or (data_dir / name).is_symlink()
-                    for name in (V11_OPERATIONAL_FILENAME, V11_AUTHORITY_FILENAME)
-                )
-                if not has_v11_evidence and (legacy.exists() or legacy.is_symlink()):
-                    # Temporary bridge for pre-v11-only roots. Existing authorities
-                    # never enter the legacy conversion path, even with inert evidence.
-                    self._owner.initialize_from_legacy(catalog=self.catalog)
-                else:
-                    self._owner.initialize_fresh()
+                self._owner.initialize_fresh()
             raw = self._owner.load_bytes()
             owned = parse_v11_operational(raw)
         except (V11StoreError, OSError, ValueError) as exc:
-            raise ManagedStateError("forward-only v11 conversion failed") from exc
+            raise ManagedStateError(
+                "v11 initialization failed; use the documented bridge for pre-v11 installations"
+            ) from exc
         self.catalog = owned.active_catalog
         self._expected_bytes = raw
 
@@ -298,8 +290,6 @@ class ReadOnlyLegacyStateStore(ManagedStateStore):
 
 def open_managed_state_store_readonly(data_dir: Path) -> ManagedStateStore:
     """Read v11 if active; otherwise avoid migrating during export/preview GET."""
-    from news_bulletin_playlist.v11_operational_storage import V11_AUTHORITY_FILENAME
-
     if any(
         (data_dir / name).exists() or (data_dir / name).is_symlink()
         for name in (V11_OPERATIONAL_FILENAME, V11_AUTHORITY_FILENAME)
@@ -321,5 +311,5 @@ def open_managed_state_snapshot_readonly(data_dir: Path) -> tuple[ManagedStateSt
 
 
 def open_managed_state_store(data_dir: Path) -> ManagedStateStore:
-    """Use schema-v11 on fresh and existing installations alike."""
+    """Open native v11 or initialize a pristine root; never migrate legacy state."""
     return ForwardOnlyManagedStateStore(data_dir)

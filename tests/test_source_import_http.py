@@ -22,6 +22,7 @@ from news_bulletin_playlist.managed_provisioning import ProvisioningIntent, Prov
 from news_bulletin_playlist.managed_state import ManagedState, ManagedStateStore
 from news_bulletin_playlist.models import ExternalReference, SourceId
 from news_bulletin_playlist.portable_sources import export_sources
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 
 def _document(**changes):
@@ -315,6 +316,8 @@ def test_import_escapes_untrusted_names_and_is_available_without_oauth_service(
     assert status == 200
     assert name.encode() not in body and b"&lt;script&gt;" in body
     assert_valid_admin_html(body.decode())
+    # Simulate the explicit historical bridge between preview and confirmation.
+    V11OperationalStore(store.path.parent).initialize_from_legacy()
     flags["allow_save"] = True
     status, _, result = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))
     assert status == 409 and b"Upload a new preview" in result

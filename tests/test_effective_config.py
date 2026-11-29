@@ -31,6 +31,7 @@ from news_bulletin_playlist.v11_operational_storage import (
     V11_AUTHORITY_FILENAME,
     V11_OPERATIONAL_FILENAME,
     V11OperationalStore,
+    V11StoreError,
 )
 
 
@@ -41,6 +42,7 @@ def _managed_state(tmp_path: Path, *, enabled: bool = True) -> ManagedState:
         playlist = replace(playlist, enabled=False)
     state = ManagedState(playlists=(playlist,))
     ManagedStateStore(tmp_path / MANAGED_STATE_FILENAME).save(state)
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     return state
 
 
@@ -76,6 +78,7 @@ def test_broken_managed_state_symlink_fails_closed(tmp_path: Path) -> None:
 
 def test_empty_or_all_paused_managed_state_has_no_active_engine(tmp_path: Path) -> None:
     ManagedStateStore(tmp_path / MANAGED_STATE_FILENAME).save(ManagedState())
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     assert load_effective_config(tmp_path, {}) is None
 
     playlist = replace(
@@ -168,6 +171,7 @@ def test_runtime_load_atomically_pauses_legacy_active_playlist_with_only_disable
         compile_engine_config(BUILTIN_CATALOG, legacy)
 
     original_bytes = store.path.read_bytes()
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     assert _load_runtime_config(tmp_path, {}) is None
     forward = open_managed_state_store(tmp_path)
     recovered = forward.load()
@@ -202,6 +206,7 @@ def test_legacy_dormant_recovery_keeps_independent_active_playlist(tmp_path: Pat
         destination=replace(legacy.playlists[0].destination, external_id="other-destination"),
     )
     store.save(replace(legacy, playlists=legacy.playlists + (other_dormant, healthy)))
+    V11OperationalStore(tmp_path).initialize_from_legacy()
     config = load_effective_config(tmp_path, {})
     assert config is not None
     assert not config.playlists[0].enabled
@@ -234,8 +239,8 @@ def test_legacy_dormant_recovery_replace_failure_preserves_original_state(
         real_link(source, target, **kwargs)
 
     monkeypatch.setattr("news_bulletin_playlist.v11_operational_storage.os.link", fail_publication)
-    with pytest.raises(RuntimeError, match="invalid managed configuration") as caught:
-        load_effective_config(tmp_path, {})
+    with pytest.raises(V11StoreError, match="forward-only v11 initialization failed") as caught:
+        V11OperationalStore(tmp_path).initialize_from_legacy()
     assert "private-path-sentinel" not in str(caught.value)
     assert store.path.read_bytes() == before
     assert (tmp_path / V11_AUTHORITY_FILENAME).is_file()
@@ -255,6 +260,6 @@ def test_legacy_dormant_recovery_does_not_mask_unknown_source_or_template(tmp_pa
     ):
         store.save(replace(legacy, playlists=(playlist,)))
         before = store.path.read_bytes()
-        with pytest.raises(RuntimeError, match="invalid managed configuration"):
-            load_effective_config(tmp_path, {})
+        with pytest.raises(V11StoreError):
+            V11OperationalStore(tmp_path).initialize_from_legacy()
         assert store.path.read_bytes() == before

@@ -58,6 +58,8 @@ from news_bulletin_playlist.models import (
 )
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.client import SpotifyTransportError
+from news_bulletin_playlist.v11_managed_adapter import ForwardOnlyManagedStateStore
+from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
 
 NOW = datetime(2026, 8, 31, 8, 0, tzinfo=UTC)
 
@@ -1099,12 +1101,15 @@ def test_minimum_only_change_blocks_stale_playlist_mutation(tmp_path):
     service, _ = _service(tmp_path)
     current = activate_template(BUILTIN_CATALOG.playlists[0], "destination")
     service.store.save(ManagedState(playlists=(current,)))
-    expected = compile_engine_config(service.catalog, service.store.load())
+    V11OperationalStore(tmp_path).initialize_from_legacy()
+    store = ForwardOnlyManagedStateStore(tmp_path)
+    state = store.load_readonly()
+    expected = compile_engine_config(store.catalog, state)
     runner = object.__new__(ReloadingEngineCycleRunner)
     runner.data_dir = tmp_path
     runner.environ = {}
     runner.configuration_synchronization = ConfigurationSynchronization()
-    service.store.save(ManagedState(playlists=(replace(current, min_duration_seconds=600),)))
+    store.save(replace(state, playlists=(replace(current, min_duration_seconds=600),)))
     writes = []
     with (
         pytest.raises(SpotifyReconciliationError, match="configuration changed during cycle"),
