@@ -260,6 +260,7 @@ def test_existing_v11_never_reenters_legacy_conversion(tmp_path, monkeypatch, da
     assert legacy.read_bytes() == witness
     assert marker.read_bytes() == marker_bytes
 
+
 @pytest.mark.parametrize("schema", [6, 7, 8, 9, 10])
 def test_readonly_rejects_pre_v11_without_writes(tmp_path, schema):
     root, _ = legacy_root(tmp_path, schema)
