@@ -223,13 +223,10 @@ For bounded diagnostics exports, derive the exported rows and `truncated` from o
   `/data/news-bulletin-playlist-v1.sqlite3`. Pre-0.1 private-development SQLite tables/migrations
   are not runtime compatibility targets; future persistence changes need reviewed forward migrations.
 
-- The offline v11 inventory compares file bytes and file/directory metadata (UID/GID, POSIX mode, xattr digests); never expose xattr values. This is an evidence gate, not a complete ZFS ACL backup, SQLite snapshot, or permission to migrate. Preserve fail-closed shadow/cutover behavior.
 
-- Offline SQLite backup validation is an isolated, opt-in verification step only. Open SQLite exclusively on a disposable, verified copy of the independent backup, not production /data or the backup itself. A successful integrity_check does not certify complete WAL capture, service quiescence or TrueNAS ACL restore. Preserve the old-image full-dataset rollback requirement and keep v11 cutover disabled.
 
-- Synthetic legacy rollback rehearsals may inspect restored /data with the read-only old-schema parser and a frozen historical catalog, but must compare full backup contents first. They are **not** evidence that an older published container/image can boot after schema v11; that requires a separately pinned, disconnected old-image rehearsal. Do not infer cutover permission from a passing test.
 
-- Owner decision 2026-10-31: migration to v11 is forward-only and BREAKING (no supported downgrade); old-image rollback and full ACL snapshot rehearsal are not release gates. Keep v11 atomic, retain legacy bytes inert, fail closed on corrupt/newer state, test preservation of all installed destinations and provider-free upgrade. The isolated v11 writer must not be wired into startup until all legacy reads/writes are replaced consistently. Never touch deployed TrueNAS or Spotify without explicit operator deployment authorization.
+- Owner decision 2026-10-31: migration to v11 is forward-only and BREAKING (no supported downgrade); old-image rollback and full ACL snapshot rehearsal are not release gates. Keep v11 atomic, retain legacy bytes inert, fail closed on corrupt/newer state, test preservation of all installed destinations and provider-free upgrade. Current runtime and Admin require v11; pre-v11 roots must use the documented historical bridge. Retired shadow/rollback and whole-dataset rehearsal tools are not recovery contracts. Preserve the current portable configuration recovery rehearsal, inspection hold, directory locking, private persistence and historical witness. Never touch deployed TrueNAS or Spotify without explicit operator deployment authorization.
 
 - Forward-only v11 conversion must persist byte-identical inherited bundled JPEGs and
   their original attribution to the owner-only, hash-checked /data asset inventory
