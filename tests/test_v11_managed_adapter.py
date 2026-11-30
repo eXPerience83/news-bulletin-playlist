@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from _file_snapshots import snapshot_files as _files
 from _legacy_dataset import legacy_root
 from _legacy_dataset import migrated_root as _root
 
@@ -21,7 +22,9 @@ from news_bulletin_playlist.managed_state import (
 from news_bulletin_playlist.models import OrderingPolicy
 from news_bulletin_playlist.v11_managed_adapter import (
     ForwardOnlyManagedStateStore,
+    open_managed_state_snapshot_readonly,
     open_managed_state_store,
+    open_managed_state_store_readonly,
 )
 from news_bulletin_playlist.v11_operational_storage import (
     V11_AUTHORITY_FILENAME,
@@ -256,3 +259,55 @@ def test_existing_v11_never_reenters_legacy_conversion(tmp_path, monkeypatch, da
             assert not authority.exists()
     assert legacy.read_bytes() == witness
     assert marker.read_bytes() == marker_bytes
+
+
+@pytest.mark.parametrize("schema", [6, 7, 8, 9, 10])
+def test_readonly_rejects_pre_v11_without_writes(tmp_path, schema):
+    root, _ = legacy_root(tmp_path, schema)
+    before = _files(root)
+    for read in (open_managed_state_store_readonly, open_managed_state_snapshot_readonly):
+        with pytest.raises(ManagedStateError, match="documented bridge"):
+            read(root)
+        assert _files(root) == before
+
+
+@pytest.mark.parametrize("damage", ["empty", "missing", "corrupt", "symlink"])
+def test_readonly_never_repairs_or_initializes_authority(tmp_path, damage):
+    if damage == "empty":
+        root = tmp_path
+    else:
+        root, _ = _root(tmp_path)
+        authority = root / V11_OPERATIONAL_FILENAME
+        if damage == "corrupt":
+            authority.write_bytes(b"invalid")
+        else:
+            authority.unlink()
+            if damage == "symlink":
+                authority.symlink_to(root / "managed-state.json")
+    before = _files(root)
+    for read in (open_managed_state_store_readonly, open_managed_state_snapshot_readonly):
+        with pytest.raises(ManagedStateError):
+            read(root)
+        assert _files(root) == before
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_readonly_snapshot_uses_current_authority_without_writes(tmp_path, monkeypatch, native):
+    if native:
+        root = tmp_path
+        open_managed_state_store(root)
+    else:
+        root, _ = _root(tmp_path)
+    expected = V11OperationalStore(root).load()
+    before = _files(root)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Read-only access attempted initialization or migration")
+
+    monkeypatch.setattr(V11OperationalStore, "initialize_fresh", forbidden)
+    monkeypatch.setattr(V11OperationalStore, "initialize_from_legacy", forbidden)
+    store, state = open_managed_state_snapshot_readonly(root)
+    assert state == expected.managed_overlay
+    assert store.catalog == expected.active_catalog
+    assert open_managed_state_store_readonly(root).load_readonly() == state
+    assert _files(root) == before

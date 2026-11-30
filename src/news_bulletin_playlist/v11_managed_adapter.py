@@ -23,8 +23,6 @@ from news_bulletin_playlist.models import PlaylistId, SourceId
 from news_bulletin_playlist.owner_inventory import OwnerInventory
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
 from news_bulletin_playlist.v11_operational_storage import (
-    V11_AUTHORITY_FILENAME,
-    V11_OPERATIONAL_FILENAME,
     V11OperationalStore,
     V11StoreError,
 )
@@ -281,21 +279,9 @@ class ForwardOnlyManagedStateStore(ManagedStateStore):
             raise ManagedStateError("v11 owner source could not be deleted safely") from exc
 
 
-class ReadOnlyLegacyStateStore(ManagedStateStore):
-    """Pre-cutover GET and preview may read legacy, never persist legacy edits."""
-
-    def save(self, state: ManagedState) -> None:
-        raise ManagedStateError("read-only pre-cutover legacy state cannot be saved")
-
-
-def open_managed_state_store_readonly(data_dir: Path) -> ManagedStateStore:
-    """Read v11 if active; otherwise avoid migrating during export/preview GET."""
-    if any(
-        (data_dir / name).exists() or (data_dir / name).is_symlink()
-        for name in (V11_OPERATIONAL_FILENAME, V11_AUTHORITY_FILENAME)
-    ):
-        return ForwardOnlyManagedStateStore(data_dir, readonly=True)
-    return ReadOnlyLegacyStateStore(data_dir / MANAGED_STATE_FILENAME)
+def open_managed_state_store_readonly(data_dir: Path) -> ForwardOnlyManagedStateStore:
+    """Read existing v11 only; never initialize, migrate or fall back to legacy."""
+    return ForwardOnlyManagedStateStore(data_dir, readonly=True)
 
 
 def open_managed_state_snapshot_readonly(data_dir: Path) -> tuple[ManagedStateStore, ManagedState]:
@@ -305,9 +291,7 @@ def open_managed_state_snapshot_readonly(data_dir: Path) -> tuple[ManagedStateSt
     Reuse those exact bytes for its overlay instead of reading authority again.
     """
     store = open_managed_state_store_readonly(data_dir)
-    if isinstance(store, ForwardOnlyManagedStateStore):
-        return store, parse_v11_operational(store._expected_bytes).managed_overlay
-    return store, store.load_readonly()
+    return store, parse_v11_operational(store._expected_bytes).managed_overlay
 
 
 def open_managed_state_store(data_dir: Path) -> ManagedStateStore:
