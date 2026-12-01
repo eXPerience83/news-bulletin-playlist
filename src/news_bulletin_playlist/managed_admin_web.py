@@ -405,7 +405,8 @@ def _quarantine_repair_controls(
             + f"<p>Record: <code>{html.escape(label[:80])}</code> "
             + f"({html.escape(item.reason)})</p>"
             + '<label><input type="checkbox" name="backup_confirmed" value="1" required>'
-            + " I have verified a local backup of managed-state.json</label>"
+            + " I have verified a local backup of /data/managed-state-v11.json"
+            + " and its associated data</label>"
             + '<button class="button button-danger" type="submit">'
             + "Discard this local damaged draft (does not touch Spotify)</button>"
             + "</form>"
