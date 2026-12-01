@@ -11,13 +11,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from _legacy_baseline import legacy_baseline
 from _legacy_dataset import legacy_root
 from _managed_fixtures import _source
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
 from news_bulletin_playlist.inspection_fence import startup_gate
-from news_bulletin_playlist.legacy_preflight import legacy_preflight
 from news_bulletin_playlist.managed_provisioning import ProvisioningJournal
 from news_bulletin_playlist.managed_state import (
     ManagedSourceOverride,
@@ -76,8 +76,8 @@ def test_prepare_in_old_version_then_held_v11_zip_v3_and_all_sources_are_restora
     assert compile_engine_config(BUILTIN_CATALOG, prepared_state) == old_runtime
     assert {str(p.id): p.portable_id for p in prepared_state.playlists} == allocated
     original_destinations = {str(p.id): p.destination.external_id for p in prepared_state.playlists}
-    preflight = legacy_preflight(root, expected_destinations=4)
-    assert preflight["destination_count_matches_expectation"] is True
+    preflight = legacy_baseline(root)
+    assert preflight["destination_count"] == 4
 
     # The irreversible v11 first boot is held *before* data conversion.
     startup_gate(root, requested=True)
@@ -258,7 +258,7 @@ def test_custom_disabled_and_unassigned_source_policies_survive_held_export_and_
     original_sources = {source.id: source for source in effective_sources(BUILTIN_CATALOG, changed)}
     before = compile_engine_config(BUILTIN_CATALOG, changed)
     original_destination_ids = {p.destination.external_id for p in changed.playlists}
-    preflight = legacy_preflight(root, expected_destinations=4)
+    preflight = legacy_baseline(root)
     assert preflight["source_count"] == 15
     assert preflight["destination_count"] == 4
 

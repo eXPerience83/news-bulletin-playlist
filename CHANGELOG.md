@@ -44,6 +44,11 @@ has occurred.
 
 ### Changed
 
+- **Retired legacy preflight CLI (#667):** use the documented immutable bridge
+  for pre-v11 inventory and conversion. Current images reject the retired
+  command; synthetic fixtures retain independent source, destination, policy,
+  template, cover and original-hash comparison against the held v11 report.
+
 - **Retired candidate disk staging (#667):** remove the unused candidate file
   publisher and standalone candidate reader. Preserve shared locked-root and
   bounded file reads for operational v11, inspection and normalization, and
@@ -56,7 +61,7 @@ has occurred.
   runtime SQLite persistence and private storage guarantees. No existing data
   files are removed by this code cleanup.
 
-- **Read-only pre-cutover inventory:** `legacy-preflight` records the
+- **Read-only pre-cutover inventory (historical bridge only):** `legacy-preflight` records the
   original v6–v10 byte SHA, all destination IDs, source processing policies,
   playlist policies, template exceptions and cover references before the first
   irreversible v11 boot. This local report is not a backup or authorization

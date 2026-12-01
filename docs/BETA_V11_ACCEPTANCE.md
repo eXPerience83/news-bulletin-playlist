@@ -5,9 +5,9 @@
 ## Release boundary: BREAKING / no supported downgrade
 
 - **Fresh v11** installations start with zero installed sources, templates, drafts and Spotify destinations. Thirteen image-owned source examples and seven playlist examples are **read-only until explicitly selected**. A source preset is downloaded and imported through preview/confirm; a playlist example becomes a local draft only after its required sources are installed and enabled. These actions are provider-free. Creating a real Spotify playlist is a separate explicit activation.
-- **Existing v6–v10** installations migrate once to the owner-controlled `/data/managed-state-v11.json` authority, keeping their frozen source/template definitions, existing Spotify destination IDs, assignments, managed policies, drafts, cover references and pending/quarantine records. Historical `/data/managed-state.json` remains **inert evidence**; it is not a fallback if v11 is damaged.
+- **Existing v6–v10** installations migrate once through the documented historical bridge to the owner-controlled `/data/managed-state-v11.json` authority, keeping their frozen source/template definitions, existing Spotify destination IDs, assignments, managed policies, drafts, cover references and pending/quarantine records. Historical `/data/managed-state.json` remains **inert evidence**; it is not a fallback if v11 is damaged.
 - The transition is **forward-only**. Older images do not support v11 and image-only rollback is **not** a recovery path. Do not downgrade, delete a v11 witness, edit schema versions, reimport legacy state, recreate destinations or reset OAuth to repair a failed cutover.
-- Source JSON and playlist ZIP v2 are portable configuration artifacts; ZIP v2 can include the selected/template JPEG and attribution, **not** the complete cover library, OAuth, Spotify destination IDs, SQLite/WAL or journals. They are not full `/data` backups. **Operator choice (2026-11-05): no private/full `/data` backup and no copy-based migration rehearsal for the contemplated cutover.** This removes a recovery safeguard and knowingly accepts manual rebuilding and possible loss of local IDs/bindings, secrets, history or cover assets. It does not make an old-image rollback available.
+- Source JSON and playlist ZIP v3 are portable configuration artifacts; ZIP v3 can include the selected/template JPEG and attribution, **not** the complete cover library, OAuth, Spotify destination IDs, SQLite/WAL or journals. They are not full `/data` backups. **Operator choice (2026-11-05): no private/full `/data` backup and no copy-based migration rehearsal for the contemplated cutover.** This removes a recovery safeguard and knowingly accepts manual rebuilding and possible loss of local IDs/bindings, secrets, history or cover assets. It does not make an old-image rollback available.
 
 ## Completed isolated gates (not production acceptance)
 
@@ -22,8 +22,9 @@
 The CI Container workflow and the manual immutable-beta publication workflow
 both run `bash scripts/verify-v11-container-cutover.sh <built-image>` against
 the **exact local Docker image**. The script seeds a disposable volume with four
-fictional Spotify destinations and schema-v10 settings, boots v11 with
-`NEWS_PLAYLIST_STARTUP_INSPECTION=1`, asserts the full read-only
+fictional Spotify destinations and schema-v10 settings, verifies current startup
+rejects the legacy-only root, explicitly converts the synthetic fixture,
+then boots v11 with `NEWS_PLAYLIST_STARTUP_INSPECTION=1`, asserts the full read-only
 `inspection-report` is `held/matching` with the same four identities, all
 source/template records and persisted historical artwork, then restarts the
 same volume **without** the inspection env var and verifies the hold and
@@ -35,8 +36,10 @@ gate, **not** a substitute for #421 old-container remote-write clearance or
 
 ## Optional read-only legacy baseline before a supervised cutover
 
-The candidate includes `news-playlist legacy-preflight --data-dir /data
---expect-destinations 4`. It reads the original v6–v10 JSON without writing
+Only the historical bridge image documented in [PORTABILITY.md](PORTABILITY.md)
+includes the supported pre-cutover command `news-playlist legacy-preflight
+--data-dir /data --expect-destinations 4`. Current images reject pre-v11 roots
+and no longer expose this command. It reads the original v6–v10 JSON without writing
 an authority, SQLite, OAuth, credentials, journals or cover files. It captures
 an original SHA-256, **every** destination ID, source parser/filter/temporal
 policies, playlists and limits, owner templates and all inherited cover IDs.
@@ -46,16 +49,15 @@ are not present, but passing the check does **not** authorize migration or
 Spotify writes. An old v0.2.3b1 writer may not honor the preflight's
 cooperative directory lock; quiesce the old instance independently.
 
-**For a future separately authorized TrueNAS session only**: once an immutable
-beta digest has been published and reviewed, the operator can run the
-preflight with a **read-only bind mount and networking disabled**. Never run
+**For a future separately authorized TrueNAS session only**: the operator
+can run the historical bridge's preflight with a **read-only bind mount and networking disabled**. Never run
 these commands against production without that separate permission.
 
 ```sh
 docker run --rm --network none --read-only --user 568:568 \
   --mount type=bind,src=/mnt/Pool1/news-bulletin-playlist,dst=/data,readonly \
   --entrypoint news-playlist \
-  ghcr.io/experience83/news-bulletin-playlist@sha256:<APPROVED_DIGEST> \
+  ghcr.io/experience83/news-bulletin-playlist@sha256:169391f159a8bb65dcf25ef010f11ab4ec43c43c5acea3d6f76a368f7671799a \
   legacy-preflight --data-dir /data --expect-destinations 4
 ```
 
@@ -76,13 +78,13 @@ acceptance (#631).
 3. Review the breaking notes, v11 source/playlist opt-in UI, issue #527/#528 outcomes and #562 negative cases (capacity, 429, ambiguous POST, stale partial catalogue, exact readback). Existing four real playlists must never be treated as disposable test fixtures.
 4. Obtain **explicit operator permission** before any GHCR workflow, release/tag, TrueNAS update, OAuth activity or real Spotify write. The normal **Publish edge AMD64** workflow moves `edge`/`edge-amd64`, not merely an immutable beta-only channel. The PR-candidate workflow is for a reviewed **open PR**, not already merged `main`. Do not silently invoke either as a substitute for approval. Do **not** create a stable `vMAJOR.MINOR.PATCH` tag or move `stable`/`latest` for this beta.
 
-**First boot must be held before migration:** set `NEWS_PLAYLIST_STARTUP_INSPECTION=1` **before the first v11 container boot**. The persistent hold is written before v6-v10 conversion, blocks the scheduler/provider writes and Admin mutations, and survives restarts. While held run `news-playlist inspection-report --data-dir /data` and require `gate=held`, `legacy_comparison=matching`, `safe_to_review_without_spotify_writes=true`, and every reported check true. Compare all four original Spotify destination IDs, all actual installed sources and their parser/filter/temporal capabilities, artwork and auxiliary OAuth/SQLite/journal evidence. Only a later independent operator decision can authorize `inspection-release` for an exact v11 SHA while the service is stopped. The release command revalidates the entire local migration report under the same lock before changing the gate; only then may the operator restart without the hold. **Without** inspection mode, a configured normal boot can immediately write to Spotify. The hold does **not** cancel an older container's previously dispatched remote request (#421). See the [incident runbook](V11_UPGRADE_INCIDENT_RUNBOOK.md).
+**First boot of the historical bridge must be held before migration:** set `NEWS_PLAYLIST_STARTUP_INSPECTION=1` **before the first v11 container boot**. The persistent hold is written before v6-v10 conversion, blocks the scheduler/provider writes and Admin mutations, and survives restarts. While held run `news-playlist inspection-report --data-dir /data` and require `gate=held`, `legacy_comparison=matching`, `safe_to_review_without_spotify_writes=true`, and every reported check true. Compare all four original Spotify destination IDs, all actual installed sources and their parser/filter/temporal capabilities, artwork and auxiliary OAuth/SQLite/journal evidence. Only a later independent operator decision can authorize `inspection-release` for an exact v11 SHA while the service is stopped. The release command revalidates the entire local migration report under the same lock before changing the gate; only then may the operator restart without the hold. **Without** inspection mode, a configured normal boot can immediately write to Spotify. The hold does **not** cancel an older container's previously dispatched remote request (#421). See the [incident runbook](V11_UPGRADE_INCIDENT_RUNBOOK.md).
 
 ## Separate operator-controlled TrueNAS acceptance (NOT executed)
 
 1. Record running image ID/digest and sanitized installed state, including the **four existing Spotify destination IDs**, source assignments, descriptions, cover choices, duration/cap/retention policies and pending journals. Never put OAuth tokens, secrets or raw private `/data` in issues.
 2. Stop/quiesce the application and ensure no second worker shares production `/data`, OAuth or Spotify scheduling. The operator has **explicitly declined the otherwise-recommended full `/data` backup and isolated copy-migration rehearsal**. Document the accepted loss/reconstruction risk; never report either safeguard as completed. Verify the old process has exited and that no unresolved uncertain remote write is assumed canceled.
-3. After a **separately authorized** publication/deployment decision, use the exact immutable GHCR beta image digest (not only a source commit) and start a single TrueNAS candidate with the persistent `NEWS_PLAYLIST_STARTUP_INSPECTION=1` hold already configured. Check the migration report and four destination identities **before any normal scheduler cycle**. `/healthz` only proves liveness; it cannot certify migration correctness.
+3. After a **separately authorized** publication/deployment decision, use the immutable historical bridge digest documented above (not a current candidate or source commit) and start a single TrueNAS bridge instance with the persistent `NEWS_PLAYLIST_STARTUP_INSPECTION=1` hold already configured. Check the migration report and four destination identities **before any normal scheduler cycle**. `/healthz` only proves liveness; it cannot certify migration correctness.
 4. After the hold report matches and the old-container remote-write uncertainty (#421) is resolved or safely contained, seek **separate** permission to release Spotify reconciliation. Stop the held service, read `news-playlist inspection-status --data-dir /data`, run `inspection-release --data-dir /data --state-sha256 <exact-v11-SHA> --confirm I-REVIEWED-V11-ENABLE-SPOTIFY-WRITES`, remove the hold and observe the first controlled run. Any live #562/#527/#528 tests still require their own approval and disposable LAB destinations when applicable; never use the four public playlists for destructive experiments.
 5. Observe follow-up cycles, restarts, 429 cooldown and pending/snapshot behavior; document only sanitized evidence. Mark #527/#528/#562 completed **only after** their relevant real acceptance, then separately decide #565 beta/stable promotion.
 
