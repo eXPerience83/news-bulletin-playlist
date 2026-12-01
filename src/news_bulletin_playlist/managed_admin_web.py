@@ -224,7 +224,8 @@ def render_managed_admin_page(
   <details>
     <summary>Export playlists and configuration</summary>
     <p><a class="button" href="/admin/playlists/export-all.zip">Export all ZIP v3</a>
-       <a class="button" href="/admin/playlists/export-configuration.zip">Export configuration</a></p>
+       <a class="button"
+          href="/admin/playlists/export-configuration.zip">Export configuration</a></p>
     <p class="muted">Configuration ZIP includes all owner templates, sources, playlists, drafts
        and their artwork. It excludes Spotify destination links and operational history.</p>
     <p class="muted">The collection contains managed playlists and drafts, not a complete
