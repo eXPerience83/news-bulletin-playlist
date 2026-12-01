@@ -58,4 +58,3 @@ def _read_regular(dir_fd: int, filename: str, limit: int) -> bytes:
         return payload
     finally:
         os.close(fd)
-
