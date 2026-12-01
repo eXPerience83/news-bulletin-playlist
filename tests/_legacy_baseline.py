@@ -89,9 +89,7 @@ def legacy_baseline(data_dir: Path) -> dict[str, object]:
         | {item.cover_id for item in previous.playlists}
         | {item.cover_id for item in previous.templates}
     )
-    cover_ids = sorted(
-        cover_id for cover_id in historical_ids if not is_uploaded_cover_id(cover_id)
-    )
+    cover_ids = sorted(cover_id for cover_id in historical_ids if not is_uploaded_cover_id(cover_id))
     return {
         "legacy_state_sha256": hashlib.sha256(original).hexdigest(),
         "destination_count": len(playlists),
