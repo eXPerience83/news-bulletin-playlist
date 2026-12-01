@@ -13,6 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG, BuiltInCatalog
+from news_bulletin_playlist.data_root_io import _locked_root, _read_regular
 from news_bulletin_playlist.installation_identity import (
     INSTALLATION_IDENTITY_FILENAME,
     InstallationDisposition,
@@ -26,7 +27,6 @@ from news_bulletin_playlist.owner_inventory import OwnerInventory
 from news_bulletin_playlist.portable_playlists import PortableCoverLoader
 from news_bulletin_playlist.private_persistence import ensure_private_created
 from news_bulletin_playlist.v11_candidate import build_v11_candidate
-from news_bulletin_playlist.v11_candidate_storage import _locked_root, _read_regular
 from news_bulletin_playlist.v11_operational_codec import (
     MAX_OPERATIONAL_BYTES,
     V11OperationalError,

@@ -44,6 +44,11 @@ has occurred.
 
 ### Changed
 
+- **Retired candidate disk staging (#667):** remove the unused candidate file
+  publisher and standalone candidate reader. Preserve shared locked-root and
+  bounded file reads for operational v11, inspection and normalization, and
+  the pure historical candidate codec needed by synthetic conversion tests.
+
 - **Retired pre-v11 rollback experiments (#667):** remove the isolated shadow
   staging, whole-dataset inventory, SQLite backup verifier and synthetic legacy
   rollback helpers that never authorized cutover and are no longer used. Keep

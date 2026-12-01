@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 from news_bulletin_playlist.custom_cover_assets import is_uploaded_cover_id
+from news_bulletin_playlist.data_root_io import _locked_root, _read_regular
 from news_bulletin_playlist.inspection_fence import InspectionGateError, _read
 from news_bulletin_playlist.legacy_materialization import pause_dormant_legacy_playlists
 from news_bulletin_playlist.managed_state import (
@@ -23,7 +24,6 @@ from news_bulletin_playlist.managed_state import (
 )
 from news_bulletin_playlist.migrated_covers import MigratedCoverAssets, MigratedCoverError
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
-from news_bulletin_playlist.v11_candidate_storage import _locked_root, _read_regular
 from news_bulletin_playlist.v11_operational_codec import (
     MAX_OPERATIONAL_BYTES,
     V11OperationalError,

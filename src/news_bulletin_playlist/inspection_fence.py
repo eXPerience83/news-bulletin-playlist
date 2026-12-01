@@ -19,8 +19,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
+from news_bulletin_playlist.data_root_io import _locked_root, _read_regular
 from news_bulletin_playlist.private_persistence import ensure_private_created
-from news_bulletin_playlist.v11_candidate_storage import _locked_root, _read_regular
 from news_bulletin_playlist.v11_operational_codec import (
     MAX_OPERATIONAL_BYTES,
     parse_v11_operational,
