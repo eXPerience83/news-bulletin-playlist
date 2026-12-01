@@ -43,7 +43,7 @@ def test_unsafe_root_is_not_created_or_followed(tmp_path: Path, kind: str) -> No
         assert root.read_bytes() == b"untouched"
 
 
-def test_replaced_root_is_rejected_after_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_root_replacement_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = tmp_path / "root"
     root.mkdir()
     original = fcntl.flock
