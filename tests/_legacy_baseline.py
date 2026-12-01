@@ -1,4 +1,8 @@
-"""Independent historical report baseline for disposable migration fixtures only."""
+"""Pre-conversion report baseline for disposable migration fixtures only.
+
+This preserves the historical preflight comparison, not an independent oracle
+for shared production transforms. Their own regression tests check semantics.
+"""
 
 from __future__ import annotations
 

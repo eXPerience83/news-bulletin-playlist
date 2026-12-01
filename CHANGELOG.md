@@ -46,7 +46,7 @@ has occurred.
 
 - **Retired legacy preflight CLI (#667):** use the documented immutable bridge
   for pre-v11 inventory and conversion. Current images reject the retired
-  command; synthetic fixtures retain independent source, destination, policy,
+  command; synthetic fixtures retain pre-conversion source, destination, policy,
   template, cover and original-hash comparison against the held v11 report.
 
 - **Retired candidate disk staging (#667):** remove the unused candidate file
