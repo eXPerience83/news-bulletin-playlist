@@ -1,5 +1,14 @@
 # Installation identity and optional presets — staged design record (#552)
 
+> **Historical design record:** the forward-only v11 decision and the current
+> startup/portability contract in [PORTABILITY.md](../PORTABILITY.md) supersede
+> the earlier stage-specific status and rollback requirements below. Under #667,
+> the offline dataset inventory, shadow staging, SQLite backup verification and
+> synthetic legacy rollback helpers from stages 11–15 have been removed from
+> current code. Those descriptions are retained solely as engineering history,
+> not runnable procedures or release gates. Current v11 inspection, SQLite
+> runtime persistence and portable configuration recovery remain supported.
+
 Status: **read-only preflight plus isolated Linux opt-in marker writer**. Neither
 is connected to startup. No runtime source compilation, managed-state
 serialization, Admin, Spotify or persistent production /data behavior changes.
@@ -300,7 +309,7 @@ and old-image compatibility acceptance before schema v11 can be activated.
 The codec never writes files or contacts Spotify; a valid result always
 reports `is_live_migration_authorized=False`.
 
-## Stage 11: offline whole-dataset inventory and rollback acceptance (read-only)
+## Stage 11: offline whole-dataset inventory and rollback acceptance (retired)
 
 The new independent `offline_dataset_inventory.py` is a **read-only
 integrity inventory** for a separately copied, stopped synthetic /data root.
@@ -323,7 +332,7 @@ a rehearsed rollback of the *actual* application dataset require explicit
 operator control and separate acceptance before migration. This tool must
 not be run against a running application's production /data.
 
-## Stage 12: offline-only operational v11 shadow staging (no cutover)
+## Stage 12: offline-only operational v11 shadow staging (retired)
 
 `v11_shadow_staging.py` is an isolated staging **research primitive**,
 not a migration executor. It requires a caller to explicitly assert the
@@ -391,7 +400,7 @@ runtime/Admin separation. The guarded marker-writing primitive alone does not ch
 #553 is independent empty-install round-trip acceptance; #565 remains the beta
 release gate.
 
-## Stage 13: offline backup filesystem-metadata fidelity (not cutover)
+## Stage 13: offline backup filesystem-metadata fidelity (retired)
 
 The whole-/data inventory now includes file and directory UID/GID, POSIX
 permissions, and hashes of extended-attribute values (never their private
@@ -409,7 +418,7 @@ SQLite WAL coherency, a restorable NAS backup, or old-image compatibility.
 GHCR or Spotify change is introduced.
 
 
-## Stage 14: read-only SQLite/WAL recovery acceptance (still no cutover)
+## Stage 14: read-only SQLite/WAL recovery acceptance (retired)
 
 The independent `offline_sqlite_backup.py` helper requires an explicit
 offline-operator assertion and a matching complete /data backup under the Stage
@@ -434,7 +443,7 @@ quiescence, snapshot the whole data volume including ACLs and ownership,
 retain the old image digest, and rehearse a disconnected old-image rollback
 against the fully restored data tree. No provider writes or release involved.
 
-## Stage 15: complete legacy-read rollback rehearsal on synthetic roots (not image validation)
+## Stage 15: complete legacy-read rollback rehearsal on synthetic roots (retired)
 
 The independently invoked `offline_legacy_rollback.py` requires three
 distinct root directories: the unchanged legacy + v11 shadow source,

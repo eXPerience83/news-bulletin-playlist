@@ -44,6 +44,13 @@ has occurred.
 
 ### Changed
 
+- **Retired pre-v11 rollback experiments (#667):** remove the isolated shadow
+  staging, whole-dataset inventory, SQLite backup verifier and synthetic legacy
+  rollback helpers that never authorized cutover and are no longer used. Keep
+  historical design evidence, current v11 inspection and portable recovery,
+  runtime SQLite persistence and private storage guarantees. No existing data
+  files are removed by this code cleanup.
+
 - **Read-only pre-cutover inventory:** `legacy-preflight` records the
   original v6–v10 byte SHA, all destination IDs, source processing policies,
   playlist policies, template exceptions and cover references before the first
