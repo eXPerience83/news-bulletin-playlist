@@ -27,18 +27,20 @@ guessed playlist names; confirm all four destination bindings first.
    playlist, create a destination, or attempt a bulk Spotify reconciliation.
 2. Quiesce/stop the old writer under the independent #421 shutdown/remote
    uncertainty policy. Run `legacy-preflight --expect-destinations 4`
-   using the approved **read-only mounted** candidate image; freeze the
+   using the immutable historical bridge from [PORTABILITY.md](PORTABILITY.md)
+   with a **read-only mount** and networking disabled. Current images do not
+   expose `legacy-preflight` and reject legacy-only roots. Freeze the
    actual post-preparation legacy SHA and record the full original sources
    and policies locally. A passing report is not a backup or Spotify write
    permission.
-3. Start the approved candidate once with
+3. Start the approved historical bridge once with
    `NEWS_PLAYLIST_STARTUP_INSPECTION=1` set **before boot**. Require all
    local `inspection-report` checks, destination IDs, source capabilities
    and historical JPEGs to match. Keep the inspection hold.
 4. **While still held**, export **all sources** via the authenticated
    read-only `/admin/sources/export.json`, including unused and disabled
    records. Download each of the **four managed playlists** with the
-   explicit **complete ZIP v2** link (`version=2`). Check that all four
+   explicit **complete ZIP v3** link (`version=3`). Check that all four
    downloads can be parsed and independently imported as local drafts with
    complete owner source/template closure; importing does not link Spotify.
 5. A missing portable UUID discovered *after* the held boot is a **STOP**
@@ -48,7 +50,7 @@ guessed playlist names; confirm all four destination bindings first.
    `managed-state-v11.json`. Investigate and obtain a separately reviewed
    plan rather than weakening the safety boundary.
 
-The source JSON and ZIP v2 are **portable configuration**, not backup
+The source JSON and ZIP v3 are **portable configuration**, not backup
 copies of OAuth tokens, SQLite episode history, pending writes or Spotify
 playlist destinations. In-place migration preserves the existing destination
 bindings directly; independent ZIP restoration requires a separately
@@ -66,7 +68,7 @@ claim that the actual TrueNAS data has passed acceptance.
 5. **The owner also declines the copy-based migration rehearsal** for this cutover. The synthetic v6–v10 equivalence fixtures, v11 owner/ZIP round-trip tests and offline authority-first interruption probes remain the available migration evidence; the actual `/data` has not been rehearsed. Record that the actual `/data` has never been migrated in a rehearsal; check retained IDs, sources, policies, assets and journals read-only **after** the candidate first boots. Do not use production Spotify destinations as disposable test fixtures.
 6. Freeze a reviewed code SHA **and** an independently verified image digest. Require a separate explicit authorization to publish or deploy. Do not point `edge`, `stable` or `latest` at the candidate merely to test migration.
 
-**First-boot Spotify write boundary (current v11):** The intended cutover **must** configure `NEWS_PLAYLIST_STARTUP_INSPECTION=1` **before first boot**. The durable hold precedes v11 conversion, blocks all newly scheduled Spotify mutations and Admin configuration writes, and survives restarts. `news-playlist inspection-report --data-dir /data` must show `gate=held`, `legacy_comparison=matching`, `safe_to_review_without_spotify_writes=true`, with all checks true. Release requires an independent explicit operator decision, stopped process and exact SHA-bound `inspection-release`. **Without** this hold normal startup could reconcile immediately. It cannot fence previously dispatched writes from the old container; a known uncertain write remains a #421 hard stop.
+**First-boot Spotify write boundary (historical bridge):** The intended cutover **must** configure `NEWS_PLAYLIST_STARTUP_INSPECTION=1` **before first boot**. The durable hold precedes v11 conversion, blocks all newly scheduled Spotify mutations and Admin configuration writes, and survives restarts. `news-playlist inspection-report --data-dir /data` must show `gate=held`, `legacy_comparison=matching`, `safe_to_review_without_spotify_writes=true`, with all checks true. Release requires an independent explicit operator decision, stopped process and exact SHA-bound `inspection-release`. **Without** this hold normal startup could reconcile immediately. It cannot fence previously dispatched writes from the old container; a known uncertain write remains a #421 hard stop.
 
 **Hard stop conditions remain:** old process not quiescent, unverified candidate identity, unapproved release/deployment, missing first-boot inspection hold, an attempted gate release without separate approval, or a known unresolved old-process remote write that could collide with future reconciliation. **Declined backup and private rehearsal are explicitly accepted risks, not automatic blockers.** They reduce recovery options and do not turn a failed migration into a safe rollback.
 
