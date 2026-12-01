@@ -44,6 +44,11 @@ has occurred.
 
 ### Changed
 
+- **Retired frozen-catalog sidecar writers (#667):** remove unused standalone
+  v1/v2 disk publication and its exclusive tests. Keep both pure byte codecs,
+  historical v11 evidence, exact source-order projection and the explicit
+  synthetic conversion used by the packaged migration acceptance test.
+
 - **Retired legacy preflight CLI (#667):** use the documented immutable bridge
   for pre-v11 inventory and conversion. Current images reject the retired
   command; synthetic fixtures retain pre-conversion source, destination, policy,

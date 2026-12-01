@@ -1,9 +1,8 @@
-"""Frozen v2 is additive: exact source order, v1 compatibility, safe publication."""
+"""Frozen catalog v2 codec: exact source order and v1 compatibility."""
 
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,14 +12,10 @@ from _legacy_dataset import legacy_root as _root
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
 from news_bulletin_playlist.legacy_catalog_snapshot import (
-    FROZEN_LEGACY_SNAPSHOT_FILENAME,
-    FROZEN_LEGACY_SNAPSHOT_V2_FILENAME,
     FrozenLegacySnapshotError,
     build_legacy_snapshot,
     build_legacy_snapshot_v2,
     parse_legacy_snapshot,
-    write_legacy_snapshot,
-    write_legacy_snapshot_v2,
 )
 from news_bulletin_playlist.legacy_materialization import (
     LegacyProvenance,
@@ -56,19 +51,6 @@ def test_v2_restores_exact_order_and_four_destinations(tmp_path: Path, schema: i
     assert projection.managed_destinations == preview.original_state.playlists
     assert tuple(s.id for s in projection.installed_sources) == parsed_new.source_order
     assert _files(root) == before
-
-    assert write_legacy_snapshot(root, preview) == v1
-    assert write_legacy_snapshot_v2(root, preview) == v2
-    assert write_legacy_snapshot_v2(root, preview) == v2
-    after = _files(root)
-    assert after[FROZEN_LEGACY_SNAPSHOT_FILENAME] == v1
-    assert after[FROZEN_LEGACY_SNAPSHOT_V2_FILENAME] == v2
-    assert {
-        k: v
-        for k, v in after.items()
-        if k not in {FROZEN_LEGACY_SNAPSHOT_FILENAME, FROZEN_LEGACY_SNAPSHOT_V2_FILENAME}
-    } == before
-    assert not any(name.endswith(".tmp") for name in after)
 
 
 def test_v2_respects_disabled_custom_source_and_builtin_override(tmp_path: Path) -> None:
@@ -120,28 +102,3 @@ def test_v1_with_v2_order_field_is_not_accepted(tmp_path: Path) -> None:
     document["source_order"] = [str(s.installed.id) for s in preview.source_snapshots]
     with pytest.raises(FrozenLegacySnapshotError):
         parse_legacy_snapshot(json.dumps(document).encode("utf-8"))
-
-
-def test_v2_never_overwrites_bad_or_conflicting_old_v1(tmp_path: Path) -> None:
-    root, preview = _root(tmp_path)
-    marker = root / FROZEN_LEGACY_SNAPSHOT_FILENAME
-    marker.write_bytes(b"corrupt old evidence")
-    with pytest.raises(FrozenLegacySnapshotError):
-        write_legacy_snapshot_v2(root, preview)
-    assert marker.read_bytes() == b"corrupt old evidence"
-    assert not (root / FROZEN_LEGACY_SNAPSHOT_V2_FILENAME).exists()
-
-
-def test_v2_publication_failure_preserves_all_original_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root, preview = _root(tmp_path)
-    before = _files(root)
-
-    def fail_link(*args: object, **kwargs: object) -> None:
-        raise OSError("synthetic exclusive-link failure")
-
-    monkeypatch.setattr(os, "link", fail_link)
-    with pytest.raises(FrozenLegacySnapshotError, match="publication uncertain"):
-        write_legacy_snapshot_v2(root, preview)
-    assert _files(root) == before
