@@ -8,6 +8,8 @@
 > current code. The candidate disk publisher and independent candidate reader
 > from stages 8–9 are also retired; the active owner store retains their secure
 > directory lock and bounded read primitives in `data_root_io.py`.
+> The standalone frozen-catalog disk writers from stages 4 and 6 are retired;
+> their pure v1/v2 byte codecs and historical projection remain available.
 > Those descriptions are retained solely as engineering history,
 > not runnable procedures or release gates. Current v11 inspection, SQLite
 > runtime persistence and portable configuration recovery remain supported.
@@ -117,7 +119,7 @@ without allowing ordinary installed sources to collide with existing built-in
 IDs. Existing open tasks still include actual v11 storage, schema migration,
 old-image rollback and any startup/UI opt-in behavior.
 
-## Stage 4: explicit frozen legacy sidecar (no runtime integration)
+## Stage 4: explicit frozen legacy sidecar (disk writer retired)
 
 The standalone `legacy_catalog_snapshot.py` module serializes the **effective**
 v6–v10 source definitions, distinct origin flags (image preset vs local install)
@@ -167,7 +169,7 @@ This is not a schema-v11 serializer or runtime change. It does not write files,
 activate playlists or change legacy startup. Migration transactions, rollback
 and opt-in new installations remain separately gated.
 
-## Stage 6: source-order-preserving frozen sidecar v2
+## Stage 6: source-order-preserving frozen sidecar v2 (disk writer retired)
 
 Sidecar **v1** (`frozen-legacy-catalog.json`) remains readable and its
 original bytes immutable. Portable source serialization sorted definitions

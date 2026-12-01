@@ -1,20 +1,17 @@
-"""Isolated v6–v10 frozen catalogue sidecars, no live provider or startup I/O."""
+"""Pure v6–v10 frozen catalogue codec, no provider or startup I/O."""
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
 from _legacy_dataset import legacy_root as _root
 
 from news_bulletin_playlist.legacy_catalog_snapshot import (
-    FROZEN_LEGACY_SNAPSHOT_FILENAME,
     FrozenLegacySnapshotError,
     build_legacy_snapshot,
     parse_legacy_snapshot,
-    write_legacy_snapshot,
 )
 from news_bulletin_playlist.legacy_materialization import LegacyProvenance
 
@@ -49,15 +46,6 @@ def test_frozen_sidecar_exact_sources_and_templates_without_state_changes(
     assert b"AAAAAAAAAAAAAAAAAAAAAA" not in payload
     assert _files(root) == before
 
-    assert write_legacy_snapshot(root, preview) == payload
-    assert write_legacy_snapshot(root, preview) == payload
-    after = _files(root)
-    assert {
-        key: value for key, value in after.items() if key != FROZEN_LEGACY_SNAPSHOT_FILENAME
-    } == before
-    assert after[FROZEN_LEGACY_SNAPSHOT_FILENAME] == payload
-    assert not any(".tmp" in x.name for x in root.iterdir())
-
 
 @pytest.mark.parametrize(
     "change",
@@ -82,45 +70,3 @@ def test_corrupt_sidecar_data_is_rejected(tmp_path: Path, change) -> None:
 def test_duplicate_json_field_is_rejected() -> None:
     with pytest.raises(FrozenLegacySnapshotError):
         parse_legacy_snapshot(b'{"format":"a","format":"b"}')
-
-
-def test_mutated_legacy_root_refuses_to_overwrite_existing_snapshot(tmp_path: Path) -> None:
-    root, preview = _root(tmp_path)
-    before = write_legacy_snapshot(root, preview)
-    state = root / "managed-state.json"
-    state.write_bytes(state.read_bytes() + b" ")
-    with pytest.raises(FrozenLegacySnapshotError, match="differs"):
-        write_legacy_snapshot(root, preview)
-    assert (root / FROZEN_LEGACY_SNAPSHOT_FILENAME).read_bytes() == before
-
-
-def test_corrupted_existing_snapshot_is_not_overwritten(tmp_path: Path) -> None:
-    root, preview = _root(tmp_path)
-    marker = root / FROZEN_LEGACY_SNAPSHOT_FILENAME
-    marker.write_bytes(b"not JSON")
-    with pytest.raises(FrozenLegacySnapshotError, match="differs"):
-        write_legacy_snapshot(root, preview)
-    assert marker.read_bytes() == b"not JSON"
-
-
-def test_atomic_publication_failure_preserves_original_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root, preview = _root(tmp_path)
-    before = _files(root)
-
-    def no_link(*args: object, **kwargs: object) -> None:
-        raise OSError("synthetic linking failure")
-
-    monkeypatch.setattr(os, "link", no_link)
-    with pytest.raises(FrozenLegacySnapshotError, match="publication uncertain"):
-        write_legacy_snapshot(root, preview)
-    assert _files(root) == before
-
-
-def test_unsafe_symlink_evidence_is_rejected(tmp_path: Path) -> None:
-    root, preview = _root(tmp_path)
-    (root / FROZEN_LEGACY_SNAPSHOT_FILENAME).symlink_to(root / "managed-state.json")
-    with pytest.raises(FrozenLegacySnapshotError):
-        write_legacy_snapshot(root, preview)
-    assert (root / "managed-state.json").is_file()

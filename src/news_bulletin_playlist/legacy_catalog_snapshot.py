@@ -1,26 +1,18 @@
-"""Versioned, opt-in legacy-catalog sidecar; not a managed-state migration (#552).
+"""Historical frozen-catalog byte codec for v11 evidence and fixture conversion.
 
-This separately invoked writer freezes installed source/template *definitions*.
-It never edits managed-state.json, SQLite, OAuth, Spotify, or normal startup.
-A digest ties the snapshot to the exact original managed-state bytes, but the
-sidecar is NOT a full backup and must not be used as automatic write authority.
+The original managed-state digest binds source/template definitions to their
+historic input. These pure functions neither publish sidecars nor grant write
+authority; the catalog is not a full backup.
 """
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
-import os
 import re
-import stat
-from collections.abc import Callable
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import time
-from pathlib import Path
 from typing import Any, cast
-from uuid import uuid4
 
 from news_bulletin_playlist.catalog import BuiltInCatalog, PlaylistTemplate
 from news_bulletin_playlist.legacy_materialization import (
@@ -54,8 +46,6 @@ from news_bulletin_playlist.portable_sources import (
     serialize_sources,
 )
 
-FROZEN_LEGACY_SNAPSHOT_FILENAME = "frozen-legacy-catalog.json"
-FROZEN_LEGACY_SNAPSHOT_V2_FILENAME = "frozen-legacy-catalog.v2.json"
 SNAPSHOT_FORMAT = "news-bulletin-playlist.frozen-legacy-catalog"
 SNAPSHOT_SCHEMA_VERSION = 1
 SNAPSHOT_V2_SCHEMA_VERSION = 2
@@ -257,121 +247,6 @@ def parse_legacy_snapshot(payload: bytes) -> FrozenLegacyCatalogSnapshot:
     ):
         raise FrozenLegacySnapshotError("frozen template references missing source")
     return FrozenLegacyCatalogSnapshot(version, digest, sources, templates, source_order)
-
-
-def write_legacy_snapshot(data_dir: Path, preview: LegacyMigrationPreview) -> bytes:
-    """Write the original v1 sidecar, never overwriting an existing file."""
-    return _write_frozen_sidecar(
-        data_dir, preview, FROZEN_LEGACY_SNAPSHOT_FILENAME, build_legacy_snapshot
-    )
-
-
-def write_legacy_snapshot_v2(data_dir: Path, preview: LegacyMigrationPreview) -> bytes:
-    """Write v2 to a separate path, preserving any existing v1 evidence."""
-    return _write_frozen_sidecar(
-        data_dir, preview, FROZEN_LEGACY_SNAPSHOT_V2_FILENAME, build_legacy_snapshot_v2
-    )
-
-
-def _write_frozen_sidecar(
-    data_dir: Path,
-    preview: LegacyMigrationPreview,
-    filename: str,
-    builder: Callable[[LegacyMigrationPreview, bytes], bytes],
-) -> bytes:
-    """One-time, directory-locked, atomic, no-overwrite publication."""
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-    try:
-        root_fd = os.open(data_dir, flags)
-    except OSError as exc:
-        raise FrozenLegacySnapshotError("legacy root must be an existing real directory") from exc
-    try:
-        fcntl.flock(root_fd, fcntl.LOCK_EX)
-        original = _read_regular(root_fd, "managed-state.json", MAX_MANAGED_STATE_BYTES)
-        payload = builder(preview, original)
-        if filename == FROZEN_LEGACY_SNAPSHOT_V2_FILENAME:
-            try:
-                prior_v1_bytes = _read_regular(
-                    root_fd, FROZEN_LEGACY_SNAPSHOT_FILENAME, MAX_FROZEN_SNAPSHOT_BYTES
-                )
-            except FileNotFoundError:
-                pass
-            else:
-                prior = parse_legacy_snapshot(prior_v1_bytes)
-                current = parse_legacy_snapshot(payload)
-                prior_sources = {item.installed.id: item for item in prior.sources}
-                current_sources = {item.installed.id: item for item in current.sources}
-                if (
-                    prior.source_order is not None
-                    or prior.managed_schema_version != current.managed_schema_version
-                    or prior.managed_state_sha256 != current.managed_state_sha256
-                    or prior_sources != current_sources
-                    or prior.templates != current.templates
-                ):
-                    raise FrozenLegacySnapshotError(
-                        "existing v1 snapshot conflicts with requested v2; no overwrite"
-                    )
-        try:
-            previous = _read_regular(root_fd, filename, MAX_FROZEN_SNAPSHOT_BYTES)
-        except FileNotFoundError:
-            previous = None
-        if previous is not None:
-            if previous != payload:
-                raise FrozenLegacySnapshotError("existing frozen snapshot differs; no overwrite")
-            return previous
-
-        temporary = f".frozen-legacy-catalog-{uuid4().hex}.tmp"
-        linked = False
-        fd = os.open(
-            temporary,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o600,
-            dir_fd=root_fd,
-        )
-        try:
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(payload)
-                stream.flush()
-                os.fsync(stream.fileno())
-            if _read_regular(root_fd, "managed-state.json", MAX_MANAGED_STATE_BYTES) != original:
-                raise FrozenLegacySnapshotError("managed state changed during snapshot")
-            os.link(
-                temporary,
-                filename,
-                src_dir_fd=root_fd,
-                dst_dir_fd=root_fd,
-                follow_symlinks=False,
-            )
-            linked = True
-            os.fsync(root_fd)
-            os.unlink(temporary, dir_fd=root_fd)
-            os.fsync(root_fd)
-            return payload
-        finally:
-            if not linked:
-                with suppress(OSError):
-                    os.unlink(temporary, dir_fd=root_fd)
-                    os.fsync(root_fd)
-    except OSError as exc:
-        raise FrozenLegacySnapshotError(
-            "frozen catalog publication uncertain; inspect before retry"
-        ) from exc
-    finally:
-        os.close(root_fd)
-
-
-def _read_regular(dir_fd: int, name: str, maximum: int) -> bytes:
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise FrozenLegacySnapshotError("frozen catalog evidence is not a regular file")
-        with os.fdopen(fd, "rb", closefd=False) as handle:
-            data = handle.read(maximum + 1)
-        if len(data) > maximum:
-            raise FrozenLegacySnapshotError("frozen catalog evidence is too large")
-        return data
-    finally:
-        os.close(fd)
 
 
 def _template_record(item: FrozenLegacyTemplate) -> dict[str, object]:
