@@ -5,7 +5,10 @@
 > the earlier stage-specific status and rollback requirements below. Under #667,
 > the offline dataset inventory, shadow staging, SQLite backup verification and
 > synthetic legacy rollback helpers from stages 11–15 have been removed from
-> current code. Those descriptions are retained solely as engineering history,
+> current code. The candidate disk publisher and independent candidate reader
+> from stages 8–9 are also retired; the active owner store retains their secure
+> directory lock and bounded read primitives in `data_root_io.py`.
+> Those descriptions are retained solely as engineering history,
 > not runnable procedures or release gates. Current v11 inspection, SQLite
 > runtime persistence and portable configuration recovery remain supported.
 
@@ -216,7 +219,7 @@ explicit rollback compatibility before any production migration. Until that
 gate passes, old-image rollback relies on the corresponding matching /data
 snapshot, including SQLite, OAuth, covers and journals.
 
-## Stage 8: isolated, no-overwrite candidate publication and recovery
+## Stage 8: isolated, no-overwrite candidate publication and recovery (retired)
 
 The **explicit** `v11_candidate_storage.py` component stages the already
 validated v11 candidate into `managed-state-v11.candidate.json` (0600)
@@ -252,7 +255,7 @@ rollback transaction, or a migration cutover. It does not capture OAuth,
 journals, SQLite history or cover JPEGs; those need independent consistent
 dataset snapshots and rollback tests. No startup path invokes this module.
 
-## Stage 9: independent, read-only v11 owned-state reader
+## Stage 9: independent, read-only v11 owned-state reader (retired)
 
 `v11_state_reader.py` introduces an **isolated read-only interface** for
 the persisted, separately published `managed-state-v11.candidate.json`.

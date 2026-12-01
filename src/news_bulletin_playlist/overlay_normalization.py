@@ -7,9 +7,9 @@ import os
 import re
 from pathlib import Path
 
+from news_bulletin_playlist.data_root_io import _locked_root
 from news_bulletin_playlist.inspection_fence import _read
 from news_bulletin_playlist.managed_provisioning import MANAGED_PROVISIONING_FILENAME
-from news_bulletin_playlist.v11_candidate_storage import _locked_root
 from news_bulletin_playlist.v11_operational_codec import (
     normalize_v11_overlay,
     parse_v11_operational,

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
 from news_bulletin_playlist.custom_cover_assets import is_uploaded_cover_id
+from news_bulletin_playlist.data_root_io import _locked_root, _read_regular
 from news_bulletin_playlist.legacy_catalog_snapshot import MAX_MANAGED_STATE_BYTES
 from news_bulletin_playlist.legacy_materialization import (
     pause_dormant_legacy_playlists,
@@ -20,7 +21,6 @@ from news_bulletin_playlist.legacy_materialization import (
 )
 from news_bulletin_playlist.managed_state import MANAGED_STATE_FILENAME, parse_managed_state
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
-from news_bulletin_playlist.v11_candidate_storage import _locked_root, _read_regular
 from news_bulletin_playlist.v11_operational_storage import (
     V11_AUTHORITY_FILENAME,
     V11_OPERATIONAL_FILENAME,
