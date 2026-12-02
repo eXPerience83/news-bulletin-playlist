@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from zoneinfo import available_timezones
 
 from news_bulletin_playlist.admin_web import render_admin_shell, render_lan_warning
 from news_bulletin_playlist.duration_profile import profile_as_dict
@@ -12,6 +13,13 @@ from news_bulletin_playlist.source_inspection import SourceInspection
 from news_bulletin_playlist.temporal_strategy_web import temporal_strategy_selector
 
 _PREVIEW_LIMIT = 30
+
+
+def _timezone_options() -> str:
+    return "".join(
+        f'<option value="{html.escape(zone, quote=True)}"></option>'
+        for zone in sorted(available_timezones())
+    )
 
 
 def render_new_source_page(*, csrf_token: str, lan_mode: bool) -> bytes:
@@ -94,7 +102,11 @@ def render_source_review_page(
     <label>Origin code <input name="origin_code" maxlength="12" required></label>
     <label>Language <input name="language" required></label>
     <label>Editorial scope <select name="editorial_scope">{scopes}</select></label>
-    <label>IANA timezone <input name="timezone" required></label>
+    <label>IANA timezone <input name="timezone" list="source-timezones"
+           autocomplete="off" required></label>
+    <datalist id="source-timezones">{_timezone_options()}</datalist>
+    <p>Type to find a timezone or enter its IANA name (for example Europe/Madrid,
+       Atlantic/Canary or UTC). Select independently of origin and language.</p>
     {temporal_strategy_selector()}
     {public_release_selector()}
     <input type="hidden" name="parser_id" value="{esc(report.parser_id)}">
