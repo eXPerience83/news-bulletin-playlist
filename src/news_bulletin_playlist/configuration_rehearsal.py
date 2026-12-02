@@ -26,8 +26,8 @@ from news_bulletin_playlist.managed_provisioning import (
 )
 from news_bulletin_playlist.owner_inventory_export import inspect_owner_inventory
 from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
-from news_bulletin_playlist.playlist_bundle import PlaylistBundle, inspect_playlist_bundle_v3
-from news_bulletin_playlist.playlist_collection import inspect_collection
+from news_bulletin_playlist.playlist_bundle import PlaylistBundle
+from news_bulletin_playlist.playlist_collection import inspect_collection_bundles
 from news_bulletin_playlist.portable_playlists import canonical_json
 from news_bulletin_playlist.v11_managed_adapter import ForwardOnlyManagedStateStore
 
@@ -38,8 +38,8 @@ def _sha(data: bytes) -> str:
 
 def _members(package: ConfigurationExport) -> dict[str, PlaylistBundle]:
     return {
-        member.portable_id: inspect_playlist_bundle_v3(member.document)
-        for member in inspect_collection(package.collection_document)
+        member.portable_id: bundle
+        for member, bundle in inspect_collection_bundles(package.collection_document)
     }
 
 

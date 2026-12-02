@@ -7,11 +7,11 @@ import io
 import re
 import stat
 import struct
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
-from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
+from news_bulletin_playlist.playlist_bundle import PlaylistBundle, inspect_playlist_bundle_v3
 from news_bulletin_playlist.portable_playlists import (
     MAX_PLAYLIST_ZIP_BYTES,
     canonical_json,
@@ -51,27 +51,25 @@ def write_stored_entry(archive: ZipFile, path: str, data: bytes) -> None:
     archive.writestr(info, data)
 
 
-def _members(documents: Iterable[bytes]) -> list[Member]:
-    members: list[Member] = []
+def _members(documents: Iterable[bytes]) -> Iterator[tuple[Member, PlaylistBundle]]:
     seen: set[str] = set()
     total = 0
     for document in documents:
         total += len(document)
-        if len(members) >= MAX_MEMBERS or total > MAX_PAYLOAD_BYTES:
+        if len(seen) >= MAX_MEMBERS or total > MAX_PAYLOAD_BYTES:
             raise CollectionError("Collection exceeds aggregate limits")
         if not 0 < len(document) <= MAX_PLAYLIST_ZIP_BYTES:
             raise CollectionError("Collection member exceeds size limit")
         try:
-            playlist = inspect_playlist_bundle_v3(document).playlist
+            bundle = inspect_playlist_bundle_v3(document)
         except ValueError as exc:
             raise CollectionError("Invalid individual ZIP v3 member") from exc
-        identity = str(playlist["portable_id"])
-        kind = str(playlist["kind"])
+        identity = str(bundle.playlist["portable_id"])
+        kind = str(bundle.playlist["kind"])
         if identity in seen:
             raise CollectionError("Duplicate collection UUID")
         seen.add(identity)
-        members.append(Member(identity, kind, document))
-    return sorted(members, key=lambda member: member.portable_id)
+        yield Member(identity, kind, document), bundle
 
 
 def _encode(members: list[Member]) -> bytes:
@@ -108,7 +106,10 @@ def _encode(members: list[Member]) -> bytes:
 
 def build_collection(documents: Iterable[bytes]) -> bytes:
     """Validate all individual packages before emitting a collection."""
-    return _encode(_members(documents))
+    members = sorted(
+        (member for member, _bundle in _members(documents)), key=lambda member: member.portable_id
+    )
+    return _encode(members)
 
 
 def check_classic_directory(document: bytes, offset: int, count: int) -> None:
@@ -129,10 +130,16 @@ def check_classic_directory(document: bytes, offset: int, count: int) -> None:
 
 
 def inspect_collection(document: bytes) -> tuple[Member, ...]:
+    """Validate a collection and return its original member descriptors and bytes."""
+    return tuple(member for member, _bundle in inspect_collection_bundles(document))
+
+
+def inspect_collection_bundles(document: bytes) -> tuple[tuple[Member, PlaylistBundle], ...]:
     """Validate bounded members and the exact canonical outer envelope.
 
     Regenerating the outer archive checks the manifest, digests, paths, local
     headers and central-directory metadata without trusting manifest fields.
+    Return each member with its already validated bundle for immediate consumers.
     No files are extracted or installed.
     """
     if not 22 < len(document) <= MAX_ARCHIVE_BYTES:
@@ -179,8 +186,8 @@ def inspect_collection(document: bytes) -> tuple[Member, ...]:
                 names.add(name)
                 if name not in {_INDEX, _HASH}:
                     payloads.append(archive.read(info))
-        members = _members(payloads)
-        if _encode(members) != document:
+        members = sorted(_members(payloads), key=lambda pair: pair[0].portable_id)
+        if _encode([member for member, _bundle in members]) != document:
             raise CollectionError("Collection manifest or ZIP envelope is not canonical")
         return tuple(members)
     except CollectionError:

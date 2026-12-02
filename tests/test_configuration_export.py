@@ -14,7 +14,7 @@ from _legacy_dataset import migrated_root
 from _playlist_template_fixtures import _draft
 from _source_admin_http_fixtures import _server
 
-from news_bulletin_playlist import configuration_export
+from news_bulletin_playlist import configuration_export, playlist_bundle
 from news_bulletin_playlist.configuration_export import (
     ConfigurationExportError,
     TemplateLink,
@@ -73,12 +73,21 @@ def _installation(tmp_path, *, linked=False):
 
 
 @pytest.mark.parametrize("linked", [False, True])
-def test_complete_snapshot_exact_components_and_associations(tmp_path, linked):
+def test_complete_snapshot_exact_components_and_associations(tmp_path, linked, monkeypatch):
     root, store, draft, local_managed = _installation(tmp_path, linked=linked)
     synchronization = ConfigurationSynchronization()
     before = _files(root)
     document = export_configuration(root, synchronization)
-    result = inspect_configuration(document)
+    decoded = []
+    original_inspect = playlist_bundle._inspect
+
+    def counted_inspect(payload):
+        decoded.append(payload)
+        return original_inspect(payload)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(playlist_bundle, "_inspect", counted_inspect)
+        result = inspect_configuration(document)
     assert export_configuration(root, synchronization) == document
     assert result.owner_document == export_owner_inventory(root, synchronization)
     assert result.collection_document == PlaylistExportService.export_all_readonly(
@@ -87,6 +96,7 @@ def test_complete_snapshot_exact_components_and_associations(tmp_path, linked):
     owner = inspect_owner_inventory(result.owner_document)
     members = inspect_collection(result.collection_document)
     assert len(members) == 6
+    assert decoded == [member.document for member in members]
     assert sum(member.kind == "managed" for member in members) == 5
     assert sum(member.kind == "draft" for member in members) == 1
     assert owner.inventory.templates.records == store.catalog.playlists
