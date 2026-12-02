@@ -59,8 +59,12 @@ from news_bulletin_playlist.migrated_covers import MigratedCoverError
 from news_bulletin_playlist.models import ParserId
 from news_bulletin_playlist.owner_inventory_export import OwnerExportError, export_owner_inventory
 from news_bulletin_playlist.persistence import PersistenceError
-from news_bulletin_playlist.playlist_bundle import PlaylistBundleError, inspect_playlist_bundle_v3
-from news_bulletin_playlist.playlist_import import PlaylistImportError, PlaylistImportService
+from news_bulletin_playlist.playlist_bundle import PlaylistBundleError
+from news_bulletin_playlist.playlist_import import (
+    LinkedPlaylistImportPlan,
+    PlaylistImportError,
+    PlaylistImportService,
+)
 from news_bulletin_playlist.playlist_import_web import (
     imported_draft_editor,
     preview_linked_page,
@@ -407,23 +411,14 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                         HTTPStatus.FORBIDDEN, "Administration form validation failed"
                     )
                     return
-                linked = inspect_playlist_bundle_v3(document).template is not None
-                if linked:
-                    planned_linked = service.preview_linked(document)
-                    staged = security.stage_playlist_import(
-                        document, planned_linked.sources.fingerprint
-                    )
+                planned = service.preview_archive(document)
+                staged = security.stage_playlist_import(document, planned.sources.fingerprint)
+                if isinstance(planned, LinkedPlaylistImportPlan):
                     page = preview_linked_page(
-                        planned_linked, staged.preview_id, security.issue_csrf_token()
+                        planned, staged.preview_id, security.issue_csrf_token()
                     )
                 else:
-                    planned_standalone = service.preview(document)
-                    staged = security.stage_playlist_import(
-                        document, planned_standalone.sources.fingerprint
-                    )
-                    page = preview_page(
-                        planned_standalone, staged.preview_id, security.issue_csrf_token()
-                    )
+                    page = preview_page(planned, staged.preview_id, security.issue_csrf_token())
                 self._reply(HTTPStatus.OK, page)
                 return
             form = self._read_form(max_bytes=limit)
