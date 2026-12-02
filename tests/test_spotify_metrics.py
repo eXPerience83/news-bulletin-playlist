@@ -26,6 +26,7 @@ from news_bulletin_playlist.spotify.auth import (
     SpotifyAuthService,
     SpotifyCredentialRecord,
     SpotifyCredentialStore,
+    SpotifyTokenError,
 )
 from news_bulletin_playlist.spotify.client import (
     SpotifyApiError,
@@ -475,6 +476,71 @@ def test_oauth_refresh_counts_real_transport_but_cached_access_token_does_not(
         == 1
     )
     assert snapshot.oauth_refreshes == 1
+
+
+@pytest.mark.parametrize(
+    "payload", [b'{"access_token":"secret-\xff"}', b'{"access_token":"secret"']
+)
+def test_oauth_malformed_success_response_is_safe_and_does_not_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    metrics = _metrics(tmp_path)
+    calls = 0
+
+    def urlopen(request: object, *, timeout: float) -> _Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return _Response(payload)
+        return _Response(
+            b'{"access_token":"new-token","token_type":"Bearer","expires_in":3600,'
+            b'"scope":"playlist-read-private playlist-modify-private playlist-modify-public"}'
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    credentials = SpotifyCredentialStore(tmp_path / "spotify-auth.json")
+    credentials.save(
+        SpotifyCredentialRecord(
+            status=CredentialStatus.ACTIVE,
+            refresh_token="refresh-token-sentinel",
+            granted_scopes=PRODUCTION_SCOPES,
+            authorized_at=NOW,
+        )
+    )
+    before = credentials.path.read_bytes()
+    service = SpotifyAuthService(
+        client_id="client-id",
+        redirect_uri="https://news.example.test/admin/spotify/callback",
+        store=credentials,
+        transport=SpotifyAccountsClient(metrics=metrics),
+    )
+    with pytest.raises(SpotifyTokenError) as error:
+        service.get_access_token(now=NOW)
+    assert str(error.value) == "Spotify token endpoint returned invalid JSON"
+    assert error.value.__suppress_context__
+    assert credentials.path.read_bytes() == before
+    snapshot = metrics.last_24_hours(now=NOW)
+    assert snapshot.oauth_refreshes == 1
+    assert (
+        _metric(
+            snapshot, operation="token_refresh", outcome=SpotifyRequestOutcome.RESPONSE_ERROR
+        ).request_count
+        == 1
+    )
+    assert not any(metric.outcome is SpotifyRequestOutcome.SUCCESS for metric in snapshot.metrics)
+
+    assert service.get_access_token(now=NOW) == "new-token"
+    assert service.get_access_token(now=NOW + timedelta(minutes=1)) == "new-token"
+    assert calls == 2
+    assert credentials.path.read_bytes() == before
+    snapshot = metrics.last_24_hours(now=NOW)
+    assert snapshot.oauth_refreshes == 2
+    assert (
+        _metric(
+            snapshot, operation="token_refresh", outcome=SpotifyRequestOutcome.SUCCESS
+        ).request_count
+        == 1
+    )
 
 
 def test_backoff_suppression_before_transport_counts_zero_web_api_requests(tmp_path: Path) -> None:
