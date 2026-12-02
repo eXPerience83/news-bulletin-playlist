@@ -16,6 +16,7 @@ from news_bulletin_playlist import (
     configuration_export,
     configuration_rehearsal,
     configuration_restore,
+    playlist_bundle,
 )
 from news_bulletin_playlist.cli import main
 from news_bulletin_playlist.configuration_export import (
@@ -108,11 +109,22 @@ def _receiver(tmp_path):
     return root, ConfigurationRestoreService(store, sync, journal, assets)
 
 
-def test_restore_preview_confirm_restart_and_reexport(tmp_path):
+def test_restore_preview_confirm_restart_and_reexport(tmp_path, monkeypatch):
     document = _donor(tmp_path)
     root, service = _receiver(tmp_path)
     before = _files(root)
-    preview = service.preview(document)
+    decoded = []
+    original_inspect = playlist_bundle._inspect
+
+    def counted_inspect(payload):
+        decoded.append(payload)
+        return original_inspect(payload)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(playlist_bundle, "_inspect", counted_inspect)
+        preview = service.preview(document)
+    assert len(decoded) == 10  # five members at envelope validation and candidate construction
+    assert decoded[:5] == decoded[5:]
     assert preview.recovered_managed == 4
     assert preview.original_drafts == 1
     assert preview.owner_templates > preview.recovered_managed
@@ -123,7 +135,10 @@ def test_restore_preview_confirm_restart_and_reexport(tmp_path):
         service.apply(document, "0" * 64, confirmed=True)
     assert before == _files(root)
 
-    result = service.apply(document, preview.fingerprint, confirmed=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(playlist_bundle, "_inspect", counted_inspect)
+        result = service.apply(document, preview.fingerprint, confirmed=True)
+    assert decoded[:10] == decoded[10:]  # Apply independently revalidates the original bytes.
     assert not result.observed_after_error
     restarted = ForwardOnlyManagedStateStore(root, readonly=True)
     state = restarted.load_readonly()

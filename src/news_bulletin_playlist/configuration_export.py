@@ -24,11 +24,11 @@ from news_bulletin_playlist.owner_inventory_export import (
     inspect_owner_inventory,
 )
 from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
-from news_bulletin_playlist.playlist_bundle import PlaylistBundle, inspect_playlist_bundle_v3
+from news_bulletin_playlist.playlist_bundle import PlaylistBundle
 from news_bulletin_playlist.playlist_collection import (
     MAX_ARCHIVE_BYTES,
     check_classic_directory,
-    inspect_collection,
+    inspect_collection_bundles,
     write_stored_entry,
 )
 from news_bulletin_playlist.portable_identity import portable_id
@@ -114,7 +114,7 @@ def _same_template(left: PlaylistTemplate | None, right: PlaylistTemplate | None
 
 def _validate(export: ConfigurationExport) -> None:
     owner = inspect_owner_inventory(export.owner_document)
-    members = inspect_collection(export.collection_document)
+    members = inspect_collection_bundles(export.collection_document)
     sources = {
         item.id: item for item in owner.inventory.source_order.definitions(owner.inventory.sources)
     }
@@ -124,8 +124,7 @@ def _validate(export: ConfigurationExport) -> None:
     managed: dict[str, PlaylistBundle] = {}
     original_ids: set[tuple[str, str]] = set()
 
-    for member in members:
-        bundle = inspect_playlist_bundle_v3(member.document)
+    for member, bundle in members:
         identity = (member.kind, bundle.playlist["original_id"])
         if identity in original_ids:
             raise ConfigurationExportError("Duplicate original playlist identity")

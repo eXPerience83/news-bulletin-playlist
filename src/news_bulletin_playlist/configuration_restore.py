@@ -32,8 +32,7 @@ from news_bulletin_playlist.models import (
 from news_bulletin_playlist.owner_inventory import OwnerInventory
 from news_bulletin_playlist.owner_inventory_export import inspect_owner_inventory
 from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
-from news_bulletin_playlist.playlist_bundle import inspect_playlist_bundle_v3
-from news_bulletin_playlist.playlist_collection import inspect_collection
+from news_bulletin_playlist.playlist_collection import inspect_collection_bundles
 from news_bulletin_playlist.portable_playlists import Synchronization, canonical_json
 from news_bulletin_playlist.v11_managed_adapter import ForwardOnlyManagedStateStore
 from news_bulletin_playlist.v11_operational_codec import (
@@ -99,10 +98,7 @@ def _build(
     owner = inspect_owner_inventory(package.owner_document)
     links = {link.playlist_uuid: link for link in package.managed_links}
     provenance = dict(package.draft_provenance)
-    members = tuple(
-        (member, inspect_playlist_bundle_v3(member.document))
-        for member in inspect_collection(package.collection_document)
-    )
+    members = inspect_collection_bundles(package.collection_document)
     local_bundles = {
         member.portable_id: bundle for member, bundle in members if member.kind == "draft"
     }
