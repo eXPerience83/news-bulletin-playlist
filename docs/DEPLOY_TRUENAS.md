@@ -47,6 +47,13 @@ An **existing v6–v10** installation is not treated as fresh. One forward-only 
 
 ### Source labels in admin
 
+Source creation and metadata editing offer native searchable origin and language suggestions
+from Babel's packaged Unicode CLDR data (English labels). These are suggestions, not a new
+validation allowlist: custom institutional codes and previously valid language tags remain
+enterable. Select origin kind explicitly; neither origin nor language changes the source timezone.
+Babel is a runtime dependency solely for these labels (BSD-3-Clause; bundled CLDR data retains its
+Unicode license). No online lookup is made.
+
 The source table and selectors distinguish **provider origin** (country or institution), **editorial scope** and **language**. Scope values are `LOC`, `REG`, `NAT`, `INT` and `MIX`. United Nations sources display `UN`, not a headquarters country. Origin does not imply coverage: CNN 5 Cosas is `US · INT · es-ES`, so its US origin does not mean US-only news; it is the current default for `INT · ES`, not for the Spain-focused **Noticias en Español** template.
 
 ## Managed configuration only

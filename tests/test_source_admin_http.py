@@ -817,6 +817,7 @@ def test_real_http_custom_lifecycle_is_local_and_preserves_references(tmp_path: 
         status, _, edit = _request(server, "GET", edit_path, cookie=cookie)
         assert status == 200 and b"Europe/Madrid" in edit and b"release_date_title" in edit
         assert b'name="timezone"' not in edit and b'name="parser_id"' not in edit
+        _assert_classification_suggestions(edit)
         token = _csrf(edit)
         status, headers, _ = _request(
             server, "POST", "/admin/sources/update", cookie=cookie, form=_update_form(token)
@@ -1171,8 +1172,29 @@ def test_edited_operator_name_is_escaped_in_sources_and_edit(tmp_path: Path) -> 
         assert client.calls == []
 
 
-@pytest.mark.parametrize("timezone", ["Europe/Madrid", "Atlantic/Canary", "UTC"])
-def test_real_http_login_inspect_download_create_logout(tmp_path: Path, timezone: str) -> None:
+def _assert_classification_suggestions(page: bytes) -> None:
+    assert b'list="source-origin-codes"' in page
+    assert b'list="source-language-tags"' in page
+    assert b'<datalist id="source-origin-codes">' in page
+    assert b'<datalist id="source-language-tags">' in page
+    assert b'<option value="ES" label="Spain' in page
+    assert b'<option value="UN" label="United Nations' in page
+    assert b'<option value="ca" label="Catalan' in page
+    assert b'<option value="es-419" label="Latin American Spanish' in page
+    assert b'<option value="es-ES" label="European Spanish' in page
+
+
+@pytest.mark.parametrize(
+    ("timezone", "origin_kind", "origin_code"),
+    [
+        ("Europe/Madrid", "institution", "UN"),
+        ("Atlantic/Canary", "institution", "NEWSORG"),
+        ("UTC", "country", "ES"),
+    ],
+)
+def test_real_http_login_inspect_download_create_logout(
+    tmp_path: Path, timezone: str, origin_kind: str, origin_code: str
+) -> None:
     with _server(tmp_path) as (server, client, store):
         for path in (
             "/admin/sources/new",
@@ -1198,6 +1220,7 @@ def test_real_http_login_inspect_download_create_logout(tmp_path: Path, timezone
         assert b"?si=share" not in review
         assert b'<input name="timezone" list="source-timezones"' in review
         assert b'<datalist id="source-timezones">' in review
+        _assert_classification_suggestions(review)
         for zone in ("Europe/Madrid", "Atlantic/Canary", "America/New_York", "UTC"):
             assert f'<option value="{zone}"></option>'.encode() in review
         assert client.calls == ["details", "episodes"]
@@ -1224,7 +1247,12 @@ def test_real_http_login_inspect_download_create_logout(tmp_path: Path, timezone
             == HTTPStatus.NOT_FOUND
         )
 
-        form = {**_create_form(review), "timezone": timezone}
+        form = {
+            **_create_form(review),
+            "timezone": timezone,
+            "origin_kind": origin_kind,
+            "origin_code": origin_code,
+        }
         assert _request(server, "POST", "/admin/sources/create", cookie=cookie, form=form)[0] == 303
         assert client.calls == ["details", "episodes", "details", "episodes"]
         source = ManagedStateStore(store.path).load().sources[0]
@@ -1234,7 +1262,7 @@ def test_real_http_login_inspect_download_create_logout(tmp_path: Path, timezone
             SHOW,
             "Operator news",
         )
-        assert (source.origin.kind.value, source.origin.code) == ("institution", "UN")
+        assert (source.origin.kind.value, source.origin.code) == (origin_kind, origin_code)
         assert (str(source.language), source.editorial_scope.value, source.timezone) == (
             "es-419",
             "INT",
@@ -1612,6 +1640,8 @@ def test_configured_audit_is_read_only_and_downloadable(tmp_path: Path, kind: st
         assert b"&lt;img src=x onerror=alert(1)&gt;" in review
         assert b"/admin/sources/create" not in review
         assert b'<datalist id="source-timezones">' not in review
+        assert b'<datalist id="source-origin-codes">' not in review
+        assert b'<datalist id="source-language-tags">' not in review
         assert client.calls == ["details", "episodes"]
         status, _, report = _request(
             server, "GET", "/admin/sources/inspection-report.json", cookie=cookie
