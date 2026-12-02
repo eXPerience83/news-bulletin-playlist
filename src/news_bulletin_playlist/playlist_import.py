@@ -117,9 +117,18 @@ class PlaylistImportService:
         )
         self.source_service = SourceImportService(store, synchronization, provisioning)
 
+    def preview_archive(self, document: bytes) -> LinkedPlaylistImportPlan | PlaylistImportPreview:
+        """Decode an uploaded archive once and route its read-only preview by validated kind."""
+        bundle = inspect_playlist_bundle_v3(document)
+        if bundle.template is not None:
+            return self._preview_linked_bundle(bundle)
+        return self._preview_standalone_bundle(bundle)
+
     def preview_linked(self, document: bytes) -> LinkedPlaylistImportPlan:
         """Read-only preview of a complete linked owner-template archive."""
-        bundle = _linked_bundle(document)
+        return self._preview_linked_bundle(_linked_bundle(document))
+
+    def _preview_linked_bundle(self, bundle: PlaylistBundle) -> LinkedPlaylistImportPlan:
         if not isinstance(self.store, ForwardOnlyManagedStateStore):
             raise PlaylistImportError("ZIP v3 requires a v11 owner installation")
         with self.synchronization.hold():
@@ -384,7 +393,9 @@ class PlaylistImportService:
             )
 
     def preview(self, document: bytes) -> PlaylistImportPreview:
-        bundle = _standalone_bundle(document)
+        return self._preview_standalone_bundle(_standalone_bundle(document))
+
+    def _preview_standalone_bundle(self, bundle: PlaylistBundle) -> PlaylistImportPreview:
         with self.synchronization.hold():
             state = self.store.load_readonly()
             return self._preview(bundle, state, self.provisioning.load())

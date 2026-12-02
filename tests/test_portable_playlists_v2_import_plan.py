@@ -19,6 +19,7 @@ from _playlist_template_fixtures import _draft
 from _portable_playlist_fixtures import UUID, _service, legacy_archive, rewrite
 from _source_admin_http_fixtures import _server
 
+import news_bulletin_playlist.playlist_bundle as bundle_codec
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG, BuiltInCatalog
 from news_bulletin_playlist.custom_cover_assets import CustomCoverAssetStore
 from news_bulletin_playlist.custom_playlist_templates import LocalPlaylistTemplate
@@ -806,7 +807,7 @@ def test_v3_rejects_unknown_or_inconsistent_ordering(tmp_path, override):
 
 @pytest.mark.parametrize("linked", [False, True])
 @pytest.mark.parametrize("old_overlay", [False, True])
-def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay):
+def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay, monkeypatch):
     if linked:
         document, _ = _donor(tmp_path, ordering=True)
     else:
@@ -817,6 +818,14 @@ def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay):
         )
         document = donor.export("draft", str(draft.id), version=3)[1]
     root, store, _importer = _receiver(tmp_path, old_overlay=old_overlay)
+    decoded = []
+    original_inspect = bundle_codec._inspect
+
+    def counted_inspect(payload):
+        decoded.append(payload)
+        return original_inspect(payload)
+
+    monkeypatch.setattr(bundle_codec, "_inspect", counted_inspect)
     with _server(root) as (server, client, _legacy):
         handler = server.RequestHandlerClass
         managed = handler.managed_admin_service
@@ -828,6 +837,7 @@ def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay):
         before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
         status, preview = _v2_http_preview(server, cookie, document, version=3)
         assert status == 200, preview
+        assert decoded == [document]
         assert_valid_admin_html(preview.decode())
         assert b"latest_per_source_first" in preview
         assert (b'name="ack_schema"' in preview) == old_overlay
@@ -843,14 +853,17 @@ def test_v3_admin_preview_apply_and_download(tmp_path, linked, old_overlay):
                 server, "POST", action, cookie=cookie, form=_v2_http_confirmation(preview)
             )
             assert status == 409, body
+            assert decoded == [document, document]
             assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
             status, preview = _v2_http_preview(server, cookie, document, version=3)
             assert status == 200, preview
+            assert decoded == [document, document, document]
         form = _v2_http_confirmation(preview)
         if old_overlay:
             form["ack_schema"] = "1"
         status, _, body = _request(server, "POST", action, cookie=cookie, form=form)
         assert status == 200, body
+        assert decoded == [document] * (4 if old_overlay else 2)
         restored = store.load_readonly().templates[0]
         assert restored.ordering_override is OrderingPolicy.LATEST_PER_SOURCE_FIRST
         assert not store.load_readonly().playlists
