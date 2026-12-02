@@ -200,9 +200,9 @@ class SpotifyAccountsClient:
 
         try:
             decoded = json.loads(payload)
-        except json.JSONDecodeError as exc:
+        except UnicodeDecodeError, json.JSONDecodeError:
             self._record(operation, SpotifyRequestOutcome.RESPONSE_ERROR)
-            raise SpotifyTokenError("Spotify token endpoint returned invalid JSON") from exc
+            raise SpotifyTokenError("Spotify token endpoint returned invalid JSON") from None
         if not isinstance(decoded, dict):
             self._record(operation, SpotifyRequestOutcome.RESPONSE_ERROR)
             raise SpotifyTokenError("Spotify token endpoint returned an unexpected response")
