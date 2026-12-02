@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
@@ -23,7 +24,7 @@ from news_bulletin_playlist.lan_admin import LanAdminSecurity
 from news_bulletin_playlist.managed_admin import ManagedAdminService
 from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
 from news_bulletin_playlist.managed_state import ManagedStateStore
-from news_bulletin_playlist.models import SourceId
+from news_bulletin_playlist.models import OrderingPolicy, SourceId
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 
@@ -330,6 +331,57 @@ def test_admin_html_never_echoes_raw_cycle_errors(tmp_path: Path) -> None:
     assert 'action="/admin/playlists/sync"' in playlists
     assert 'action="/admin/playlists/stop"' in playlists
     assert f"{len(managed.source_ids)} assigned sources" in playlists
+    assert "Playback order: Newest edition first" in playlists
+    assert "Last cycle: applied unknown · desired 0" in playlists
+    assert "<summary>Export playlists and configuration</summary>" in playlists
+    assert 'href="/admin/playlists/export-all.zip"' in playlists
+    assert 'href="/admin/playlists/export-configuration.zip"' in playlists
+
+
+def test_playlist_summary_shows_opt_in_order_and_last_cycle_counts(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    template = BUILTIN_CATALOG.playlist("spain_spanish_news")
+    managed = service.activate(
+        template_id=template.id,
+        display_name=template.display_name,
+        description=template.description,
+        cover_id=template.cover_id,
+        source_ids=template.default_source_ids,
+        access_token="setup-token",
+    )
+    ordered = replace(managed, ordering_override=OrderingPolicy.LATEST_PER_SOURCE_FIRST)
+    snapshot = replace(service.snapshot(), managed=(ordered,))
+    state = replace(service.store.load(), schema_version=11, playlists=(ordered,))
+    cycle = EngineCycleResult(
+        started_at=_NOW,
+        finished_at=_NOW + timedelta(seconds=1),
+        ok=True,
+        sources=(),
+        playlists=(
+            PlaylistCycleOutcome(
+                playlist_id=managed.id,
+                ok=True,
+                desired_count=17,
+                applied_count=17,
+                wrote=False,
+                last_success_at=_NOW,
+            ),
+        ),
+    )
+    body = render_managed_admin_page(
+        snapshot=snapshot,
+        state=state,
+        catalog=BUILTIN_CATALOG,
+        spotify_state=AuthorizationState.CONNECTED,
+        csrf_token="csrf",
+        last_cycle=cycle,
+        lan_mode=False,
+    ).decode()
+    assert_valid_admin_html(body)
+    assert "Playback order: Latest eligible bulletin per source first" in body
+    assert "Last cycle: applied 17 · desired 17" in body
+    assert "<summary>Edit playlist settings</summary>" in body
+    assert 'action="/admin/playlists/ordering"' in body
 
 
 def test_playlist_portability_controls_expose_only_v3() -> None:

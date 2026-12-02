@@ -185,7 +185,8 @@ def render_managed_admin_page(
                 "<p>One or more saved local drafts are invalid. Their original data is "
                 "preserved; affected playlist destinations are suspended without "
                 "modifying Spotify. Other validated playlists remain available. "
-                "Back up /data/managed-state.json before repairing this state.</p>"
+                "Back up /data/managed-state-v11.json and its associated data before "
+                "repairing this state.</p>"
                 + _quarantine_repair_controls(
                     state=state,
                     catalog=catalog,
@@ -219,13 +220,17 @@ def render_managed_admin_page(
   </div>
   <p class="muted">Save and edit your own playlist templates here. Draft changes stay under
      /data and do not call Spotify. Publishing a draft will be a separate action.</p>
-  <p><a class="button" href="/admin/playlists/import">Import playlist ZIP</a>
-     <a class="button" href="/admin/playlists/export-all.zip">Export all ZIP v3</a>
-     <a class="button" href="/admin/playlists/export-configuration.zip">Export configuration</a></p>
-  <p class="muted">Configuration ZIP includes all owner templates, sources, playlists, drafts
-     and their artwork. It excludes Spotify destination links and operational history.</p>
-  <p class="muted">The collection contains managed playlists and drafts, not a complete
-     installation backup. Unreferenced owner templates and sources are not included.</p>
+  <p><a class="button" href="/admin/playlists/import">Import playlist ZIP</a></p>
+  <details>
+    <summary>Export playlists and configuration</summary>
+    <p><a class="button" href="/admin/playlists/export-all.zip">Export all ZIP v3</a>
+       <a class="button"
+          href="/admin/playlists/export-configuration.zip">Export configuration</a></p>
+    <p class="muted">Configuration ZIP includes all owner templates, sources, playlists, drafts
+       and their artwork. It excludes Spotify destination links and operational history.</p>
+    <p class="muted">The collection contains managed playlists and drafts, not a complete
+       installation backup. Unreferenced owner templates and sources are not included.</p>
+  </details>
   {new_draft}
   <div class="admin-grid">{drafts}</div>
 </section>
@@ -400,7 +405,8 @@ def _quarantine_repair_controls(
             + f"<p>Record: <code>{html.escape(label[:80])}</code> "
             + f"({html.escape(item.reason)})</p>"
             + '<label><input type="checkbox" name="backup_confirmed" value="1" required>'
-            + " I have verified a local backup of managed-state.json</label>"
+            + " I have verified a local backup of /data/managed-state-v11.json"
+            + " and its associated data</label>"
             + '<button class="button button-danger" type="submit">'
             + "Discard this local damaged draft (does not touch Spotify)</button>"
             + "</form>"
@@ -432,6 +438,12 @@ def _managed_card(
         result = status_badge("Success", tone="success")
     else:
         result = status_badge("Failed — see Diagnostics", tone="danger")
+    cycle_counts = ""
+    if outcome is not None:
+        applied = str(outcome.applied_count) if outcome.applied_count is not None else "unknown"
+        cycle_counts = (
+            f'<p class="muted">Last cycle: applied {applied} · desired {outcome.desired_count}</p>'
+        )
     spotify_url = "https://open.spotify.com/playlist/" + urllib.parse.quote(
         playlist.destination.external_id,
         safe="",
@@ -499,6 +511,8 @@ def _managed_card(
             rel="noopener noreferrer">Open in Spotify</a></p>
       <p class="muted">{len(playlist.source_ids)} assigned sources ·
          {playlist.retention_hours} h retention · max {playlist.max_episodes} episodes</p>
+      <p class="muted">Playback order: {_ordering_label(playlist.ordering_override)}</p>
+      {cycle_counts}
     </div>
   </div>
   {portable_controls("managed", str(playlist.id), playlist.portable_id)}
@@ -932,6 +946,14 @@ def _custom_draft_card(
 """
 
 
+def _ordering_label(current: OrderingPolicy | None) -> str:
+    return (
+        "Latest eligible bulletin per source first"
+        if current is OrderingPolicy.LATEST_PER_SOURCE_FIRST
+        else "Newest edition first"
+    )
+
+
 def _ordering_form(
     kind: str,
     object_id: str,
@@ -940,11 +962,7 @@ def _ordering_form(
     schema_version: int,
     inspection_hold: bool,
 ) -> str:
-    label = (
-        "Latest eligible bulletin per source first"
-        if current is OrderingPolicy.LATEST_PER_SOURCE_FIRST
-        else "Newest edition first"
-    )
+    label = _ordering_label(current)
     if inspection_hold:
         return f"<p>Playback order: {label}. Changes locked during startup inspection.</p>"
     options = (

@@ -118,6 +118,21 @@ def test_invalid_unreferenced_draft_does_not_stop_four_existing_destinations(
     )
     assert owner.load() == after
 
+    service = ManagedAdminService(owner)
+    page = render_managed_admin_page(
+        snapshot=service.snapshot(readonly=True),
+        catalog=owner.catalog,
+        spotify_state=AuthorizationState.CONNECTED,
+        csrf_token="token",
+        last_cycle=None,
+        lan_mode=False,
+        state=after,
+    ).decode()
+    assert "Back up /data/managed-state-v11.json and its associated data" in page
+    assert "local backup of /data/managed-state-v11.json and its associated data" in page
+    assert 'name="backup_confirmed" value="1" required' in page
+    assert "DO-NOT-EXPOSE-IN-ADMIN" not in page
+
 
 def test_invalid_referenced_custom_draft_suspends_only_its_destination(tmp_path: Path) -> None:
     store = ManagedStateStore(tmp_path / "managed-state.json")
