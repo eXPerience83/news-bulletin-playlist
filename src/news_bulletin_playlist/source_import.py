@@ -138,6 +138,27 @@ def plan_source_import(
     return tuple(rows)
 
 
+def plan_source_preview_rows(
+    inspected: tuple[PortableSource | UnsupportedPortableSource, ...],
+    local_sources: tuple[SourceDefinition, ...],
+    *,
+    retired_ids: frozenset[SourceId] = frozenset(),
+) -> tuple[SourceImportRow, ...]:
+    """Plan supported definitions and show unsupported records without allocating IDs."""
+    records = tuple(item for item in inspected if isinstance(item, PortableSource))
+    unsupported = tuple(
+        SourceImportRow(item, None, "unsupported")
+        for item in inspected
+        if isinstance(item, UnsupportedPortableSource)
+    )
+    return tuple(
+        sorted(
+            (*plan_source_import(records, local_sources, retired_ids=retired_ids), *unsupported),
+            key=lambda row: row.spotify_show_id,
+        )
+    )
+
+
 def source_import_fingerprint(
     state: ManagedState,
     sources: tuple[SourceDefinition, ...],
@@ -175,28 +196,16 @@ class SourceImportService:
 
     def preview(self, document: bytes) -> SourceImportPreview:
         inspected = inspect_sources(document)
-        records = tuple(item for item in inspected if isinstance(item, PortableSource))
-        unsupported = tuple(
-            SourceImportRow(item, None, "unsupported")
-            for item in inspected
-            if isinstance(item, UnsupportedPortableSource)
-        )
         with self.synchronization.hold():
             state = self.store.load_readonly()
             pending = self.provisioning.load()
             sources = effective_sources(self.store.catalog, state)
-            rows = tuple(
-                sorted(
-                    (
-                        *plan_source_import(
-                            records, sources, retired_ids=retired_source_ids(self.store)
-                        ),
-                        *unsupported,
-                    ),
-                    key=lambda row: row.spotify_show_id,
-                )
+            rows = plan_source_preview_rows(
+                inspected, sources, retired_ids=retired_source_ids(self.store)
             )
-            if not unsupported and any(row.status == "create" for row in rows):
+            if not any(row.status == "unsupported" for row in rows) and any(
+                row.status == "create" for row in rows
+            ):
                 self.build_candidate(state, rows, pending)
             return SourceImportPreview(
                 rows,

@@ -36,16 +36,11 @@ from news_bulletin_playlist.playlist_bundle import (
 )
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
 from news_bulletin_playlist.portable_playlists import PortableCoverLoader, Synchronization
-from news_bulletin_playlist.portable_sources import (
-    PortableSource,
-    UnsupportedPortableSource,
-    parse_sources,
-)
+from news_bulletin_playlist.portable_sources import parse_sources
 from news_bulletin_playlist.source_import import (
     SourceImportPreview,
-    SourceImportRow,
     SourceImportService,
-    plan_source_import,
+    plan_source_preview_rows,
     retired_source_ids,
     source_import_fingerprint,
 )
@@ -145,22 +140,8 @@ class PlaylistImportService:
         assert isinstance(self.store, ForwardOnlyManagedStateStore)
         assert bundle.template is not None and bundle.template_jpeg is not None
         sources = effective_sources(self.store.catalog, state)
-        rows = tuple(
-            sorted(
-                (
-                    *plan_source_import(
-                        tuple(item for item in bundle.sources if isinstance(item, PortableSource)),
-                        sources,
-                        retired_ids=retired_source_ids(self.store),
-                    ),
-                    *(
-                        SourceImportRow(item, None, "unsupported")
-                        for item in bundle.sources
-                        if isinstance(item, UnsupportedPortableSource)
-                    ),
-                ),
-                key=lambda item: item.spotify_show_id,
-            )
+        rows = plan_source_preview_rows(
+            bundle.sources, sources, retired_ids=retired_source_ids(self.store)
         )
         source_preview = SourceImportPreview(
             rows,
@@ -404,22 +385,8 @@ class PlaylistImportService:
         self, bundle: PlaylistBundle, state: ManagedState, pending: ProvisioningIntent | None
     ) -> PlaylistImportPreview:
         sources = effective_sources(self.store.catalog, state)
-        rows = tuple(
-            sorted(
-                (
-                    *plan_source_import(
-                        tuple(r for r in bundle.sources if isinstance(r, PortableSource)),
-                        sources,
-                        retired_ids=retired_source_ids(self.store),
-                    ),
-                    *(
-                        SourceImportRow(r, None, "unsupported")
-                        for r in bundle.sources
-                        if isinstance(r, UnsupportedPortableSource)
-                    ),
-                ),
-                key=lambda r: r.spotify_show_id,
-            )
+        rows = plan_source_preview_rows(
+            bundle.sources, sources, retired_ids=retired_source_ids(self.store)
         )
         source_preview = SourceImportPreview(
             rows,

@@ -31,11 +31,18 @@ from news_bulletin_playlist.models import (
     SourceOrigin,
     TemporalStrategy,
 )
-from news_bulletin_playlist.portable_sources import PortableSourceError, export_sources
+from news_bulletin_playlist.portable_sources import (
+    PortableSource,
+    PortableSourceError,
+    UnsupportedCapability,
+    UnsupportedPortableSource,
+    export_sources,
+)
 from news_bulletin_playlist.source_import import (
     SourceImportError,
     SourceImportWriteError,
     StaleSourceImport,
+    plan_source_preview_rows,
 )
 from news_bulletin_playlist.spotify.auth import SpotifyAuthService
 from news_bulletin_playlist.spotify.client import SpotifyClient
@@ -218,6 +225,28 @@ def test_builtin_reuse_and_conflicts_observe_effective_override(tmp_path):
     )
     assert _apply(service, export_sources((effective,))).created == 0
     assert service.store.load_readonly().schema_version == 6
+
+
+def test_mixed_preview_rows_preserve_order_conflicts_and_retired_ids():
+    local = source_definition(_source("B" * 22))
+    conflict = replace(local, display_name="Conflict")
+    new = source_definition(_source("A" * 22))
+    unsupported = UnsupportedPortableSource(
+        SourceId("unsupported"),
+        "Unsupported",
+        "C" * 22,
+        (UnsupportedCapability("parser", "unknown"),),
+    )
+    retired = frozenset({SourceId("custom_" + "A" * 22)})
+    records = (unsupported, PortableSource(conflict, "custom"), PortableSource(new, "custom"))
+    rows = plan_source_preview_rows(records, (local,), retired_ids=retired)
+    assert rows == plan_source_preview_rows(tuple(reversed(records)), (local,), retired_ids=retired)
+    assert [row.spotify_show_id for row in rows] == ["A" * 22, "B" * 22, "C" * 22]
+    assert [row.status for row in rows] == ["create", "conflict", "unsupported"]
+    assert rows[0].local_id == SourceId("custom_" + "A" * 22 + "_2")
+    assert rows[1].local_id == local.id
+    assert rows[1].differences == ("display_name",)
+    assert rows[2].incoming == unsupported and rows[2].local_id is None
 
 
 def test_mixed_batch_conflicts_block_all_additions_until_resolved(tmp_path):
