@@ -1171,7 +1171,8 @@ def test_edited_operator_name_is_escaped_in_sources_and_edit(tmp_path: Path) -> 
         assert client.calls == []
 
 
-def test_real_http_login_inspect_download_create_logout(tmp_path: Path) -> None:
+@pytest.mark.parametrize("timezone", ["Europe/Madrid", "Atlantic/Canary", "UTC"])
+def test_real_http_login_inspect_download_create_logout(tmp_path: Path, timezone: str) -> None:
     with _server(tmp_path) as (server, client, store):
         for path in (
             "/admin/sources/new",
@@ -1195,6 +1196,10 @@ def test_real_http_login_inspect_download_create_logout(tmp_path: Path) -> None:
         assert b"<img src=x onerror" not in review
         assert f"https://open.spotify.com/show/{SHOW}".encode() in review
         assert b"?si=share" not in review
+        assert b'<input name="timezone" list="source-timezones"' in review
+        assert b'<datalist id="source-timezones">' in review
+        for zone in ("Europe/Madrid", "Atlantic/Canary", "America/New_York", "UTC"):
+            assert f'<option value="{zone}"></option>'.encode() in review
         assert client.calls == ["details", "episodes"]
         assert store.load().sources == ()
 
@@ -1219,7 +1224,7 @@ def test_real_http_login_inspect_download_create_logout(tmp_path: Path) -> None:
             == HTTPStatus.NOT_FOUND
         )
 
-        form = _create_form(review)
+        form = {**_create_form(review), "timezone": timezone}
         assert _request(server, "POST", "/admin/sources/create", cookie=cookie, form=form)[0] == 303
         assert client.calls == ["details", "episodes", "details", "episodes"]
         source = ManagedStateStore(store.path).load().sources[0]
@@ -1233,7 +1238,7 @@ def test_real_http_login_inspect_download_create_logout(tmp_path: Path) -> None:
         assert (str(source.language), source.editorial_scope.value, source.timezone) == (
             "es-419",
             "INT",
-            "Europe/Madrid",
+            timezone,
         )
         assert (str(source.parser_id), source.collection_filter_id, source.enabled) == (
             "release_date_title",
@@ -1436,6 +1441,7 @@ def test_duplicate_form_values_are_rejected_without_provider_io(tmp_path: Path) 
         ("language", "en_US"),
         ("editorial_scope", "WRONG"),
         ("timezone", "No/Such_Timezone"),
+        ("timezone", "GMT+2"),
         ("display_name", " "),
         ("display_name", "x" * 121),
     ],
@@ -1605,6 +1611,7 @@ def test_configured_audit_is_read_only_and_downloadable(tmp_path: Path, kind: st
         assert b"Provider-derived evidence" in review
         assert b"&lt;img src=x onerror=alert(1)&gt;" in review
         assert b"/admin/sources/create" not in review
+        assert b'<datalist id="source-timezones">' not in review
         assert client.calls == ["details", "episodes"]
         status, _, report = _request(
             server, "GET", "/admin/sources/inspection-report.json", cookie=cookie
