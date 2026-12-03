@@ -198,19 +198,19 @@ class InstrumentedEngineCycleRunner:
         *,
         allow_quiet: bool,
     ) -> bool:
+        """Return False only for intentional suppression, not for failed emission."""
         source_id = str(source.source_id)
-        if allow_quiet and _is_quiet_source(source):
+        quiet = allow_quiet and _is_quiet_source(source)
+        signature = (source.episode_count, source.last_catalogue_refresh_at)
+        if quiet:
             previous = self._quiet_source_events.get(source_id)
-            signature = (source.episode_count, source.last_catalogue_refresh_at)
             if (
                 previous is not None
                 and previous[:2] == signature
                 and previous[2] <= occurred_at < previous[2] + _QUIET_SOURCE_HEARTBEAT
             ):
                 return False
-            self._quiet_source_events[source_id] = (*signature, occurred_at)
-        else:
-            self._quiet_source_events.pop(source_id, None)
+        self._quiet_source_events.pop(source_id, None)
 
         if source.detector_false_negative:
             severity = DiagnosticSeverity.WARNING
@@ -243,7 +243,7 @@ class InstrumentedEngineCycleRunner:
             details["temporal_strategy"] = source.temporal_metrics.temporal_strategy.value
             details["public_release_mode"] = source.temporal_metrics.public_release_mode.value
 
-        self.diagnostics.emit(
+        emitted = self.diagnostics.emit(
             occurred_at=occurred_at,
             severity=severity,
             component="source",
@@ -252,6 +252,8 @@ class InstrumentedEngineCycleRunner:
             source_id=source_id,
             details=details,
         )
+        if quiet and emitted:
+            self._quiet_source_events[source_id] = (*signature, occurred_at)
         return True
 
     def _emit_playlist(

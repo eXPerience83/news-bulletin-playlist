@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import logging
+import sqlite3
 import threading
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -259,6 +260,50 @@ def test_quiet_source_baseline_heartbeat_and_cycle_accounting(tmp_path: Path) ->
         0,
     ]
     assert [event.details["total_sources"] for event in completed] == [1, 1, 1, 1, 1, 1, 0, 1, 1]
+
+
+@pytest.mark.parametrize("heartbeat", [False, True])
+def test_failed_quiet_source_emission_retries_next_cycle(tmp_path: Path, heartbeat: bool) -> None:
+    diagnostics, store, output = _diagnostics(tmp_path)
+    source = _quiet_outcome()
+    base = _Runner(EngineCycleResult(NOW, NOW, True, (source,), ()))
+    runner = InstrumentedEngineCycleRunner(base, diagnostics, clock=lambda: base.result.started_at)
+
+    def cycle(minutes: int) -> None:
+        at = NOW + timedelta(minutes=minutes)
+        outcome = replace(source, last_detector_success_at=at)
+        base.result = EngineCycleResult(at, at, True, (outcome,), ())
+        assert runner.run_cycle() is base.result
+
+    if heartbeat:
+        cycle(0)
+    failed_at = 360 if heartbeat else 0
+    with sqlite3.connect(store.path) as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_source_event BEFORE INSERT ON diagnostic_events
+            WHEN NEW.component = 'source'
+            BEGIN SELECT RAISE(ABORT, 'diagnostic failure sentinel'); END
+            """
+        )
+    cycle(failed_at)
+    with sqlite3.connect(store.path) as connection:
+        connection.execute("DROP TRIGGER reject_source_event")
+    cycle(failed_at + 10)
+    cycle(failed_at + 20)
+
+    events = store.list_events(limit=20)
+    sources = [event for event in reversed(events) if event.component == "source"]
+    expected_minutes = ([0] if heartbeat else []) + [failed_at + 10]
+    assert [event.occurred_at for event in sources] == [
+        NOW + timedelta(minutes=minute) for minute in expected_minutes
+    ]
+    completed = [event for event in reversed(events) if event.event_name == "cycle_completed"]
+    assert [event.details["source_events_suppressed"] for event in completed] == (
+        ([0] if heartbeat else []) + [0, 0, 1]
+    )
+    assert output.getvalue().count("event=diagnostic_persistence_failed") == 1
+    assert "diagnostic failure sentinel" not in output.getvalue()
 
 
 @pytest.mark.parametrize(
