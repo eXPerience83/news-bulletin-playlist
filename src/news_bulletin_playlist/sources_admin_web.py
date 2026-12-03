@@ -26,6 +26,7 @@ from news_bulletin_playlist.source_admin import (
     MAX_SOURCE_AUDIT_BATCH_SOURCES,
     source_disable_blockers,
 )
+from news_bulletin_playlist.source_metadata_web import source_classification_datalists
 from news_bulletin_playlist.temporal_strategy_web import (
     TEMPORAL_STRATEGY_LABELS,
     temporal_strategy_selector,
@@ -389,9 +390,11 @@ def render_edit_source_page(
     <label>Display name <input name="display_name" maxlength="120" required
            value="{esc(source.display_name)}"></label>
     <label>Origin kind <select name="origin_kind">{origins}</select></label>
-    <label>Origin code <input name="origin_code" maxlength="12" required
-           value="{esc(source.origin.code)}"></label>
-    <label>Primary language <input name="language" required value="{esc(source.language)}"></label>
+    <label>Origin code <input name="origin_code" maxlength="12"
+           list="source-origin-codes" required value="{esc(source.origin.code)}"></label>
+    <label>Primary language <input name="language" list="source-language-tags"
+           required value="{esc(source.language)}"></label>
+    {source_classification_datalists()}
     {classifications_note}
     <label>Editorial scope <select name="editorial_scope">{scopes}</select></label>
     {temporal_strategy_selector(source.temporal_strategy)}

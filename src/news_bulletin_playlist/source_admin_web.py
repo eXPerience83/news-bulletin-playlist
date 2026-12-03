@@ -10,6 +10,7 @@ from news_bulletin_playlist.duration_profile import profile_as_dict
 from news_bulletin_playlist.models import EditorialScope, SourceOriginKind
 from news_bulletin_playlist.public_release_web import public_release_selector
 from news_bulletin_playlist.source_inspection import SourceInspection
+from news_bulletin_playlist.source_metadata_web import source_classification_datalists
 from news_bulletin_playlist.temporal_strategy_web import temporal_strategy_selector
 
 _PREVIEW_LIMIT = 30
@@ -99,8 +100,10 @@ def render_source_review_page(
     <label>Display name <input name="display_name" maxlength="120" required
            value="{esc(report.display_name_hint)}"></label>
     <label>Origin kind <select name="origin_kind">{origins}</select></label>
-    <label>Origin code <input name="origin_code" maxlength="12" required></label>
-    <label>Language <input name="language" required></label>
+    <label>Origin code <input name="origin_code" maxlength="12"
+           list="source-origin-codes" required></label>
+    <label>Language <input name="language" list="source-language-tags" required></label>
+    {source_classification_datalists()}
     <label>Editorial scope <select name="editorial_scope">{scopes}</select></label>
     <label>IANA timezone <input name="timezone" list="source-timezones"
            autocomplete="off" required></label>
