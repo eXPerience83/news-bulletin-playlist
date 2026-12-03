@@ -25,8 +25,10 @@ from news_bulletin_playlist.spotify.first_catalogue import fetch_source_catalogu
 from news_bulletin_playlist.spotify.first_models import RefreshReason
 from news_bulletin_playlist.spotify.first_persistence import SpotifyFirstJournal
 from news_bulletin_playlist.spotify.public_detector import (
+    PublicDetector,
     PublicDetectorCycleSummary,
     PublicDetectorJournal,
+    PublicEpisodeObservation,
     spotify_show_id,
 )
 from news_bulletin_playlist.spotify_backoff import ProviderAuthorizationSession
@@ -214,6 +216,72 @@ def test_blocked_rne_diagnostic_has_source_reason_and_no_false_zero(tmp_path):
     source_event = next(event for event in events if event.event_name == "source_state_preserved")
     assert source_event.details["null_item_count"] == 1
     assert not client.writes and not client.additions
+
+
+def test_same_id_title_revision_refreshes_once_without_duplicate_or_write(tmp_path):
+    show = spotify_show_id(SOURCE)
+    original = _item(1)
+    client = Client({show: [original]}, {"dependent": [f"spotify:episode:{1:022d}"]})
+    engine = runner(tmp_path, client)
+    diagnostics = DiagnosticEventStore(tmp_path / "revision-diagnostics.sqlite3")
+    diagnostics.initialize()
+
+    class Public:
+        title = original["name"]
+        oembed_calls = 0
+
+        def observe_episode(self, source_id, show_id, *, observed_at):
+            return PublicEpisodeObservation(
+                source_id=source_id,
+                spotify_show_id=show_id,
+                episode_id=f"{1:022d}",
+                episode_uri=f"spotify:episode:{1:022d}",
+                title=self.title,
+                name=self.title,
+                release_date_raw=original["release_date"],
+                duration_ms=original["duration_ms"],
+                related_entity_uri=f"spotify:show:{show_id}",
+                observed_at=observed_at,
+            )
+
+        def oembed_title(self, show_id):
+            self.oembed_calls += 1
+            return self.title
+
+    public = Public()
+    engine.public_detector = PublicDetector(
+        engine.detector_journal, OperationalDiagnostics(diagnostics), client=public
+    )
+    engine.run_cycle()
+    initial_writes = list(client.writes)
+    initial_additions = list(client.additions)
+    assert len(client.calls) == 1
+    public.title = original["name"] + " (Updated)"
+    engine.clock = lambda: NOW + timedelta(minutes=10)
+    engine.run_cycle()
+    assert len(client.calls) == 1
+    engine.clock = lambda: NOW + timedelta(minutes=20)
+    engine.run_cycle()  # Official catalogue still stale.
+    assert len(client.calls) == 2
+    state = engine.detector_journal.get(SOURCE.id, show)
+    assert state is not None and state.revision_pending_at is not None
+    client.catalogues[show] = [{**original, "name": public.title}]
+    engine.clock = lambda: NOW + timedelta(minutes=30)
+    engine.run_cycle()
+    assert len(client.calls) == 2
+    engine.clock = lambda: NOW + timedelta(minutes=80)
+    engine.run_cycle()
+    assert len(client.calls) == 3
+    state = engine.detector_journal.get(SOURCE.id, show)
+    assert state is not None and state.revision_pending_at is None
+    episodes = engine.first_journal.list_episodes()
+    assert len(episodes) == 1 and episodes[0].title == public.title
+    assert episodes[0].first_seen_at == NOW
+    assert public.oembed_calls == 1
+    assert client.writes == initial_writes and client.additions == initial_additions
+    engine.clock = lambda: NOW + timedelta(minutes=90)
+    engine.run_cycle()
+    assert len(client.calls) == 3
 
 
 def test_shared_unproven_source_blocks_both_destinations_but_not_independent(tmp_path):

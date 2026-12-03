@@ -71,6 +71,7 @@ from news_bulletin_playlist.spotify.public_detector import (
     PublicDetectorCycleSummary,
     PublicDetectorJournal,
     PublicDetectorState,
+    normalized_revision_title,
     spotify_show_id,
 )
 from news_bulletin_playlist.spotify.public_release import (
@@ -616,6 +617,15 @@ class EngineRunner:
                 continue
             if (
                 public is not None
+                and public.revision_due(now=now)
+                and self.public_detector.mark_revision_attempt(
+                    source.id, spotify_show_id(source), attempted_at=now
+                )
+            ):
+                plan.append((source.id, RefreshReason.CHANGE))
+                continue
+            if (
+                public is not None
                 and public.degraded_audit_due(
                     now=now,
                     interval=self.degraded_source_audit,
@@ -647,6 +657,7 @@ class EngineRunner:
         reason: RefreshReason,
         detector_episode_id: str | None,
         cutoff: datetime,
+        public: PublicDetectorState | None = None,
     ) -> int:
         """Persist source data and trust atomically, then mark its catalogue refresh."""
         if snapshot.null_item_count:
@@ -671,6 +682,19 @@ class EngineRunner:
             spotify_show_id(source),
             refreshed_at=now,
         )
+        if (
+            public is not None
+            and public.revision_pending_at is not None
+            and not public.consecutive_detector_failures
+            and snapshot.coverage_proven
+            and any(
+                episode.spotify_episode_id == public.last_episode_id
+                and normalized_revision_title(episode.title)
+                == normalized_revision_title(public.last_episode_title)
+                for episode in snapshot.episodes
+            )
+        ):
+            self.detector_journal.acknowledge_revision(public)
         return counts.removed
 
     def _refresh_source(
@@ -700,6 +724,7 @@ class EngineRunner:
                 reason=reason,
                 detector_episode_id=None if public is None else public.last_episode_id,
                 cutoff=cutoff,
+                public=public,
             )
             false_negative = _possible_false_negative(
                 reason,
@@ -1197,6 +1222,7 @@ class EngineRunner:
                     reason=RefreshReason.STALE_ESCALATION,
                     detector_episode_id=None if public is None else public.last_episode_id,
                     cutoff=cutoff,
+                    public=public,
                 )
                 if not snapshot.coverage_proven:
                     return None
