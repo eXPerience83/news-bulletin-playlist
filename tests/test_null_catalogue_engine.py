@@ -278,6 +278,16 @@ def test_same_id_title_revision_refreshes_once_without_duplicate_or_write(tmp_pa
     assert len(episodes) == 1 and episodes[0].title == public.title
     assert episodes[0].first_seen_at == NOW
     assert public.oembed_calls == 1
+    revision_events = [
+        event
+        for event in diagnostics.list_events()
+        if event.event_name.startswith("public_detector_title_revision")
+    ]
+    assert [event.details["detector_outcome"] for event in reversed(revision_events)] == [
+        "title_revision",
+        "title_revision_refresh",
+        "title_revision_refresh",
+    ]
     assert client.writes == initial_writes and client.additions == initial_additions
     engine.clock = lambda: NOW + timedelta(minutes=90)
     engine.run_cycle()

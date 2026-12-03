@@ -4,6 +4,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from http.server import HTTPServer
@@ -233,6 +234,34 @@ def test_reloading_runner_revalidates_managed_config_each_cycle(tmp_path: Path) 
     assert not result.ok
     assert "invalid managed configuration" in (result.error or "")
     assert auth.calls == 0
+
+
+def test_reloading_runner_reports_effective_configuration_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_managed_config(tmp_path)
+    config = _load_runtime_config(tmp_path, {})
+    assert config is not None
+    runner = _reloading_runner(tmp_path, _NeverAuth())
+
+    class StubRunner:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run_cycle(self) -> EngineCycleResult:
+            return EngineCycleResult(NOW, NOW, True, (), ())
+
+    monkeypatch.setattr(engine_runtime, "EngineRunner", StubRunner)
+    monkeypatch.setattr(engine_runtime, "_load_runtime_config", lambda *_args: config)
+
+    assert runner.run_cycle().configuration_changed
+    assert not runner.run_cycle().configuration_changed
+    config = replace(
+        config,
+        playlists=(replace(config.playlists[0], retention_hours=72), *config.playlists[1:]),
+    )
+    assert runner.run_cycle().configuration_changed
+    assert not runner.run_cycle().configuration_changed
 
 
 def test_reloading_runner_fails_closed_if_managed_config_disappears(tmp_path: Path) -> None:

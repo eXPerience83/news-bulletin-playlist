@@ -112,7 +112,7 @@ def test_snapshot_aggregates_reach_runtime_diagnostics(
         True,
         temporal_metrics=metrics,
     )
-    runner._emit_source(outcome, NOW, "cycle-test")  # noqa: SLF001
+    runner._emit_source(outcome, NOW, "cycle-test", allow_quiet=False)  # noqa: SLF001
     details = store.list_events(limit=1)[0].details
     assert details["temporal_strategy"] == strategy.value
     assert details["temporal_supporting_rows"] == (10 if titles == DLF else 0)
@@ -175,12 +175,14 @@ def test_event_variants_only_emit_available_current_refresh_metrics(
         detector_false_negative=false_negative,
         temporal_metrics=metrics,
     )
-    runner._emit_source(outcome, NOW, "cycle-test")  # noqa: SLF001
+    runner._emit_source(outcome, NOW, "cycle-test", allow_quiet=False)  # noqa: SLF001
     row = store.list_events(limit=1)[0]
     assert row.event_name == event
     assert ("temporal_strategy" in row.details) is refreshed
     # Actual failed/unchanged engine outcomes leave the optional metric block absent.
-    runner._emit_source(replace(outcome, temporal_metrics=None), NOW, "cycle-empty")  # noqa: SLF001
+    runner._emit_source(  # noqa: SLF001
+        replace(outcome, temporal_metrics=None), NOW, "cycle-empty", allow_quiet=False
+    )
     assert "temporal_strategy" not in store.list_events(limit=1)[0].details
 
 

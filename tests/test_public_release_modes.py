@@ -670,7 +670,7 @@ def test_mode_diagnostics_current_snapshot_counts(tmp_path, mode):
     outcome = SourceCycleOutcome(
         SOURCE.id, True, 1, True, "change", 1, NOW, NOW, True, True, temporal_metrics=metrics
     )
-    runner._emit_source(outcome, NOW, "cycle-mode")  # noqa: SLF001
+    runner._emit_source(outcome, NOW, "cycle-mode", allow_quiet=False)  # noqa: SLF001
     details = store.list_events(limit=1)[0].details
     assert details["public_release_mode"] == mode.value
     assert details["public_release_disabled_count"] == int(mode is Mode.DISABLED)

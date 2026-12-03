@@ -81,6 +81,28 @@ The rejected provider body and user description text are not copied into diagnos
 Diagnostic persistence is fail-soft: if the event store cannot be written, the playlist engine
 continues and emits only a fixed safe logging classification.
 
+### Repeated healthy source outcomes (#394)
+
+Identical healthy idle source outcomes in successful cycles emit an initial baseline and a
+six-hour heartbeat instead of one event per source per cycle. The observer retains only an
+in-memory signature (episode count, last catalogue refresh and last emission time) per currently
+observed source. New/changed sources, refreshes, nonzero counters, failures, recovery, degraded
+cycles and effective configuration changes always emit the relevant baseline/outcome.
+A process restart, unexpected cycle failure or source disappearance clears the relevant cache.
+Clock regression also re-emits rather than extending a suppression window. No provider traffic,
+scheduler interval, catalogue authority, retention age or row cap changes.
+
+Every cycle completion still records `total`, `total_sources` and
+`source_events_suppressed` (number of deliberately omitted healthy idle source events).
+Absence of individual idle events is not absence of a completed cycle. All playlist outcomes,
+request accounting, warnings/errors and material detector events remain unchanged.
+Older diagnostic rows lack the additive counters and remain readable.
+
+Production 3 December 2026: 3,716 events/24h, 1,465 potentially quiet source events, 100,000
+rows retained for about 27 days. A 30-day window requires at most about 3,333 events/day
+at this cap. The six-hour policy is an initial bound, not a measured post-deployment result;
+re-measure with the same effective configuration after an approved Edge deployment.
+
 ## Source Audit catalogue validation failures
 
 Rejected catalogue shapes in Source Audit and Audit All retain the public failure

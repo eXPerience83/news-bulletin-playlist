@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -91,8 +92,11 @@ class OperationalDiagnostics:
         source_id: str | None = None,
         playlist_id: str | None = None,
         details: Mapping[str, DiagnosticValue] | None = None,
-    ) -> None:
+    ) -> bool:
         """Persist first, then log only the same allow-listed fields.
+
+        Return True on successful emission (including stdout-only mode), or False
+        when validation or persistence fails.
 
         Observability must never make the engine unavailable. Persistence or validation
         failures therefore degrade to one fixed, non-secret logger event instead of
@@ -120,9 +124,9 @@ class OperationalDiagnostics:
                     playlist_id=safe_playlist_id,
                     details=normalized_details,
                 )
-        except PersistenceError, ValueError:
+        except PersistenceError, ValueError, sqlite3.Error:
             self.logger.error("event=diagnostic_persistence_failed component=diagnostics")
-            return
+            return False
 
         fields = [
             f"event={safe_event_name}",
@@ -147,6 +151,7 @@ class OperationalDiagnostics:
             self.logger.warning(message)
         else:
             self.logger.info(message)
+        return True
 
 
 def _render_value(value: DiagnosticValue) -> str:

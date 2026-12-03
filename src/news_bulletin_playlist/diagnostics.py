@@ -140,6 +140,7 @@ _ALLOWED_DETAIL_KEYS = frozenset(
         "sample_count",
         "total",
         "total_sources",
+        "source_events_suppressed",
         "under_10m",
         "unavailable_count",
         "unavailable_media_count",
@@ -240,6 +241,8 @@ _ALLOWED_DETAIL_STRING_VALUES = {
             "recovered",
             "response_failure",
             "stale_ignored",
+            "title_revision",
+            "title_revision_refresh",
             "transport_failure",
             "unchanged",
         }
