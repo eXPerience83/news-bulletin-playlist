@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -123,7 +124,7 @@ class OperationalDiagnostics:
                     playlist_id=safe_playlist_id,
                     details=normalized_details,
                 )
-        except PersistenceError, ValueError:
+        except PersistenceError, ValueError, sqlite3.Error:
             self.logger.error("event=diagnostic_persistence_failed component=diagnostics")
             return False
 
