@@ -32,6 +32,7 @@ EXPECTED_CLEAN_TABLES = {
     "spotify_pending_snapshot_confirmations",
     "spotify_playlist_attestations",
     "spotify_public_detector_state",
+    "spotify_public_title_revision",
     "spotify_rate_limit_backoff",
     "spotify_request_metrics",
     "spotify_request_metrics_coverage",

@@ -782,6 +782,61 @@ def test_journal_detects_identity_changes_even_when_title_is_identical(tmp_path:
     assert changed.current.last_change_at == NOW + timedelta(minutes=2)
 
 
+def test_title_revision_is_durable_settles_and_has_bounded_attempts(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    journal = PublicDetectorJournal(store)
+    journal.record_success(_observation(EPISODE_A, title="Original"))
+    source_id = SourceId("source")
+
+    def poll(minutes: int, title: str) -> None:
+        update = journal.record_success(
+            _observation(EPISODE_A, title=title, observed_at=NOW + timedelta(minutes=minutes))
+        )
+        assert update.outcome is PublicDetectorOutcome.UNCHANGED
+        assert update.current.last_change_at == NOW
+
+    poll(10, "  ORIGINAL  ")
+    assert journal.get(source_id, SHOW_ID).revision_pending_at is None
+    poll(20, "Updated")
+    assert not journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=20)
+    )
+    journal = PublicDetectorJournal(store)
+    poll(30, "Updated")
+    pending = journal.get(source_id, SHOW_ID)
+    assert pending is not None and pending.revision_pending_at == NOW + timedelta(minutes=20)
+    assert journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=30)
+    )
+    poll(40, "Another version")
+    poll(50, "Updated")
+    poll(60, "Updated")
+    assert not journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=60)
+    )
+    journal.acknowledge_revision(pending)  # Cannot clear a newer revision.
+    assert journal.get(source_id, SHOW_ID).revision_pending_at == NOW + timedelta(minutes=50)
+    poll(90, "Updated")
+    assert journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=90)
+    )
+    poll(150, "Updated again")
+    poll(160, "Updated again")
+    assert not journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=160)
+    )
+    latest = journal.get(source_id, SHOW_ID)
+    assert latest is not None and latest.revision_attempts == 2
+    journal.acknowledge_revision(latest)
+    assert journal.get(source_id, SHOW_ID).revision_pending_at is None
+    new = journal.record_success(
+        _observation(EPISODE_B, observed_at=NOW + timedelta(minutes=170))
+    ).current
+    assert new.revision_attempts == 0 and new.revision_pending_at is None
+    journal.clear_source_state(source_id)
+    assert journal.get(source_id, SHOW_ID) is None
+
+
 def test_journal_preserves_last_known_good_on_failure_and_recovers(tmp_path: Path) -> None:
     journal = PublicDetectorJournal(_store(tmp_path))
     journal.initialize()

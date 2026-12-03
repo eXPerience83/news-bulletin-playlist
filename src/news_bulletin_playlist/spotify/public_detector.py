@@ -36,6 +36,9 @@ _OEMBED_BASE = "https://open.spotify.com/oembed"
 _MAX_RESPONSE_BYTES = 512 * 1024
 _DEFAULT_TIMEOUT_SECONDS = 10.0
 DETECTOR_SCHEMA_VERSION = 1
+_REVISION_SETTLE = timedelta(minutes=10)
+_REVISION_COOLDOWN = timedelta(hours=1)
+_MAX_REVISION_ATTEMPTS = 2
 
 
 class PublicShowDetectorError(RuntimeError):
@@ -230,6 +233,27 @@ class PublicDetectorState:
     last_oembed_title: str | None
     last_public_release_date_shape: PublicReleaseDateShape | None
     last_degraded_audit_at: datetime | None
+    revision_pending_at: datetime | None = None
+    revision_attempted_at: datetime | None = None
+    revision_attempts: int = 0
+
+    def revision_due(self, *, now: datetime) -> bool:
+        pending = self.revision_pending_at
+        observed = self.last_public_observed_at
+        return bool(
+            pending is not None
+            and observed is not None
+            and self.last_episode_id is not None
+            and normalized_revision_title(self.last_episode_title)
+            and not self.consecutive_detector_failures
+            and observed >= pending + _REVISION_SETTLE
+            and observed <= _as_utc(now)
+            and self.revision_attempts < _MAX_REVISION_ATTEMPTS
+            and (
+                self.revision_attempted_at is None
+                or _as_utc(now) >= self.revision_attempted_at + _REVISION_COOLDOWN
+            )
+        )
 
     @property
     def inactivity_anchor(self) -> datetime | None:
@@ -594,6 +618,25 @@ CREATE TABLE IF NOT EXISTS spotify_public_detector_state (
 """
 
 
+_REVISION_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS spotify_public_title_revision (
+    source_id TEXT NOT NULL,
+    spotify_show_id TEXT NOT NULL,
+    pending_at TEXT,
+    attempted_at TEXT,
+    attempts INTEGER NOT NULL CHECK (attempts BETWEEN 0 AND 2),
+    PRIMARY KEY (source_id, spotify_show_id),
+    FOREIGN KEY (source_id, spotify_show_id)
+        REFERENCES spotify_public_detector_state(source_id, spotify_show_id) ON DELETE CASCADE
+)
+"""
+
+
+def normalized_revision_title(title: str | None) -> str:
+    """Ignore whitespace and case noise; never replace the actual catalogue title."""
+    return " ".join((title or "").split()).casefold()
+
+
 class _ConnectionContext:
     def __init__(self, connection: sqlite3.Connection, operation: str, path: str) -> None:
         self.connection = connection
@@ -744,6 +787,31 @@ class PublicDetectorJournal:
                     observation.release_date_shape.value,
                 ),
             )
+            identity = (str(observation.source_id), observation.spotify_show_id)
+            if outcome in {PublicDetectorOutcome.BOOTSTRAP, PublicDetectorOutcome.CHANGED}:
+                connection.execute(
+                    "DELETE FROM spotify_public_title_revision "
+                    "WHERE source_id = ? AND spotify_show_id = ?",
+                    identity,
+                )
+            elif previous is not None and (
+                previous.last_public_observed_at is not None
+                and observation.observed_at > previous.last_public_observed_at
+                and normalized_revision_title(previous.last_episode_title)
+                and normalized_revision_title(observation.title)
+                and normalized_revision_title(previous.last_episode_title)
+                != normalized_revision_title(observation.title)
+            ):
+                connection.execute(
+                    """
+                    INSERT INTO spotify_public_title_revision (
+                        source_id, spotify_show_id, pending_at, attempts
+                    ) VALUES (?, ?, ?, 0)
+                    ON CONFLICT(source_id, spotify_show_id) DO UPDATE SET
+                        pending_at = excluded.pending_at
+                    """,
+                    (*identity, _timestamp(observation.observed_at)),
+                )
             current_row = self._select(
                 connection,
                 observation.source_id,
@@ -839,6 +907,49 @@ class PublicDetectorJournal:
             )
             return cursor.rowcount > 0
 
+    def mark_revision_attempt(
+        self, source_id: SourceId, spotify_show_id: str, *, attempted_at: datetime
+    ) -> bool:
+        """Reserve a bounded attempt before provider work, including failed attempts."""
+        with self._connection("reserve Spotify title revision refresh") as connection:
+            self._ensure_table(connection)
+            connection.execute("BEGIN IMMEDIATE")
+            row = self._select(connection, source_id, _require_show_id(spotify_show_id))
+            if row is None or not _state_from_row(row).revision_due(now=attempted_at):
+                return False
+            connection.execute(
+                "UPDATE spotify_public_title_revision SET attempted_at = ?, attempts = attempts + 1 "
+                "WHERE source_id = ? AND spotify_show_id = ?",
+                (_timestamp(attempted_at), str(source_id), spotify_show_id),
+            )
+            return True
+
+    def acknowledge_revision(self, observed: PublicDetectorState) -> None:
+        """Clear only the exact pending revision whose official catalogue row was persisted."""
+        if observed.revision_pending_at is None:
+            return
+        with self._connection("acknowledge Spotify title revision") as connection:
+            self._ensure_table(connection)
+            connection.execute(
+                """
+                UPDATE spotify_public_title_revision SET pending_at = NULL
+                WHERE source_id = ? AND spotify_show_id = ? AND pending_at = ?
+                  AND EXISTS (
+                      SELECT 1 FROM spotify_public_detector_state AS state
+                      WHERE state.source_id = spotify_public_title_revision.source_id
+                        AND state.spotify_show_id = spotify_public_title_revision.spotify_show_id
+                        AND state.last_episode_id = ? AND state.last_episode_title = ?
+                  )
+                """,
+                (
+                    str(observed.source_id),
+                    observed.spotify_show_id,
+                    _timestamp(observed.revision_pending_at),
+                    observed.last_episode_id,
+                    observed.last_episode_title,
+                ),
+            )
+
     def mark_catalogue_refresh(
         self,
         source_id: SourceId,
@@ -872,14 +983,12 @@ class PublicDetectorJournal:
     ) -> sqlite3.Row | None:
         row = connection.execute(
             """
-            SELECT source_id, spotify_show_id, last_episode_id, last_episode_title,
-                   last_public_release_date_raw, last_public_observed_at,
-                   last_detector_success_at, last_change_at, last_failure_at,
-                   last_catalogue_refresh_at, consecutive_detector_failures,
-                   detector_schema_version, last_oembed_title,
-                   last_public_release_date_shape, last_degraded_audit_at
-            FROM spotify_public_detector_state
-            WHERE source_id = ? AND spotify_show_id = ?
+            SELECT state.*, revision.pending_at AS revision_pending_at,
+                   revision.attempted_at AS revision_attempted_at,
+                   COALESCE(revision.attempts, 0) AS revision_attempts
+            FROM spotify_public_detector_state AS state
+            LEFT JOIN spotify_public_title_revision AS revision USING (source_id, spotify_show_id)
+            WHERE state.source_id = ? AND state.spotify_show_id = ?
             """,
             (str(source_id), spotify_show_id),
         ).fetchone()
@@ -888,6 +997,7 @@ class PublicDetectorJournal:
     @staticmethod
     def _ensure_table(connection: sqlite3.Connection) -> None:
         connection.execute(_TABLE_SQL)
+        connection.execute(_REVISION_TABLE_SQL)
 
     def _connection(self, operation: str) -> _ConnectionContext:
         try:
@@ -1046,6 +1156,22 @@ class PublicDetector:
                 self._emit_change(update, observation, oembed_title=oembed_title)
             elif update.outcome is PublicDetectorOutcome.UNCHANGED:
                 unchanged_count += 1
+                if (
+                    update.current.revision_pending_at is not None
+                    and update.previous is not None
+                    and update.current.revision_pending_at != update.previous.revision_pending_at
+                ):
+                    self.diagnostics.emit(
+                        occurred_at=observed,
+                        severity=DiagnosticSeverity.INFO,
+                        component="spotify.public_detector",
+                        event_name="public_detector_title_revision",
+                        source_id=str(source.id),
+                        details={
+                            "detector_outcome": "title_revision",
+                            "spotify_episode_id": observation.episode_id,
+                        },
+                    )
             else:
                 self.diagnostics.emit(
                     occurred_at=observed,
@@ -1123,6 +1249,27 @@ class PublicDetector:
                 event_name="public_detector_degraded_audit_scheduled",
                 source_id=str(source_id),
                 details={"detector_outcome": "degraded_audit"},
+            )
+        return marked
+
+    def mark_revision_attempt(
+        self, source_id: SourceId, show_id: str, *, attempted_at: datetime
+    ) -> bool:
+        try:
+            marked = self.journal.mark_revision_attempt(
+                source_id, show_id, attempted_at=attempted_at
+            )
+        except PersistenceError:
+            self._emit_failure(source_id, "persistence_failure", observed_at=attempted_at)
+            return False
+        if marked:
+            self.diagnostics.emit(
+                occurred_at=attempted_at,
+                severity=DiagnosticSeverity.INFO,
+                component="spotify.public_detector",
+                event_name="public_detector_title_revision_scheduled",
+                source_id=str(source_id),
+                details={"detector_outcome": "title_revision_refresh"},
             )
         return marked
 
@@ -1475,6 +1622,9 @@ def _state_from_row(row: sqlite3.Row) -> PublicDetectorState:
             _require_episode_id(episode_id)
         except ValueError as exc:
             raise PersistenceError("Spotify public detector stored an invalid episode id") from exc
+    attempts = row["revision_attempts"]
+    if not isinstance(attempts, int) or not 0 <= attempts <= _MAX_REVISION_ATTEMPTS:
+        raise PersistenceError("Spotify public detector stored invalid revision attempts")
     return PublicDetectorState(
         source_id=SourceId(source_id),
         spotify_show_id=show_id,
@@ -1499,6 +1649,9 @@ def _state_from_row(row: sqlite3.Row) -> PublicDetectorState:
             row["last_public_release_date_shape"]
         ),
         last_degraded_audit_at=_stored_optional_timestamp(row["last_degraded_audit_at"]),
+        revision_pending_at=_stored_optional_timestamp(row["revision_pending_at"]),
+        revision_attempted_at=_stored_optional_timestamp(row["revision_attempted_at"]),
+        revision_attempts=attempts,
     )
 
 
