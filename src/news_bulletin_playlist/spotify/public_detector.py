@@ -918,7 +918,8 @@ class PublicDetectorJournal:
             if row is None or not _state_from_row(row).revision_due(now=attempted_at):
                 return False
             connection.execute(
-                "UPDATE spotify_public_title_revision SET attempted_at = ?, attempts = attempts + 1 "
+                "UPDATE spotify_public_title_revision "
+                "SET attempted_at = ?, attempts = attempts + 1 "
                 "WHERE source_id = ? AND spotify_show_id = ?",
                 (_timestamp(attempted_at), str(source_id), spotify_show_id),
             )
