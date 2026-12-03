@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from news_bulletin_playlist.desired_state import (
     DURATION_BELOW_DEFAULT_MIN,
@@ -40,6 +40,7 @@ from news_bulletin_playlist.spotify_metrics import (
 
 Clock = Callable[[], datetime]
 _LONG_DURATION_DIAGNOSTIC_SECONDS = 20 * 60
+_QUIET_SOURCE_HEARTBEAT = timedelta(hours=6)
 type _DurationDecisionSignature = tuple[str, int, bool, str, int, str, int]
 
 
@@ -65,6 +66,7 @@ class InstrumentedEngineCycleRunner:
             if isinstance(discovered, SpotifyRequestMetrics)
             else None
         )
+        self._quiet_source_events: dict[str, tuple[int, datetime | None, datetime]] = {}
         self._duration_profile_signatures: dict[
             tuple[str, str], tuple[_DurationDecisionSignature, ...]
         ] = {}
@@ -119,6 +121,7 @@ class InstrumentedEngineCycleRunner:
         occurred_at: datetime,
         exc: Exception,
     ) -> None:
+        self._quiet_source_events.clear()
         self.diagnostics.emit(
             occurred_at=occurred_at,
             severity=DiagnosticSeverity.ERROR,
@@ -139,8 +142,16 @@ class InstrumentedEngineCycleRunner:
         *,
         request_snapshot: SpotifyRequestScopeSnapshot | None,
     ) -> None:
+        if result.configuration_changed or not result.ok:
+            self._quiet_source_events.clear()
+        current_sources = {str(source.source_id) for source in result.sources}
+        for source_id in tuple(self._quiet_source_events):
+            if source_id not in current_sources:
+                del self._quiet_source_events[source_id]
+        suppressed = 0
         for source in result.sources:
-            self._emit_source(source, result.finished_at, cycle_id)
+            if not self._emit_source(source, result.finished_at, cycle_id, allow_quiet=result.ok):
+                suppressed += 1
         for playlist in result.playlists:
             self._emit_playlist(playlist, result.finished_at, cycle_id)
 
@@ -174,6 +185,8 @@ class InstrumentedEngineCycleRunner:
                 "duration_ms": duration_ms,
                 "phase": "complete" if result.sources or result.playlists else "scheduler",
                 "total": len(result.sources) + len(result.playlists),
+                "total_sources": len(result.sources),
+                "source_events_suppressed": suppressed,
             },
         )
 
@@ -182,7 +195,23 @@ class InstrumentedEngineCycleRunner:
         source: SourceCycleOutcome,
         occurred_at: datetime,
         cycle_id: str,
-    ) -> None:
+        *,
+        allow_quiet: bool,
+    ) -> bool:
+        source_id = str(source.source_id)
+        if allow_quiet and _is_quiet_source(source):
+            previous = self._quiet_source_events.get(source_id)
+            signature = (source.episode_count, source.last_catalogue_refresh_at)
+            if (
+                previous is not None
+                and previous[:2] == signature
+                and previous[2] <= occurred_at < previous[2] + _QUIET_SOURCE_HEARTBEAT
+            ):
+                return False
+            self._quiet_source_events[source_id] = (*signature, occurred_at)
+        else:
+            self._quiet_source_events.pop(source_id, None)
+
         if source.detector_false_negative:
             severity = DiagnosticSeverity.WARNING
             event_name = "source_detector_false_negative"
@@ -220,9 +249,10 @@ class InstrumentedEngineCycleRunner:
             component="source",
             event_name=event_name,
             cycle_id=cycle_id,
-            source_id=str(source.source_id),
+            source_id=source_id,
             details=details,
         )
+        return True
 
     def _emit_playlist(
         self,
@@ -520,6 +550,26 @@ class InstrumentedEngineCycleRunner:
                 cycle_id=cycle_id,
                 details={"total": snapshot.quota_exceeded},
             )
+
+
+def _is_quiet_source(source: SourceCycleOutcome) -> bool:
+    """Only identical, fully healthy idle source outcomes may be sparsified."""
+    return (
+        source.ok
+        and source.detector_ok
+        and not source.refreshed
+        and source.refresh_reason is None
+        and source.error is None
+        and not source.detector_changed
+        and not source.detector_false_negative
+        and source.api_request_count == 0
+        and source.parser_fallback_count == 0
+        and source.filter_rejected_count == 0
+        and source.removed_count == 0
+        and source.null_item_count == 0
+        and source.temporal_metrics is None
+        and not source.partial_episode_ids
+    )
 
 
 def _unexpected_exception_class(exc: Exception) -> str:

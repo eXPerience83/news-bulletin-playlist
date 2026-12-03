@@ -256,6 +256,7 @@ class EngineCycleResult:
     sources: tuple[SourceCycleOutcome, ...]
     playlists: tuple[PlaylistCycleOutcome, ...]
     error: str | None = None
+    configuration_changed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

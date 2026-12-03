@@ -199,6 +199,132 @@ def test_instrumented_runner_records_correlated_source_playlist_and_cycle_events
     assert "provider-body-sentinel" not in output.getvalue()
 
 
+def _quiet_outcome() -> SourceCycleOutcome:
+    return SourceCycleOutcome(
+        source_id=SourceId("ser"),
+        ok=True,
+        episode_count=5,
+        refreshed=False,
+        refresh_reason=None,
+        api_request_count=0,
+        last_detector_success_at=NOW,
+        last_catalogue_refresh_at=NOW,
+        detector_ok=True,
+        detector_changed=False,
+    )
+
+
+def test_quiet_source_baseline_heartbeat_and_cycle_accounting(tmp_path: Path) -> None:
+    diagnostics, store, _output = _diagnostics(tmp_path)
+    source = _quiet_outcome()
+    base = _Runner(EngineCycleResult(NOW, NOW, True, (source,), ()))
+    runner = InstrumentedEngineCycleRunner(base, diagnostics, clock=lambda: base.result.started_at)
+
+    def cycle(minutes: int, *, changed: bool = False, present: bool = True) -> None:
+        at = NOW + timedelta(minutes=minutes)
+        outcome = replace(source, last_detector_success_at=at)
+        base.result = EngineCycleResult(
+            at, at, True, (outcome,) if present else (), (), configuration_changed=changed
+        )
+        assert runner.run_cycle() is base.result
+
+    cycle(0)
+    cycle(10)
+    cycle(359)
+    cycle(360)
+    cycle(370, changed=True)
+    cycle(380)
+    cycle(390, present=False)
+    cycle(400)
+    # A new observer/process always emits its first baseline.
+    runner = InstrumentedEngineCycleRunner(base, diagnostics, clock=lambda: base.result.started_at)
+    cycle(410)
+
+    events = store.list_events(limit=50)
+    sources = [event for event in reversed(events) if event.component == "source"]
+    assert [event.occurred_at for event in sources] == [
+        NOW + timedelta(minutes=minute) for minute in (0, 360, 370, 400, 410)
+    ]
+    completed = [event for event in reversed(events) if event.event_name == "cycle_completed"]
+    assert len(completed) == 9
+    assert [event.details["source_events_suppressed"] for event in completed] == [
+        0,
+        1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+    ]
+    assert [event.details["total_sources"] for event in completed] == [1, 1, 1, 1, 1, 1, 0, 1, 1]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"ok": False},
+        {"detector_ok": False},
+        {"detector_changed": True},
+        {"detector_false_negative": True},
+        {"refreshed": True},
+        {"refresh_reason": "change"},
+        {"api_request_count": 1},
+        {"parser_fallback_count": 1},
+        {"filter_rejected_count": 1},
+        {"removed_count": 1},
+        {"null_item_count": 1},
+        {"error": "failed refresh with preserved catalogue"},
+        {"partial_episode_ids": frozenset({"A" * 22})},
+    ],
+)
+def test_material_source_outcomes_and_recovery_never_suppressed(tmp_path: Path, change) -> None:
+    diagnostics, store, _output = _diagnostics(tmp_path)
+    quiet = _quiet_outcome()
+    material = replace(quiet, **change)
+    base = _Runner(EngineCycleResult(NOW, NOW, True, (quiet,), ()))
+    runner = InstrumentedEngineCycleRunner(base, diagnostics, clock=lambda: base.result.started_at)
+    for index, source in enumerate((quiet, quiet, material, material, quiet, quiet)):
+        at = NOW + timedelta(minutes=10 * index)
+        base.result = EngineCycleResult(at, at, source.ok, (source,), ())
+        runner.run_cycle()
+
+    events = store.list_events(limit=40)
+    sources = [event for event in reversed(events) if event.component == "source"]
+    assert [event.occurred_at for event in sources] == [
+        NOW + timedelta(minutes=minute) for minute in (0, 20, 30, 40)
+    ]
+
+
+def test_quiet_source_count_refresh_marker_and_degraded_cycle_changes_emit(tmp_path: Path) -> None:
+    diagnostics, store, _output = _diagnostics(tmp_path)
+    quiet = _quiet_outcome()
+    base = _Runner(EngineCycleResult(NOW, NOW, True, (quiet,), ()))
+    runner = InstrumentedEngineCycleRunner(base, diagnostics, clock=lambda: base.result.started_at)
+    count_changed = replace(quiet, episode_count=6)
+    marker_changed = replace(count_changed, last_catalogue_refresh_at=NOW + timedelta(minutes=20))
+    for index, (source, ok) in enumerate(
+        (
+            (quiet, True),
+            (count_changed, True),
+            (marker_changed, True),
+            (marker_changed, False),
+            (marker_changed, True),
+            (marker_changed, True),
+        )
+    ):
+        at = NOW + timedelta(minutes=10 * index)
+        base.result = EngineCycleResult(at, at, ok, (source,), ())
+        runner.run_cycle()
+
+    events = store.list_events(limit=40)
+    sources = [event for event in reversed(events) if event.component == "source"]
+    assert [event.occurred_at for event in sources] == [
+        NOW + timedelta(minutes=minute) for minute in (0, 10, 20, 30, 40)
+    ]
+
+
 def test_nested_detector_event_inherits_engine_cycle_id(tmp_path: Path) -> None:
     diagnostics, store, _output = _diagnostics(tmp_path)
     result = EngineCycleResult(

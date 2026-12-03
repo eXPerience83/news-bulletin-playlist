@@ -8,6 +8,7 @@ import threading
 import urllib.parse
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http import HTTPStatus
@@ -473,6 +474,7 @@ class ReloadingEngineCycleRunner:
         self.request_metrics = request_metrics
         self.source_inactivity = source_inactivity
         self.cycle_synchronization = cycle_synchronization
+        self._previous_config: EngineConfig | None = None
 
     def run_cycle(self) -> EngineCycleResult:
         gate = self.cycle_synchronization
@@ -510,7 +512,7 @@ class ReloadingEngineCycleRunner:
             )
 
         playlist_mutation_guard = partial(self._playlist_mutation_guard, config)
-        return EngineRunner(
+        result = EngineRunner(
             config,
             self.store,
             self.auth,
@@ -523,6 +525,9 @@ class ReloadingEngineCycleRunner:
             request_metrics=self.request_metrics,
             source_inactivity=self.source_inactivity,
         ).run_cycle()
+        changed = config != self._previous_config
+        self._previous_config = config
+        return replace(result, configuration_changed=changed)
 
     @contextmanager
     def _playlist_mutation_guard(
