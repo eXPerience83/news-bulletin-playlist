@@ -798,9 +798,14 @@ class PublicDetectorJournal:
                 previous.last_public_observed_at is not None
                 and observation.observed_at > previous.last_public_observed_at
                 and normalized_revision_title(previous.last_episode_title)
-                and normalized_revision_title(observation.title)
-                and normalized_revision_title(previous.last_episode_title)
                 != normalized_revision_title(observation.title)
+                and (
+                    previous.revision_pending_at is not None
+                    or (
+                        normalized_revision_title(previous.last_episode_title)
+                        and normalized_revision_title(observation.title)
+                    )
+                )
             ):
                 connection.execute(
                     """

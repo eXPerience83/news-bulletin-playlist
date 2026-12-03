@@ -837,6 +837,40 @@ def test_title_revision_is_durable_settles_and_has_bounded_attempts(tmp_path: Pa
     assert journal.get(source_id, SHOW_ID) is None
 
 
+def test_pending_title_revision_restarts_stability_after_blank_title(tmp_path: Path) -> None:
+    journal = PublicDetectorJournal(_store(tmp_path))
+    source_id = SourceId("source")
+
+    def poll(minutes: int, title: str) -> None:
+        journal.record_success(
+            _observation(EPISODE_A, title=title, observed_at=NOW + timedelta(minutes=minutes))
+        )
+
+    poll(0, "Original")
+    poll(5, "   ")
+    poll(10, "Original")
+    assert journal.get(source_id, SHOW_ID).revision_pending_at is None
+    poll(20, "Updated")
+    poll(25, "   ")
+    blank = journal.get(source_id, SHOW_ID)
+    assert blank is not None and blank.revision_pending_at == NOW + timedelta(minutes=25)
+    assert not blank.revision_due(now=NOW + timedelta(minutes=25))
+    poll(30, "Corrected")
+    assert not journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=30)
+    )
+    poll(40, "Corrected")
+    assert journal.mark_revision_attempt(
+        source_id, SHOW_ID, attempted_at=NOW + timedelta(minutes=40)
+    )
+    poll(45, "   ")
+    poll(50, "Another correction")
+    pending = journal.get(source_id, SHOW_ID)
+    assert pending is not None and pending.revision_pending_at == NOW + timedelta(minutes=50)
+    assert pending.revision_attempts == 1
+    assert pending.revision_attempted_at == NOW + timedelta(minutes=40)
+
+
 def test_journal_preserves_last_known_good_on_failure_and_recovers(tmp_path: Path) -> None:
     journal = PublicDetectorJournal(_store(tmp_path))
     journal.initialize()
