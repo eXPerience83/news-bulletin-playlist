@@ -21,12 +21,25 @@ _ADMIN_UI_STYLES = """
   min-width: 0;
 }
 
+.admin-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.admin-header-controls .theme-bar {
+  margin-top: 0;
+}
+
 .admin-nav {
   display: flex;
   width: fit-content;
   max-width: 100%;
   gap: 0.35rem;
-  margin: 1rem 0 0;
+  margin: 0;
   padding: 0.35rem;
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -62,20 +75,20 @@ _ADMIN_UI_STYLES = """
   display: flex;
   align-items: end;
   justify-content: space-between;
-  gap: 2rem;
-  padding: clamp(2.3rem, 6vw, 4.5rem) 0 1.2rem;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.8rem) 0 0.9rem;
 }
 
 .page-head h1 {
   margin: 0;
-  font-size: clamp(2.25rem, 5vw, 4.2rem);
-  line-height: 0.98;
-  letter-spacing: -0.055em;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
 }
 
 .page-intro {
   max-width: 50rem;
-  margin: 0.8rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--text-muted);
 }
 
@@ -312,7 +325,7 @@ fieldset label {
   }
 
   .page-head {
-    padding-top: 2rem;
+    padding-top: 1rem;
   }
 
   .filter-form,
@@ -388,9 +401,11 @@ def render_admin_shell(
           {logout}
         </div>
       </div>
-      <nav class="admin-nav" aria-label="{tr("Administration")}">{navigation}</nav>
+      <div class="admin-header-controls">
+        <nav class="admin-nav" aria-label="{tr("Administration")}">{navigation}</nav>
+        {render_preferences(active_tab)}
+      </div>
     </header>
-    {render_preferences(active_tab)}
     <main id="main-content">
       <section class="page-head" aria-labelledby="page-title">
         <div>
