@@ -460,3 +460,66 @@ def test_theme_cookie_applies_to_admin_and_login_without_leaking(tmp_path: Path)
     _, body = _get(tmp_path, path="/admin/", service=service)
     assert "Theme: System" in body
     assert "prefers-color-scheme: light" in body
+
+
+def test_language_selection_is_independent_and_preserves_hold(tmp_path: Path) -> None:
+    handler = _Handler(
+        tmp_path=tmp_path,
+        path="/appearance?language=es&view=status",
+        service=None,
+        password=None,
+    )
+    handler.inspection_hold = True
+    handler.headers["Cookie"] = "news_playlist_theme=green"
+    before = sorted(path.name for path in tmp_path.iterdir())
+    handler.do_GET()
+    response = captured_response(handler)
+    assert response.status is HTTPStatus.SEE_OTHER
+    assert response.extra_headers["Location"] == "/"
+    assert response.extra_headers["Set-Cookie"] == (
+        "news_playlist_language=es; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+    )
+    assert sorted(path.name for path in tmp_path.iterdir()) == before
+
+    for query in (
+        "language=fr&view=status",
+        "language=es&view=//example.com",
+        "language=es&language=en&view=status",
+        "language=es&theme=green&view=status",
+    ):
+        handler.path = f"/appearance?{query}"
+        handler.do_GET()
+        response = captured_response(handler)
+        assert response.status is HTTPStatus.BAD_REQUEST
+        assert response.extra_headers == {}
+
+
+def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    for path in ("/admin/", "/admin/sources", "/admin/diagnostics"):
+        handler = _Handler(tmp_path=tmp_path, path=path, service=service)
+        cookie = handler.headers["Cookie"]
+        handler.headers.replace_header("Cookie", f"{cookie}; news_playlist_language=es")
+        handler.do_GET()
+        body = captured_response(handler).payload.decode()
+        assert '<html lang="es">' in body
+        assert "Cerrar sesión" in body
+        assert "Listas de reproducción" in body
+        assert "Emisoras" in body
+        assert "Diagnósticos" in body
+        assert "siguen en inglés" in body
+        assert '<div lang="en">' in body
+        assert_valid_admin_html(body)
+
+    login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)
+    login.headers["Cookie"] = "news_playlist_language=es; news_playlist_theme=green"
+    login.do_GET()
+    body = captured_response(login).payload.decode()
+    assert '<html lang="es">' in body
+    assert "Iniciar sesión" in body
+    assert "Contraseña" in body
+    assert "Modo de red local de confianza." in body
+    assert "Tema: Oscuro verde" in body
+    assert 'name="password"' in body
+    _, body = _get(tmp_path, path="/admin/", service=service)
+    assert '<html lang="en">' in body

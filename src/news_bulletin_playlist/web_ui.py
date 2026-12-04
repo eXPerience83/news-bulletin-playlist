@@ -10,9 +10,12 @@ from http.cookies import CookieError, SimpleCookie
 from typing import Literal
 from urllib.parse import parse_qs
 
+from news_bulletin_playlist.web_locale import LANGUAGE_LABELS, current_language, tr, web_locale
+
 BadgeTone = Literal["accent", "danger", "muted", "success", "warning"]
 
 _THEME_COOKIE = "news_playlist_theme"
+_LANGUAGE_COOKIE = "news_playlist_language"
 _THEME_LABELS = {
     "system": "System",
     "light": "Light",
@@ -30,9 +33,10 @@ _CURRENT_THEME: ContextVar[str] = ContextVar("news_playlist_theme", default="sys
 
 
 @contextmanager
-def web_theme(cookie_header: str | None) -> Iterator[None]:
-    """Scope an allow-listed, browser-only preference to one request."""
+def web_preferences(cookie_header: str | None) -> Iterator[None]:
+    """Scope allow-listed browser preferences to one request."""
     theme = "system"
+    language = None
     if cookie_header:
         cookie = SimpleCookie()
         try:
@@ -43,42 +47,63 @@ def web_theme(cookie_header: str | None) -> Iterator[None]:
             item = cookie.get(_THEME_COOKIE)
             if item is not None and item.value in _THEME_LABELS:
                 theme = item.value
+            locale = cookie.get(_LANGUAGE_COOKIE)
+            if locale is not None:
+                language = locale.value
     token = _CURRENT_THEME.set(theme)
     try:
-        yield
+        with web_locale(language):
+            yield
     finally:
         _CURRENT_THEME.reset(token)
 
 
-def theme_selection(query: str) -> tuple[str, str]:
-    """Validate a cosmetic preference and return a fixed local redirect and cookie."""
+def appearance_selection(query: str) -> tuple[str, str]:
+    """Validate a browser preference and return a fixed local redirect and cookie."""
     if len(query) > 128:
         raise ValueError("Invalid appearance selection")
     values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
-    if set(values) != {"theme", "view"} or any(len(items) != 1 for items in values.values()):
+    if any(len(items) != 1 for items in values.values()):
         raise ValueError("Invalid appearance selection")
-    theme, view = values["theme"][0], values["view"][0]
-    if theme not in _THEME_LABELS or view not in _THEME_VIEWS:
+    if set(values) == {"theme", "view"} and values["theme"][0] in _THEME_LABELS:
+        name, value = _THEME_COOKIE, values["theme"][0]
+    elif set(values) == {"language", "view"} and values["language"][0] in LANGUAGE_LABELS:
+        name, value = _LANGUAGE_COOKIE, values["language"][0]
+    else:
         raise ValueError("Invalid appearance selection")
-    cookie = f"{_THEME_COOKIE}={theme}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+    view = values["view"][0]
+    if view not in _THEME_VIEWS:
+        raise ValueError("Invalid appearance selection")
+    cookie = f"{name}={value}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
     return _THEME_VIEWS[view], cookie
 
 
-def render_theme_picker(view: str) -> str:
-    """Render a compact, keyboard-accessible selector with fixed destinations."""
+def render_preferences(view: str) -> str:
+    """Render keyboard-accessible selectors with fixed destinations."""
     if view not in _THEME_VIEWS:
         raise ValueError("Invalid appearance view")
-    current = _CURRENT_THEME.get()
-    choices = "".join(
-        f'<li><a href="/appearance?theme={key}&amp;view={view}">{label}</a></li>'
-        if key != current
-        else f"<li><strong>{label} (selected)</strong></li>"
+    theme = _CURRENT_THEME.get()
+    language = current_language()
+    selected = tr("selected")
+    themes = "".join(
+        f'<li><a href="/appearance?theme={key}&amp;view={view}">{tr(label)}</a></li>'
+        if key != theme
+        else f"<li><strong>{tr(label)} ({selected})</strong></li>"
         for key, label in _THEME_LABELS.items()
+    )
+    languages = "".join(
+        f'<li><a href="/appearance?language={key}&amp;view={view}" lang="{key}">{label}</a></li>'
+        if key != language
+        else f'<li><strong><span lang="{key}">{label}</span> ({selected})</strong></li>'
+        for key, label in LANGUAGE_LABELS.items()
     )
     return (
         '<div class="theme-bar"><details class="theme-picker">'
-        f"<summary>Theme: {_THEME_LABELS[current]}</summary>"
-        f"<ul>{choices}</ul></details></div>"
+        f"<summary>{tr('Theme')}: {tr(_THEME_LABELS[theme])}</summary>"
+        f"<ul>{themes}</ul></details>"
+        '<details class="theme-picker">'
+        f"<summary>{tr('Language')}: {LANGUAGE_LABELS[language]}</summary>"
+        f"<ul>{languages}</ul></details></div>"
     )
 
 
@@ -473,6 +498,8 @@ code {
 
 .theme-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
   justify-content: flex-end;
   margin-top: 0.5rem;
 }

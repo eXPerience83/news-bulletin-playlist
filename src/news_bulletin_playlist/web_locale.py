@@ -1,0 +1,172 @@
+"""Request-local interface translations; English remains the source and fallback."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+LANGUAGE_LABELS = {"en": "English", "es": "Español"}
+_CURRENT_LANGUAGE: ContextVar[str] = ContextVar("news_playlist_language", default="en")
+
+_SPANISH = {
+    "Theme": "Tema",
+    "System": "Sistema",
+    "Light": "Claro",
+    "Dark classic": "Oscuro clásico",
+    "Dark green": "Oscuro verde",
+    "selected": "seleccionado",
+    "Language": "Idioma",
+    "Playlists": "Listas de reproducción",
+    "Sources": "Emisoras",
+    "Diagnostics": "Diagnósticos",
+    "Administration": "Administración",
+    "Logout": "Cerrar sesión",
+    "Status": "Estado",
+    "Return to read-only status": "Volver al estado de solo lectura",
+    "Authenticated operator area": "Área de administración autenticada",
+    "News Bulletin Playlists administration": "Administración de News Bulletin Playlists",
+    "News Bulletin Playlists status": "Estado de News Bulletin Playlists",
+    (
+        "Spanish translation is in progress. Some administration controls and messages remain in "
+        "English."
+    ): (
+        "La traducción al español está en curso. Algunos controles y mensajes de administración "
+        "siguen en inglés."
+    ),
+    "Sign in": "Iniciar sesión",
+    "Username": "Usuario",
+    "Password": "Contraseña",
+    "Back to Status": "Volver al estado",
+    "Username or password is incorrect.": "El usuario o la contraseña no son correctos.",
+    "Trusted LAN mode.": "Modo de red local de confianza.",
+    (
+        "Credentials and session traffic use local HTTP without TLS in this deployment. Keep port "
+        "8788 only on a trusted private network."
+    ): (
+        "En esta instalación, las credenciales y el tráfico de sesión usan HTTP local sin TLS. "
+        "Mantén el puerto 8788 únicamente en una red privada de confianza."
+    ),
+    "Use the administration credentials configured for this installation.": (
+        "Usa las credenciales de administración configuradas en esta instalación."
+    ),
+    "Ready": "Disponible",
+    "Degraded": "Degradado",
+    "Writable": "Escritura disponible",
+    "Unavailable": "No disponible",
+    "Not configured": "Sin configurar",
+    "Cycle running": "Ciclo en ejecución",
+    "Scheduled": "Programado",
+    "INSPECTION HOLD - Spotify writes suspended": (
+        "MODO DE INSPECCIÓN - Escrituras en Spotify suspendidas"
+    ),
+    "Not run yet": "Aún no ejecutado",
+    "Success": "Correcto",
+    "Failed": "Error",
+    "Operational": "Operativo",
+    "Operator inspection - NOT production ready": (
+        "Inspección del operador - NO listo para producción"
+    ),
+    "Runtime degraded": "Servicio degradado",
+    "Cycle needs attention": "El ciclo requiere atención",
+    "Not connected": "Sin conexión",
+    "Connected": "Conectado",
+    "Reauthorization required": "Es necesario volver a autorizar",
+    "Authorization state error": "Error de estado de autorización",
+    "Inspection hold active:": "Modo de inspección activo:",
+    (
+        "the scheduler and all administration writes are suspended. The healthcheck only certifies "
+        "HTTP/storage availability. A separate exact-state CLI release and normal restart are "
+        "required."
+    ): (
+        "El planificador y todas las escrituras de administración están suspendidos. La "
+        "comprobación de salud solo certifica la disponibilidad HTTP y del almacenamiento. Se "
+        "requiere una liberación mediante CLI con el estado exacto y un reinicio normal."
+    ),
+    "Live operational status": "Estado operativo en directo",
+    "Your news playlists, always current.": "Tus listas de noticias, siempre al día.",
+    (
+        "A read-only view of the engine, Spotify connection, sources and published playlists. "
+        "Detailed failure context stays inside authenticated administration."
+    ): (
+        "Vista de solo lectura del motor, la conexión con Spotify, las emisoras y las listas "
+        "publicadas. Los detalles de los fallos quedan en la administración autenticada."
+    ),
+    (
+        "Pre-release: built-in playlist templates and custom sources are supported; creating "
+        "arbitrary new playlist templates is not available yet."
+    ): (
+        "Versión preliminar: se admiten plantillas de listas integradas y emisoras personalizadas; "
+        "la creación de nuevas plantillas arbitrarias aún no está disponible."
+    ),
+    "Configuration and diagnostics are protected.": (
+        "La configuración y los diagnósticos están protegidos."
+    ),
+    "Runtime summary": "Resumen del servicio",
+    "Runtime": "Servicio",
+    "Persistent storage": "Almacenamiento persistente",
+    "Authorization state": "Estado de autorización",
+    "Engine": "Motor",
+    "Next run": "Próxima ejecución",
+    "Last cycle": "Último ciclo",
+    "Started {start} · ended {end}": "Inicio {start} · fin {end}",
+    "Collection": "Recopilación",
+    "Public-safe source health and catalogue freshness.": (
+        "Estado de las emisoras y actualización del catálogo, sin datos sensibles."
+    ),
+    "Source": "Emisora",
+    "Result": "Resultado",
+    "Detector success": "Último éxito del detector",
+    "Catalogue refresh": "Actualización del catálogo",
+    "Spotify state": "Estado de Spotify",
+    "Publishing": "Publicación",
+    "Desired, verified and write state from the latest cycle.": (
+        "Episodios deseados, verificados y estado de escritura del último ciclo."
+    ),
+    "Playlist": "Lista",
+    "Last success": "Último éxito",
+    "Items": "Episodios",
+    "Write": "Escritura",
+    "Read-only status · sensitive diagnostics are not exposed here.": (
+        "Estado de solo lectura · los diagnósticos sensibles no se muestran aquí."
+    ),
+    "Version": "Versión",
+    "Build": "Compilación",
+    "No source cycle data yet.": "Todavía no hay datos de ciclos de emisoras.",
+    "No playlist cycle data yet.": "Todavía no hay datos de ciclos de listas.",
+    "Failed — see admin diagnostics": "Error — consulta los diagnósticos",
+    "{count} cached / {requests} API requests": "{count} en caché / {requests} peticiones API",
+    "Degraded — additions only": "Degradado — solo adiciones",
+    "partial / unverified": "parcial / sin verificar",
+    "added {count} (no removals)": "añadidos: {count} (sin eliminaciones)",
+    "Preserved — blocked by {sources}": "Conservada — bloqueada por {sources}",
+    "not evaluated / unverified": "sin evaluar / sin verificar",
+    "preserved": "conservada",
+    "unverified": "sin verificar",
+    "{desired} desired / {applied} verified": "{desired} deseados / {applied} verificados",
+    "updated": "actualizada",
+    "unchanged": "sin cambios",
+    "Invalid appearance selection": "Selección de apariencia no válida",
+}
+
+
+@contextmanager
+def web_locale(language: str | None) -> Iterator[None]:
+    """Apply a supported language for one request and restore the previous context."""
+    selected = language if language is not None and language in LANGUAGE_LABELS else "en"
+    token = _CURRENT_LANGUAGE.set(selected)
+    try:
+        yield
+    finally:
+        _CURRENT_LANGUAGE.reset(token)
+
+
+def current_language() -> str:
+    return _CURRENT_LANGUAGE.get()
+
+
+def tr(message: str) -> str:
+    """Translate a first-party text label, falling back to the original English."""
+    if current_language() == "es":
+        return _SPANISH.get(message, message)
+    return message
