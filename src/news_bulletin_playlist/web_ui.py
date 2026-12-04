@@ -99,10 +99,10 @@ def render_preferences(view: str) -> str:
     )
     return (
         '<div class="theme-bar"><details class="theme-picker">'
-        f'<summary>{tr("Theme")}: {tr(_THEME_LABELS[theme])}</summary>'
+        f"<summary>{tr('Theme')}: {tr(_THEME_LABELS[theme])}</summary>"
         f"<ul>{themes}</ul></details>"
         '<details class="theme-picker">'
-        f'<summary>{tr("Language")}: {LANGUAGE_LABELS[language]}</summary>'
+        f"<summary>{tr('Language')}: {LANGUAGE_LABELS[language]}</summary>"
         f"<ul>{languages}</ul></details></div>"
     )
 

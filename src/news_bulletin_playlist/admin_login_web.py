@@ -87,9 +87,7 @@ def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> byt
 
     error_text = tr("Username or password is incorrect.")
     error = (
-        f'<div class="login-error" role="alert">{error_text}</div>'
-        if invalid_credentials
-        else ""
+        f'<div class="login-error" role="alert">{error_text}</div>' if invalid_credentials else ""
     )
     warning_text = tr(
         "Credentials and session traffic use local HTTP without TLS in this deployment. "

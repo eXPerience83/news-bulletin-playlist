@@ -2157,7 +2157,7 @@ def _safe_operational_status_page(
     )
     inspection_banner = (
         '<p class="hero-copy" role="alert">'
-        f'<strong>{tr("Inspection hold active:")}</strong> {hold_copy}</p>'
+        f"<strong>{tr('Inspection hold active:')}</strong> {hold_copy}</p>"
         if inspection_hold
         else ""
     )
