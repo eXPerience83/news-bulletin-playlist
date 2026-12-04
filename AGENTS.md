@@ -4,7 +4,7 @@ Instructions for AI coding/review agents working in this repository.
 
 ## Runtime contract
 
-- **Development and required GitHub CI use CPython 3.15.x only.** The **unreleased Dockerfile in `main`** currently pins official Python **3.15.2** by digest (see #494); inspect the *actual running GHCR image/digest* before asserting what Python is deployed. The package still declares `requires-python = ">=3.14,<3.16"`, but current CI does **not** directly test 3.14 compatibility. The 3.14 lower bound is a declared compatibility promise, **not evidence that the current Dockerfile or deployed image uses 3.14.8**.
+- **Development and required GitHub CI use CPython 3.15.x only.** The **Dockerfile in `main`** currently pins official Python **3.15.2** by digest (see #494); inspect the *actual running GHCR image/digest* before asserting what Python is deployed. The package still declares `requires-python = ">=3.14,<3.16"`, but current CI does **not** directly test 3.14 compatibility. The 3.14 lower bound is a declared compatibility promise, **not evidence that the current Dockerfile or deployed image uses 3.14.8**.
 - Ruff `target-version = "py314"` and mypy `python_version = "3.14"` are deliberate checks against the **declared Python 3.14 package lower bound**, not proof of an active 3.14 Docker runtime; do not move these to 3.15 until the package's minimum supported version deliberately changes.
 - **PEP 758 is supported by the project grammar.** Python 3.14 allows `except A, B:` without an `as` clause. Do not report or rewrite it as invalid merely because an older parser rejects it.
 - For Python syntax/compatibility evidence, use a 3.15-aware parser and actual 3.15 CI. For behavior relying on 3.15-only language/library features, verify the **actual deployed image** and review the package's declared 3.14 minimum; an updated Dockerfile alone does not amend that package contract.
@@ -20,8 +20,7 @@ Instructions for AI coding/review agents working in this repository.
 
 When `NEWS_PLAYLIST_STARTUP_INSPECTION=1` is set, a private durable hold marker
 must be published before any Spotify cycle (and before migration in the historical
-bridge image); it must
-survive restart even when the env setting is absent. Never automatically start,
+bridge image); it must survive restart even when the env setting is absent. Never automatically start,
 wake or reconcile a scheduler, finalize uncertain provisioning or accept Admin
 configuration/provider POST/OAuth writes while this process is held. Only the
 existing session login/logout POST routes may proceed to provide authenticated
@@ -53,7 +52,7 @@ Treat CI and Container validation as independent evidence; do not claim local te
 - Do not create or push a new commit for every tiny correction, formatting fix, or intermediate implementation step when those edits can be validated together locally.
 - Do not push knowingly broken or obviously incomplete intermediate states merely to use GitHub Actions as the development feedback loop.
 - Prefer amending or folding unreviewed intermediate fixups when appropriate rather than creating a long chain of fixup commits.
-- A push to an open PR can trigger multiple GitHub-hosted jobs. Treat unnecessary pushes as consuming a finite CI-cost resource, especially while the repository is private.
+- A push to an open PR can trigger multiple GitHub-hosted jobs. Treat unnecessary pushes as consuming a finite CI-cost resource even in a public repository.
 - Local validation is the normal feedback loop; GitHub Actions is the authoritative integration check at meaningful checkpoints.
 - Before merging any PR, compare it with the latest `main`. If the PR is behind, rebase/update it and rerun the required CI. Check `main` again immediately before merge; if it advanced, repeat the update and CI cycle. `mergeable=true` and green CI do not prove that the PR is based on the latest `main`.
 - This does not relax scope discipline: unrelated changes still belong in separate issues/PRs. Optimize push frequency, not change scope.
@@ -61,7 +60,7 @@ Treat CI and Container validation as independent evidence; do not claim local te
 ## Review discipline
 
 - Reproduce or prove a finding before changing code. Classify it as a real bug, regression risk, hardening, observability improvement, test gap, or false positive.
-- CI validates Python 3.15 only and Container tests the currently pinned Dockerfile (Python 3.15.2 on unreleased `main`). Do **not** infer the production container interpreter from `main`; verify its exact deployed digest. Python-3.15-only behavior also requires a deliberate review of the declared 3.14 package lower bound. Do not claim 3.14 CI coverage.
+- CI validates Python 3.15 only and Container tests the currently pinned Dockerfile (Python 3.15.2 on `main`). Do **not** infer the production container interpreter from `main`; verify its exact deployed digest. Python-3.15-only behavior also requires a deliberate review of the declared 3.14 package lower bound. Do not claim 3.14 CI coverage.
 - Static-analysis findings are leads, not proof. Check reachability, runtime contract and actual data flow.
 - Prefer the smallest change that fixes the demonstrated problem and add a regression test.
 - Preserve fail-closed behavior around persistence, Spotify reconciliation, OAuth and diagnostics.
@@ -114,26 +113,25 @@ For bounded diagnostics exports, derive the exported rows and `truncated` from o
   `docs/PORTABILITY.md` for the contract and staged #542 migration boundaries.
   Admin source downloads use `load_readonly()` under the configuration lock; they
   must not persist legacy migrations, finalize provisioning or require Spotify/OAuth.
-- Installed source definitions use explicit managed-state schema v8 and the portable v1
-  capability contract. Legacy manual `ManagedSource` intake remains restricted; `InstalledSource`
-  persistence does not authorize ordinary Admin creation with specialized parsers/filters.
-  Never silently upgrade v6/v7 to v8 on read/startup/export/save. New drafts preserve an
-  already-v8 schema. Old images cannot read v8: rollback requires a matching data snapshot.
-  See `docs/PORTABILITY.md` for the source representation and compatibility matrix.
+- Installed source definitions use the persisted v11 owner inventory and the portable source
+  JSON v1 capability contract. Ordinary manual intake remains restricted; importing a complete
+  `InstalledSource` does not authorize manual creation with arbitrary specialized parsers/filters.
+  Preserve exact capabilities and identities. Historical split-mode v11 requires explicit
+  promotion where the operation requires complete owner records; never silently promote on read.
 - Source import preview/apply uses bounded session-only uploads, `load_readonly()` and
   the configuration lock; never use provider-backed intake or provisioning snapshots.
   Canonical show identity determines reuse, conflicts allow keep-local/cancel only,
   and every apply rechecks full configuration/pending-provision fingerprints. Reuse-only
-  imports never save; only explicit new-source confirmation may opt into v8. On save
-  errors read back before claiming a commit or unchanged state; never retry blindly.
-- Portable playlist ZIP v1 exports require persisted per-object UUIDv4 identities in
-  explicit managed-state schema v9. Legacy identity preparation is a separate authenticated,
-  CSRF-protected confirmed mutation with rollback acknowledgement. Never generate identities
-  or migrate on GET/read/startup. Preserve v9 in ordinary saves and source imports. Drafts
+  imports never save; explicit new-source confirmation installs owner records atomically.
+  On save errors read back before claiming a commit or unchanged state; never retry blindly.
+- Individual playlist ZIP exports/imports support v3 only. Exports require persisted
+  per-object UUIDv4 identities; missing identities fail closed. Identity preparation remains
+  a separate explicitly confirmed operation, never a GET/read/startup side effect. Drafts
   and managed destinations have distinct identities; edits retain them. Downloads include
   durable disabled-source assignments and exact selected JPEG bytes under the configuration
   lock with `load_readonly()`, never provisioning snapshots, provider calls or scheduler wake.
-  Pre-v9 images reject v9; rollback needs a matching complete backup. See `docs/PORTABILITY.md`.
+  Source JSON v1, owner-inventory JSON v1, playlist-collection v1 and configuration ZIP v1
+  are independent supported formats, not retired individual playlist ZIP v1.
 - Portable playlist ZIP import is preview-first and installs only local drafts. Reuse
   pure source planning, never source Apply (one joint managed-state save only). Under
   the configuration lock revalidate the exact session-bound ZIP, state/catalog/pending
@@ -141,10 +139,9 @@ For bounded diagnostics exports, derive the exported rows and `truncated` from o
   JPEGs before JSON publication. Never extract ZIP paths, overwrite existing assets,
   finalize provisioning or call provider/OAuth/SQLite/scheduler. Unknown capabilities
   block the whole package. UUID/content idempotence is cross draft/managed/quarantine.
-  Imported provenance/exceptions require explicit schema v10 adoption, not a silent v9
-  extension. Reads/exports/previews/legacy saves do not adopt v10; all later mutations
-  preserve it. Pre-v10 images need a matching backup for rollback. Imported drafts keep
-  exact seconds/legacy policies. ZIP import itself remains provider-free, but a
+  Creating v3 imports that promote an older nested overlay require explicit schema-11
+  acknowledgement. Reads, exports and previews do not adopt a newer schema. Imported drafts
+  keep exact seconds and dormant policies. ZIP import itself remains provider-free, but a
   separate, CSRF-protected activation may create a NEW Spotify destination only
   with explicit operator confirmation and a byte-precise match to the saved
   draft (sources, artwork, text and second-based bounds). No imported metadata
@@ -174,7 +171,9 @@ For bounded diagnostics exports, derive the exported rows and `truncated` from o
   separately from trust in engine refresh or stale escalation paths.
 - Literal null catalogue slots are unknown identities: retain original provider positions and only
   known episodes, force incomplete/unproven coverage and suppress API latest identity even after
-  public enrichment. Unproven sources cannot authorize any dependent destination reconciliation.
+  public enrichment. Unproven sources cannot authorize normal dependent destination reconciliation.
+  Preserve the existing narrowly guarded #562 add-only exception for freshly persisted known
+  rows from null-bearing catalogues: no evictions, replacement or reordering of existing items.
   Arrays, strings, numbers, booleans and malformed episode objects remain fail-closed.
 - Independent detector audits are inactivity-triggered, not fixed-period while normal transitions
   are occurring. A detector or audit failure must preserve last-known-good state.
@@ -212,19 +211,16 @@ For bounded diagnostics exports, derive the exported rows and `truncated` from o
   configuration change must still prevent writes under the old playlist contract.
   Runtime loading atomically pauses previously valid active playlists whose known assignments
   are all disabled, retaining source_ids and destinations without provider I/O. This durable
-  recovery keeps Admin available with schema v6 unchanged; activation after repair is explicit
+  recovery keeps Admin available without changing schema; activation after repair is explicit
   and still requires an enabled assigned source. Compilation itself remains strict.
 - Database format 1 is the supported Spotify-first persistence baseline; format 2 adds separate
   accepted-episode history; current format 3 widens episode/history provenance to validated public
-  release timestamps through a transactional forward migration. Managed-state JSON uses schema v6
-  with atomic v1/v2/v3/v4/v5 upgrades (missing playlist minimum defaults to 0 seconds), absent
-  temporal_strategy defaulting to AUTO and absent public_release_mode defaulting to instant.
-  Built-in overrides persist only source ID and public mode; built-in definitions remain image-owned. The database filename remains
+  release timestamps through a transactional forward migration. This database format is
+  independent of the v11 configuration authority. The database filename remains
   `/data/news-bulletin-playlist-v1.sqlite3`. Pre-0.1 private-development SQLite tables/migrations
   are not runtime compatibility targets; future persistence changes need reviewed forward migrations.
 
-
-
+## Forward-only configuration authority (#667)
 
 - Owner decision 2026-10-31: migration to v11 is forward-only and BREAKING (no supported downgrade); old-image rollback and full ACL snapshot rehearsal are not release gates. Keep v11 atomic, retain legacy bytes inert, fail closed on corrupt/newer state, test preservation of all installed destinations and provider-free upgrade. Current runtime and Admin require v11; pre-v11 roots must use the documented historical bridge. Retired shadow/rollback and whole-dataset rehearsal tools are not recovery contracts. Preserve the current portable configuration recovery rehearsal, inspection hold, directory locking, private persistence and historical witness. Never touch deployed TrueNAS or Spotify without explicit operator deployment authorization.
 
@@ -233,30 +229,54 @@ For bounded diagnostics exports, derive the exported rows and `truncated` from o
   before the authority marker, and fail closed on missing/corrupt assets. Cover IDs,
   managed playlists and provider metadata must not be changed by this preparation.
   Do not silently fall back to later image assets after an inherited asset fails.
-- Once the v11 runtime adapter is active, use only `managed-state-v11.json` for runtime/Admin edits and compile against the active catalog decoded from its persisted owner inventory, not the current image. The historical catalog and legacy bytes are immutable forensic evidence. Full reference-safe historical source/template CRUD and versioned post-migration edit validation (#633) are not yet implemented; do not claim they are. Never silently read/write old legacy state if v11 exists. No downgrade support. For genuinely fresh installs, do not implicitly provision Spotify playlists or auto-run provider operations. During inspection hold, GET handlers must use read-only snapshots and never finalize pending provisioning.
+- Use only `managed-state-v11.json` for runtime/Admin configuration, compiling against the
+  active catalog decoded from its persisted owner inventory, not the current image.
+  Historical catalog and legacy bytes are immutable forensic evidence. Native fresh roots
+  initialize an empty owner inventory and nested schema 11; image presets remain opt-in.
+  Existing missing, invalid or pre-v11-only authority must fail closed rather than silently
+  initialize or migrate. Read-only access never initializes authority. No downgrade support.
+- Reference-guarded owner source/template edits and deletion (#633) are implemented. Keep
+  immutable identities and processing restrictions, retired source IDs, dormant assignments
+  and duration exceptions, pending provisioning and quarantine guards. Publish inventory
+  and overlay changes together via exact-byte CAS; never split them into separate saves.
+  Implementation is not proof of complete live CRUD acceptance (#259/#631).
+- Historical split-mode owner records and nested schemas are not permission to reintroduce
+  the old runtime. Preserve intentional compatibility readers, the immutable migration
+  witness and explicit historical bridge/normalization contracts in `docs/PORTABILITY.md`.
+  Never delete legacy bytes, journals or artwork merely to pass validation.
+  During inspection hold, GET handlers use read-only snapshots and never finalize provisioning.
 
 ## Versioned playlist ordering and portability (#660)
 
 - Nested managed overlay schema 11 is distinct from the outer operational
   v11 authority and its immutable historical witness. Do not promote the
-  nested overlay on read/startup; explicit changes require acknowledgement.
+  nested overlay on read/startup; explicit promotion requires acknowledgement.
+  Offline normalization of older nested schemas requires a stopped runtime, exact current
+  state digest, documented confirmation, backup and no pending provisioning. Preserve
+  the documented hold and exact-byte publication guards.
 - New provisioning journal writes use canonical schema 4 with an explicit nullable
   ordering override; legacy schemas 1–3 remain read-only compatible for pending
   recovery. Recover from that recorded intent, not a later draft edit, and never
   retry an ambiguous creation merely to retire an old journal.
 - ZIP v3 carries the nullable ordering override and explicit owner-template
-  closure (or null for a standalone draft). Legacy ZIP v1/v2 cannot represent
-  any explicit override, including explicit chronology; reject rather than
-  silently convert to inheritance.
+  closure (or null for a standalone draft). Individual playlist ZIP v1/v2 are
+  retired: reject them, rather than restoring legacy codecs or silently changing policy.
+  Historical archive conversion belongs to the documented bridge.
 - A standalone ZIP v3 UUID colliding with a linked local draft is not identical,
   even when its current fields and artwork match. Preserve both the local
   authority and the link; require operator conflict resolution.
+- Full portable configuration recovery is separate from individual ZIP import. Preserve
+  complete owner/template/source closure, artwork, associations and provenance, strict
+  limits and preview/Apply revalidation. The offline restore core accepts only eligible
+  fresh v11 authority or an exact already-restored no-op. No bulk HTTP restore is implied.
+  Portable configuration is not a backup of OAuth, SQLite, pending writes or live
+  Spotify destination bindings. See the current sections of `docs/PORTABILITY.md`.
 
 ## Documentation and external contracts
 
 - For Spotify endpoint/scopes/limits/response-contract claims, verify current official Spotify documentation before treating a claim as a defect.
 - Treat database format 1 / 0.1.0 as the first supported persistence compatibility baseline. Pre-0.1 RSS/matcher/planner documents and schemas are historical provenance, not upgrade targets for the current database.
-- The owner explicitly decided on 2026-10-12 to publish the project software under **MIT**, with `Copyright (c) 2026 Roberto Ribes`. Preserve the LICENSE, Python package/image license metadata and author notices. Do not assume MIT grants rights to Spotify data, third-party marks or unreviewed cover assets. Public repository visibility requires a separate security/history and asset-provenance review.
+- The owner explicitly decided on 2026-10-12 to publish the project software under **MIT**, with `Copyright (c) 2026 Roberto Ribes`. Preserve the LICENSE, Python package/image license metadata and author notices. Do not assume MIT grants rights to Spotify data, third-party marks or unreviewed cover assets. Preserve the reviewed public-repository security/history and asset-provenance boundaries.
 - Keep `pyproject.toml`, 3.15-only CI, the main Dockerfile's pinned Python 3.15.2 digest, release documentation and review-agent configuration consistent. The declared 3.14 lower bound remains until deliberately changed with compatibility evidence; published production runtime must be identified separately from source metadata.
 - Keep the README **Playlists** index synchronized in the same change whenever a public production playlist is added, removed, renamed or replaced. Never list private, test or merely built-in-but-unpublished destinations.
 - Root `AGENTS.md` applies repository-wide and should be updated when an invariant changes materially.
