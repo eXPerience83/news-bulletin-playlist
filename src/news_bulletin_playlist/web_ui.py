@@ -34,7 +34,7 @@ def web_theme(cookie_header: str | None) -> Iterator[None]:
     """Scope an allow-listed, browser-only preference to one request."""
     theme = "system"
     if cookie_header:
-        cookie: SimpleCookie[str] = SimpleCookie()
+        cookie = SimpleCookie()
         try:
             cookie.load(cookie_header)
         except CookieError:
@@ -66,6 +66,8 @@ def theme_selection(query: str) -> tuple[str, str]:
 
 def render_theme_picker(view: str) -> str:
     """Render a compact, keyboard-accessible selector with fixed destinations."""
+    if view not in _THEME_VIEWS:
+        raise ValueError("Invalid appearance view")
     current = _CURRENT_THEME.get()
     choices = "".join(
         f'<li><a href="/appearance?theme={key}&amp;view={view}">{label}</a></li>'
@@ -78,6 +80,7 @@ def render_theme_picker(view: str) -> str:
         f"<summary>Theme: {_THEME_LABELS[current]}</summary>"
         f"<ul>{choices}</ul></details></div>"
     )
+
 
 WEB_UI_STYLES = """
 :root {
@@ -574,7 +577,6 @@ def web_ui_styles() -> str:
     if theme == "dark":
         return WEB_UI_STYLES
     return WEB_UI_STYLES + "@media (prefers-color-scheme: light) {" + _LIGHT_STYLES + "}\n"
-
 
 
 def status_badge(label: str, *, tone: BadgeTone) -> str:

@@ -415,9 +415,7 @@ def test_theme_selection_is_browser_only_even_during_hold(tmp_path: Path) -> Non
     assert response.status is HTTPStatus.SEE_OTHER
     assert response.extra_headers == {
         "Location": "/admin/diagnostics",
-        "Set-Cookie": (
-            "news_playlist_theme=green; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
-        ),
+        "Set-Cookie": "news_playlist_theme=green; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax",
     }
     assert sorted(path.name for path in tmp_path.iterdir()) == before
 
