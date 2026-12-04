@@ -3,9 +3,84 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from http.cookies import CookieError, SimpleCookie
 from typing import Literal
+from urllib.parse import parse_qs
 
 BadgeTone = Literal["accent", "danger", "muted", "success", "warning"]
+
+_THEME_COOKIE = "news_playlist_theme"
+_THEME_LABELS = {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark classic",
+    "green": "Dark green",
+}
+_THEME_VIEWS = {
+    "status": "/",
+    "login": "/admin/login",
+    "playlists": "/admin/",
+    "sources": "/admin/sources",
+    "diagnostics": "/admin/diagnostics",
+}
+_CURRENT_THEME: ContextVar[str] = ContextVar("news_playlist_theme", default="system")
+
+
+@contextmanager
+def web_theme(cookie_header: str | None) -> Iterator[None]:
+    """Scope an allow-listed, browser-only preference to one request."""
+    theme = "system"
+    if cookie_header:
+        cookie = SimpleCookie()
+        try:
+            cookie.load(cookie_header)
+        except CookieError:
+            pass
+        else:
+            item = cookie.get(_THEME_COOKIE)
+            if item is not None and item.value in _THEME_LABELS:
+                theme = item.value
+    token = _CURRENT_THEME.set(theme)
+    try:
+        yield
+    finally:
+        _CURRENT_THEME.reset(token)
+
+
+def theme_selection(query: str) -> tuple[str, str]:
+    """Validate a cosmetic preference and return a fixed local redirect and cookie."""
+    if len(query) > 128:
+        raise ValueError("Invalid appearance selection")
+    values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+    if set(values) != {"theme", "view"} or any(len(items) != 1 for items in values.values()):
+        raise ValueError("Invalid appearance selection")
+    theme, view = values["theme"][0], values["view"][0]
+    if theme not in _THEME_LABELS or view not in _THEME_VIEWS:
+        raise ValueError("Invalid appearance selection")
+    cookie = f"{_THEME_COOKIE}={theme}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+    return _THEME_VIEWS[view], cookie
+
+
+def render_theme_picker(view: str) -> str:
+    """Render a compact, keyboard-accessible selector with fixed destinations."""
+    if view not in _THEME_VIEWS:
+        raise ValueError("Invalid appearance view")
+    current = _CURRENT_THEME.get()
+    choices = "".join(
+        f'<li><a href="/appearance?theme={key}&amp;view={view}">{label}</a></li>'
+        if key != current
+        else f"<li><strong>{label} (selected)</strong></li>"
+        for key, label in _THEME_LABELS.items()
+    )
+    return (
+        '<div class="theme-bar"><details class="theme-picker">'
+        f"<summary>Theme: {_THEME_LABELS[current]}</summary>"
+        f"<ul>{choices}</ul></details></div>"
+    )
+
 
 WEB_UI_STYLES = """
 :root {
@@ -396,42 +471,112 @@ code {
   }
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --bg: #f5f6fa;
-    --bg-soft: #eceef5;
-    --surface: #ffffff;
-    --surface-raised: #ffffff;
-    --surface-hover: #f1f2f7;
-    --border: rgba(20, 24, 34, 0.09);
-    --border-strong: rgba(20, 24, 34, 0.16);
-    --text: #171923;
-    --text-muted: #667085;
-    --accent: #7564f3;
-    --accent-strong: #6553ea;
-    --accent-soft: rgba(117, 100, 243, 0.11);
-    --success: #167c91;
-    --success-soft: rgba(22, 124, 145, 0.1);
-    --warning: #99620f;
-    --warning-soft: rgba(153, 98, 15, 0.1);
-    --danger: #c83d5d;
-    --danger-soft: rgba(200, 61, 93, 0.1);
-    --shadow: 0 18px 45px rgba(38, 43, 60, 0.08);
-  }
+.theme-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
 
-  body {
-    background:
-      radial-gradient(circle at 12% 0%, rgba(117, 100, 243, 0.12), transparent 34rem),
-      radial-gradient(circle at 90% 12%, rgba(22, 124, 145, 0.06), transparent 28rem),
-      var(--bg);
-  }
+.theme-picker {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
 
-  .button-primary {
-    color: #ffffff;
-  }
+.theme-picker summary {
+  cursor: pointer;
+}
+
+.theme-picker summary:focus-visible {
+  outline: 3px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+
+.theme-picker ul {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem 1rem 0.6rem 1.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.theme-picker li {
+  padding: 0.2rem 0;
 }
 """
+
+_LIGHT_STYLES = """
+:root {
+  color-scheme: light;
+  --bg: #f5f6fa;
+  --bg-soft: #eceef5;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #f1f2f7;
+  --border: rgba(20, 24, 34, 0.09);
+  --border-strong: rgba(20, 24, 34, 0.16);
+  --text: #171923;
+  --text-muted: #667085;
+  --accent: #6553ea;
+  --accent-strong: #5340d5;
+  --accent-soft: rgba(117, 100, 243, 0.11);
+  --success: #167c91;
+  --success-soft: rgba(22, 124, 145, 0.1);
+  --warning: #99620f;
+  --warning-soft: rgba(153, 98, 15, 0.1);
+  --danger: #c83d5d;
+  --danger-soft: rgba(200, 61, 93, 0.1);
+  --shadow: 0 18px 45px rgba(38, 43, 60, 0.08);
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(117, 100, 243, 0.12), transparent 34rem),
+    radial-gradient(circle at 90% 12%, rgba(22, 124, 145, 0.06), transparent 28rem),
+    var(--bg);
+}
+
+.button-primary {
+  color: #ffffff;
+}
+"""
+
+_GREEN_STYLES = """
+:root {
+  --bg: #121212;
+  --bg-soft: #181818;
+  --surface: #181818;
+  --surface-raised: #242424;
+  --surface-hover: #303030;
+  --text: #ffffff;
+  --text-muted: #b3b3b3;
+  --accent: #1ed760;
+  --accent-strong: #54e58e;
+  --accent-soft: rgba(30, 215, 96, 0.16);
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(30, 215, 96, 0.13), transparent 34rem),
+    var(--bg);
+}
+
+.badge-accent {
+  border-color: rgba(84, 229, 142, 0.25);
+}
+"""
+
+
+def web_ui_styles() -> str:
+    """Choose only static CSS; unknown cookies never become style input."""
+    theme = _CURRENT_THEME.get()
+    if theme == "light":
+        return WEB_UI_STYLES + _LIGHT_STYLES
+    if theme == "green":
+        return WEB_UI_STYLES + _GREEN_STYLES
+    if theme == "dark":
+        return WEB_UI_STYLES
+    return WEB_UI_STYLES + "@media (prefers-color-scheme: light) {" + _LIGHT_STYLES + "}\n"
 
 
 def status_badge(label: str, *, tone: BadgeTone) -> str:

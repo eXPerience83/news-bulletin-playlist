@@ -143,7 +143,14 @@ from news_bulletin_playlist.v11_managed_adapter import (
     open_managed_state_store_readonly,
 )
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
-from news_bulletin_playlist.web_ui import WEB_UI_STYLES, BadgeTone, status_badge
+from news_bulletin_playlist.web_ui import (
+    BadgeTone,
+    render_theme_picker,
+    status_badge,
+    theme_selection,
+    web_theme,
+    web_ui_styles,
+)
 
 
 class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler):
@@ -156,12 +163,34 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
     spotify_request_metrics: SpotifyRequestMetrics | None = None
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        with web_theme(self.headers.get("Cookie")):
+            self._get_with_theme()
+
+    def _get_with_theme(self) -> None:
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
             self._reply(HTTPStatus.BAD_REQUEST, b"Invalid request")
             return
 
+        if parsed.path == "/appearance":
+            try:
+                if parsed.fragment:
+                    raise ValueError("Invalid appearance selection")
+                location, cookie = theme_selection(parsed.query)
+            except ValueError:
+                self._reply(
+                    HTTPStatus.BAD_REQUEST,
+                    b"Invalid appearance selection",
+                    content_type="text/plain; charset=utf-8",
+                )
+            else:
+                self._reply(
+                    HTTPStatus.SEE_OTHER,
+                    b"",
+                    extra_headers={"Location": location, "Set-Cookie": cookie},
+                )
+            return
         if parsed.path == "/":
             self._serve_safe_public_status()
             return
@@ -295,6 +324,10 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         super().do_GET()
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        with web_theme(self.headers.get("Cookie")):
+            self._post_with_theme()
+
+    def _post_with_theme(self) -> None:
         # Local login/logout sessions are necessary to reach read-only Admin
         # after a restart; all configuration and provider writes remain locked.
         if self.inspection_hold and self.path not in {"/admin/login", "/admin/logout"}:
@@ -2129,7 +2162,7 @@ def _safe_operational_status_page(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>News Bulletin Playlists</title>
-  <style>{WEB_UI_STYLES}</style>
+  <style>{web_ui_styles()}</style>
 </head>
 <body>
   <div class="shell">
@@ -2140,6 +2173,7 @@ def _safe_operational_status_page(
       </a>
       {status_badge(overall_label, tone=overall_tone)}
     </header>
+    {render_theme_picker("status")}
 
     <main id="main-content">
       <section class="hero" aria-labelledby="page-title">

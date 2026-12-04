@@ -11,7 +11,7 @@ from news_bulletin_playlist.engine import (
 )
 from news_bulletin_playlist.models import PlaylistId, SourceId
 from news_bulletin_playlist.spotify.auth import AuthorizationState
-from news_bulletin_playlist.web_ui import status_badge
+from news_bulletin_playlist.web_ui import status_badge, web_theme
 
 NOW = datetime(2026, 9, 22, 20, 0, tzinfo=UTC)
 SECRET = "public-page-secret-sentinel"
@@ -99,3 +99,25 @@ def test_status_badge_escapes_untrusted_label() -> None:
     assert 'class="badge badge-danger"' in badge
     assert "&lt;unsafe data-title=&quot;secret&quot;&gt;" in badge
     assert '<unsafe data-title="secret">' not in badge
+
+
+def test_public_theme_preferences_are_allowlisted_and_request_scoped() -> None:
+    for cookie, label, css in (
+        ("news_playlist_theme=dark", "Dark classic", "--accent: #8b7cff;"),
+        ("news_playlist_theme=green", "Dark green", "--accent: #1ed760;"),
+        ("news_playlist_theme=light", "Light", "color-scheme: light;"),
+        ("news_playlist_theme=invalid", "System", "prefers-color-scheme: light"),
+        (None, "System", "prefers-color-scheme: light"),
+    ):
+        with web_theme(cookie):
+            body = _safe_operational_status_page(
+                ready=True, spotify_state=None, status=None
+            ).decode()
+            assert f"Theme: {label}" in body
+            assert css in body
+            assert "<form" not in body
+            assert "<script" not in body
+            if label != "System":
+                assert "prefers-color-scheme: light" not in body
+    body = _safe_operational_status_page(ready=True, spotify_state=None, status=None).decode()
+    assert "Theme: System" in body
