@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from news_bulletin_playlist.web_ui import WEB_UI_STYLES
+from news_bulletin_playlist.web_ui import render_theme_picker, web_ui_styles
 
 _LOGIN_STYLES = """
 .login-shell {
@@ -103,7 +103,7 @@ def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> byt
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>Sign in · News Bulletin Playlists</title>
-  <style>{WEB_UI_STYLES}{_LOGIN_STYLES}</style>
+  <style>{web_ui_styles()}{_LOGIN_STYLES}</style>
 </head>
 <body>
   <div class="login-shell">
@@ -114,6 +114,7 @@ def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> byt
       </a>
       <a class="button" href="/">Status</a>
     </header>
+    {render_theme_picker("login")}
     <main class="login-main">
       <section class="card login-card" aria-labelledby="login-title">
         <p class="eyebrow">Administration</p>

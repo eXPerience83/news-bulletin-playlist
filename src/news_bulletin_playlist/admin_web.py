@@ -6,7 +6,7 @@ import html
 from typing import Literal
 
 from news_bulletin_playlist.admin_session import current_admin_csrf_token
-from news_bulletin_playlist.web_ui import WEB_UI_STYLES
+from news_bulletin_playlist.web_ui import render_theme_picker, web_ui_styles
 
 AdminTab = Literal["playlists", "sources", "diagnostics"]
 
@@ -360,7 +360,7 @@ def render_admin_shell(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>{html.escape(title)} · News Bulletin Playlists</title>
-  <style>{WEB_UI_STYLES}{_ADMIN_UI_STYLES}</style>
+  <style>{web_ui_styles()}{_ADMIN_UI_STYLES}</style>
 </head>
 <body>
   <div class="shell admin-shell">
@@ -377,6 +377,7 @@ def render_admin_shell(
       </div>
       <nav class="admin-nav" aria-label="Administration">{navigation}</nav>
     </header>
+    {render_theme_picker(active_tab)}
     <main id="main-content">
       <section class="page-head" aria-labelledby="page-title">
         <div>

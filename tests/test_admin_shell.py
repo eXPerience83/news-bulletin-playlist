@@ -399,3 +399,66 @@ def test_playlist_portability_controls_expose_only_v3() -> None:
         assert 'action="/admin/playlists/import/v2/preview"' not in body
         assert 'action="/admin/playlists/import/preview"' not in body
         assert body.count("required disabled") == (1 if held else 0)
+
+
+def test_theme_selection_is_browser_only_even_during_hold(tmp_path: Path) -> None:
+    handler = _Handler(
+        tmp_path=tmp_path,
+        path="/appearance?theme=green&view=diagnostics",
+        service=None,
+        password=None,
+    )
+    handler.inspection_hold = True
+    before = sorted(path.name for path in tmp_path.iterdir())
+    handler.do_GET()
+    response = captured_response(handler)
+    assert response.status is HTTPStatus.SEE_OTHER
+    assert response.extra_headers == {
+        "Location": "/admin/diagnostics",
+        "Set-Cookie": (
+            "news_playlist_theme=green; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+        ),
+    }
+    assert sorted(path.name for path in tmp_path.iterdir()) == before
+
+    for query in (
+        "theme=unknown&view=status",
+        "theme=green&view=https://example.com",
+        "theme=green&view=//example.com",
+        "theme=green&theme=dark&view=status",
+        "theme=green&view=status&other=x",
+        "theme=green",
+    ):
+        handler.path = f"/appearance?{query}"
+        handler.do_GET()
+        response = captured_response(handler)
+        assert response.status is HTTPStatus.BAD_REQUEST
+        assert response.extra_headers == {}
+
+    handler.path = "/admin/diagnostics"
+    handler.do_GET()
+    assert captured_response(handler).status is HTTPStatus.SEE_OTHER
+
+
+def test_theme_cookie_applies_to_admin_and_login_without_leaking(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    for path in ("/admin/", "/admin/sources", "/admin/diagnostics"):
+        handler = _Handler(tmp_path=tmp_path, path=path, service=service)
+        cookie = handler.headers["Cookie"]
+        handler.headers.replace_header("Cookie", f"{cookie}; news_playlist_theme=green")
+        handler.do_GET()
+        body = captured_response(handler).payload.decode()
+        assert "Theme: Dark green" in body
+        assert "--accent: #1ed760;" in body
+        assert_valid_admin_html(body)
+
+    login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)
+    login.headers["Cookie"] = "news_playlist_theme=light"
+    login.do_GET()
+    body = captured_response(login).payload.decode()
+    assert "Theme: Light" in body
+    assert "color-scheme: light;" in body
+
+    _, body = _get(tmp_path, path="/admin/", service=service)
+    assert "Theme: System" in body
+    assert "prefers-color-scheme: light" in body
