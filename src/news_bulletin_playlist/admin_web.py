@@ -6,7 +6,8 @@ import html
 from typing import Literal
 
 from news_bulletin_playlist.admin_session import current_admin_csrf_token
-from news_bulletin_playlist.web_ui import render_theme_picker, web_ui_styles
+from news_bulletin_playlist.web_locale import current_language, tr
+from news_bulletin_playlist.web_ui import render_preferences, web_ui_styles
 
 AdminTab = Literal["playlists", "sources", "diagnostics"]
 
@@ -338,9 +339,21 @@ def render_admin_shell(
         ("diagnostics", "Diagnostics", "/admin/diagnostics"),
     )
     navigation = "".join(
-        _admin_tab(label=label, href=href, active=key == active_tab) for key, label, href in tabs
+        _admin_tab(label=tr(label), href=href, active=key == active_tab)
+        for key, label, href in tabs
     )
-    actions = f'<div class="page-actions">{actions_html}</div>' if actions_html else ""
+    language = current_language()
+    partial = language != "en"
+    english = ' lang="en"' if partial else ""
+    translated_title = tr(title)
+    title_language = english if translated_title == title else ""
+    actions = f'<div class="page-actions"{english}>{actions_html}</div>' if actions_html else ""
+    body = f'<div lang="en">{body_html}</div>' if partial else body_html
+    notice = tr(
+        "Spanish translation is in progress. Some administration controls and messages "
+        "remain in English."
+    )
+    translation_notice = f'<p class="section-note" role="status">{notice}</p>' if partial else ""
     logout_csrf_token = current_admin_csrf_token()
     logout = (
         ""
@@ -349,49 +362,50 @@ def render_admin_shell(
             '<form method="post" action="/admin/logout">'
             '<input type="hidden" name="csrf_token" '
             f'value="{html.escape(logout_csrf_token, quote=True)}">'
-            '<button class="button" type="submit">Logout</button>'
+            f'<button class="button" type="submit">{tr("Logout")}</button>'
             "</form>"
         )
     )
     document = f"""<!doctype html>
-<html lang="en">
+<html lang="{language}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>{html.escape(title)} · News Bulletin Playlists</title>
+  <title>{html.escape(translated_title)} · News Bulletin Playlists</title>
   <style>{web_ui_styles()}{_ADMIN_UI_STYLES}</style>
 </head>
 <body>
   <div class="shell admin-shell">
     <header>
       <div class="topbar">
-        <a class="brand" href="/admin/" aria-label="News Bulletin Playlists administration">
+        <a class="brand" href="/admin/" aria-label="{tr("News Bulletin Playlists administration")}">
           <span class="brand-mark" aria-hidden="true">NB</span>
           <span>News Bulletin Playlists</span>
         </a>
         <div class="page-actions">
-          <a class="button" href="/">Status</a>
+          <a class="button" href="/">{tr("Status")}</a>
           {logout}
         </div>
       </div>
-      <nav class="admin-nav" aria-label="Administration">{navigation}</nav>
+      <nav class="admin-nav" aria-label="{tr("Administration")}">{navigation}</nav>
     </header>
-    {render_theme_picker(active_tab)}
+    {render_preferences(active_tab)}
     <main id="main-content">
       <section class="page-head" aria-labelledby="page-title">
         <div>
-          <p class="eyebrow">Administration</p>
-          <h1 id="page-title">{html.escape(title)}</h1>
-          <p class="page-intro">{html.escape(intro)}</p>
+          <p class="eyebrow">{tr("Administration")}</p>
+          <h1 id="page-title"{title_language}>{html.escape(translated_title)}</h1>
+          <p class="page-intro"{english}>{html.escape(intro)}</p>
         </div>
         {actions}
       </section>
-      {body_html}
+      {translation_notice}
+      {body}
     </main>
     <footer class="footer">
-      <span>Authenticated operator area · Copyright (c) 2026 Roberto Ribes</span>
-      <a href="/">Return to read-only status</a>
+      <span>{tr("Authenticated operator area")} · Copyright (c) 2026 Roberto Ribes</span>
+      <a href="/">{tr("Return to read-only status")}</a>
     </footer>
   </div>
 </body>

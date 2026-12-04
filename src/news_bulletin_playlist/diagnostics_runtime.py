@@ -143,12 +143,13 @@ from news_bulletin_playlist.v11_managed_adapter import (
     open_managed_state_store_readonly,
 )
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
+from news_bulletin_playlist.web_locale import current_language, tr
 from news_bulletin_playlist.web_ui import (
     BadgeTone,
-    render_theme_picker,
+    appearance_selection,
+    render_preferences,
     status_badge,
-    theme_selection,
-    web_theme,
+    web_preferences,
     web_ui_styles,
 )
 
@@ -163,10 +164,10 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
     spotify_request_metrics: SpotifyRequestMetrics | None = None
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
-        with web_theme(self.headers.get("Cookie")):
-            self._get_with_theme()
+        with web_preferences(self.headers.get("Cookie")):
+            self._get_with_preferences()
 
-    def _get_with_theme(self) -> None:
+    def _get_with_preferences(self) -> None:
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
@@ -177,11 +178,11 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             try:
                 if parsed.fragment:
                     raise ValueError("Invalid appearance selection")
-                location, cookie = theme_selection(parsed.query)
+                location, cookie = appearance_selection(parsed.query)
             except ValueError:
                 self._reply(
                     HTTPStatus.BAD_REQUEST,
-                    b"Invalid appearance selection",
+                    tr("Invalid appearance selection").encode("utf-8"),
                     content_type="text/plain; charset=utf-8",
                 )
             else:
@@ -324,10 +325,10 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         super().do_GET()
 
     def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
-        with web_theme(self.headers.get("Cookie")):
-            self._post_with_theme()
+        with web_preferences(self.headers.get("Cookie")):
+            self._post_with_preferences()
 
-    def _post_with_theme(self) -> None:
+    def _post_with_preferences(self) -> None:
         # Local login/logout sessions are necessary to reach read-only Admin
         # after a restart; all configuration and provider writes remain locked.
         if self.inspection_hold and self.path not in {"/admin/login", "/admin/logout"}:
@@ -2108,55 +2109,72 @@ def _safe_operational_status_page(
     snapshot = (
         OperationalStatus(configured=False).snapshot() if status is None else status.snapshot()
     )
-    runtime_label = "Ready" if ready else "Degraded"
-    storage_label = "Writable" if ready else "Unavailable"
-    engine_label = "Not configured"
+    runtime_label = tr("Ready") if ready else tr("Degraded")
+    storage_label = tr("Writable") if ready else tr("Unavailable")
+    engine_label = tr("Not configured")
     engine_tone: BadgeTone = "muted"
     if snapshot.configured:
-        engine_label = "Cycle running" if snapshot.running else "Scheduled"
+        engine_label = tr("Cycle running") if snapshot.running else tr("Scheduled")
         engine_tone = "accent" if snapshot.running else "success"
     if inspection_hold:
-        engine_label = "INSPECTION HOLD - Spotify writes suspended"
+        engine_label = tr("INSPECTION HOLD - Spotify writes suspended")
         engine_tone = "warning"
 
     cycle = snapshot.last_cycle
-    cycle_result = "Not run yet" if cycle is None else ("Success" if cycle.ok else "Failed")
+    cycle_result = (
+        tr("Not run yet") if cycle is None else (tr("Success") if cycle.ok else tr("Failed"))
+    )
     cycle_tone: BadgeTone = "muted" if cycle is None else ("success" if cycle.ok else "danger")
     cycle_started = "—" if cycle is None else _format_time(cycle.started_at)
     cycle_finished = "—" if cycle is None else _format_time(cycle.finished_at)
     next_run = "—" if snapshot.next_run_at is None else _format_time(snapshot.next_run_at)
     source_rows = _safe_source_rows(cycle)
     playlist_rows = _safe_playlist_rows(cycle)
-    spotify_label = authorization_state_label(spotify_state)
+    spotify_label = tr(authorization_state_label(spotify_state))
     spotify_tone: BadgeTone = (
         "success" if spotify_state is AuthorizationState.CONNECTED else "muted"
     )
     runtime_tone: BadgeTone = "success" if ready else "danger"
-    overall_label = "Operational"
+    overall_label = tr("Operational")
     overall_tone: BadgeTone = "success"
     if inspection_hold:
-        overall_label = "Operator inspection - NOT production ready"
+        overall_label = tr("Operator inspection - NOT production ready")
         overall_tone = "warning"
     elif not ready:
-        overall_label = "Runtime degraded"
+        overall_label = tr("Runtime degraded")
         overall_tone = "danger"
     elif cycle is not None and not cycle.ok:
-        overall_label = "Cycle needs attention"
+        overall_label = tr("Cycle needs attention")
         overall_tone = "warning"
     elif snapshot.running:
-        overall_label = "Cycle running"
+        overall_label = tr("Cycle running")
         overall_tone = "accent"
 
-    inspection_banner = (
-        '<p class="hero-copy" role="alert"><strong>Inspection hold active:</strong> '
+    hold_copy = tr(
         "the scheduler and all administration writes are suspended. "
         "The healthcheck only certifies HTTP/storage availability. "
-        "A separate exact-state CLI release and normal restart are required.</p>"
+        "A separate exact-state CLI release and normal restart are required."
+    )
+    inspection_banner = (
+        '<p class="hero-copy" role="alert">'
+        f'<strong>{tr("Inspection hold active:")}</strong> {hold_copy}</p>'
         if inspection_hold
         else ""
     )
+    hero_copy = tr(
+        "A read-only view of the engine, Spotify connection, sources and published playlists. "
+        "Detailed failure context stays inside authenticated administration."
+    )
+    prerelease = tr(
+        "Pre-release: built-in playlist templates and custom sources are supported; "
+        "creating arbitrary new playlist templates is not available yet."
+    )
+    cycle_times = tr("Started {start} · ended {end}").format(
+        start=cycle_started, end=cycle_finished
+    )
+    publishing_note = tr("Desired, verified and write state from the latest cycle.")
     document = f"""<!doctype html>
-<html lang="en">
+<html lang="{current_language()}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2167,56 +2185,54 @@ def _safe_operational_status_page(
 <body>
   <div class="shell">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="News Bulletin Playlists status">
+      <a class="brand" href="/" aria-label="{tr("News Bulletin Playlists status")}">
         <span class="brand-mark" aria-hidden="true">NB</span>
         <span>News Bulletin Playlists</span>
       </a>
       {status_badge(overall_label, tone=overall_tone)}
     </header>
-    {render_theme_picker("status")}
+    {render_preferences("status")}
 
     <main id="main-content">
       <section class="hero" aria-labelledby="page-title">
         <div>
-          <p class="eyebrow">Live operational status</p>
-          <h1 id="page-title">Your news playlists, always current.</h1>
+          <p class="eyebrow">{tr("Live operational status")}</p>
+          <h1 id="page-title">{tr("Your news playlists, always current.")}</h1>
           <p class="hero-copy">
-            A read-only view of the engine, Spotify connection, sources and published playlists.
-            Detailed failure context stays inside authenticated administration.
+            {hero_copy}
           </p>
           {inspection_banner}
           <p class="hero-copy">
-            Pre-release: built-in playlist templates and custom sources are supported;
-            creating arbitrary new playlist templates is not available yet.
+            {prerelease}
           </p>
         </div>
         <div class="hero-actions">
-          <a class="button button-primary" href="/admin/">Administration</a>
-          <span class="section-note">Configuration and diagnostics are protected.</span>
+          <a class="button button-primary" href="/admin/">{tr("Administration")}</a>
+          <span class="section-note">{tr("Configuration and diagnostics are protected.")}</span>
         </div>
       </section>
 
-      <section aria-label="Runtime summary">
+      <section aria-label="{tr("Runtime summary")}">
         <div class="summary-grid">
           <article class="card summary-card">
-            <p class="card-label">Runtime</p>
+            <p class="card-label">{tr("Runtime")}</p>
             <p class="card-value">{status_badge(runtime_label, tone=runtime_tone)}</p>
-            <p class="card-meta">Persistent storage: {html.escape(storage_label)}</p>
+            <p class="card-meta">{tr("Persistent storage")}: {html.escape(storage_label)}</p>
           </article>
           <article class="card summary-card">
             <p class="card-label">Spotify</p>
             <p class="card-value">{status_badge(spotify_label, tone=spotify_tone)}</p>
-            <p class="card-meta">Authorization state</p>
+            <p class="card-meta">{tr("Authorization state")}</p>
           </article>
           <article class="card summary-card">
-            <p class="card-label">Engine</p>
+            <p class="card-label">{tr("Engine")}</p>
             <p class="card-value">{status_badge(engine_label, tone=engine_tone)}</p>
-            <p class="card-meta">Next run: {next_run}</p>
+            <p class="card-meta">{tr("Next run")}: {next_run}</p>
           </article>
           <article class="card summary-card">
-            <p class="card-label">Last cycle</p>
+            <p class="card-label">{tr("Last cycle")}</p>
             <p class="card-value">{status_badge(cycle_result, tone=cycle_tone)}</p>
-            <p class="card-meta">Started {cycle_started} · ended {cycle_finished}</p>
+            <p class="card-meta">{cycle_times}</p>
           </article>
         </div>
       </section>
@@ -2224,21 +2240,21 @@ def _safe_operational_status_page(
       <section class="section" aria-labelledby="sources-heading">
         <div class="section-head">
           <div>
-            <p class="eyebrow">Collection</p>
-            <h2 id="sources-heading">Sources</h2>
+            <p class="eyebrow">{tr("Collection")}</p>
+            <h2 id="sources-heading">{tr("Sources")}</h2>
           </div>
-          <p class="section-note">Public-safe source health and catalogue freshness.</p>
+          <p class="section-note">{tr("Public-safe source health and catalogue freshness.")}</p>
         </div>
         <div class="card table-card">
           <div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Source</th>
-                  <th scope="col">Result</th>
-                  <th scope="col">Detector success</th>
-                  <th scope="col">Catalogue refresh</th>
-                  <th scope="col">Spotify state</th>
+                  <th scope="col">{tr("Source")}</th>
+                  <th scope="col">{tr("Result")}</th>
+                  <th scope="col">{tr("Detector success")}</th>
+                  <th scope="col">{tr("Catalogue refresh")}</th>
+                  <th scope="col">{tr("Spotify state")}</th>
                 </tr>
               </thead>
               <tbody>{source_rows}</tbody>
@@ -2250,21 +2266,21 @@ def _safe_operational_status_page(
       <section class="section" aria-labelledby="playlists-heading">
         <div class="section-head">
           <div>
-            <p class="eyebrow">Publishing</p>
-            <h2 id="playlists-heading">Playlists</h2>
+            <p class="eyebrow">{tr("Publishing")}</p>
+            <h2 id="playlists-heading">{tr("Playlists")}</h2>
           </div>
-          <p class="section-note">Desired, verified and write state from the latest cycle.</p>
+          <p class="section-note">{publishing_note}</p>
         </div>
         <div class="card table-card">
           <div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Playlist</th>
-                  <th scope="col">Result</th>
-                  <th scope="col">Last success</th>
-                  <th scope="col">Items</th>
-                  <th scope="col">Write</th>
+                  <th scope="col">{tr("Playlist")}</th>
+                  <th scope="col">{tr("Result")}</th>
+                  <th scope="col">{tr("Last success")}</th>
+                  <th scope="col">{tr("Items")}</th>
+                  <th scope="col">{tr("Write")}</th>
                 </tr>
               </thead>
               <tbody>{playlist_rows}</tbody>
@@ -2275,9 +2291,9 @@ def _safe_operational_status_page(
     </main>
 
     <footer class="footer">
-      <p>Read-only status · sensitive diagnostics are not exposed here.</p>
+      <p>{tr("Read-only status · sensitive diagnostics are not exposed here.")}</p>
       <p>Copyright (c) 2026 Roberto Ribes</p>
-      <p>Version <code>{html.escape(__version__)}</code> · Build
+      <p>{tr("Version")} <code>{html.escape(__version__)}</code> · {tr("Build")}
         <code>{html.escape(build_revision)}</code></p>
     </footer>
   </div>
@@ -2289,13 +2305,16 @@ def _safe_operational_status_page(
 
 def _safe_source_rows(cycle: EngineCycleResult | None) -> str:
     if cycle is None or not cycle.sources:
-        return '<tr><td colspan="5">No source cycle data yet.</td></tr>'
+        return f'<tr><td colspan="5">{tr("No source cycle data yet.")}</td></tr>'
     rows = []
     for source in cycle.sources:
         result = (
-            status_badge("Success", tone="success")
+            status_badge(tr("Success"), tone="success")
             if source.ok
-            else status_badge("Failed — see admin diagnostics", tone="danger")
+            else status_badge(tr("Failed — see admin diagnostics"), tone="danger")
+        )
+        counts = tr("{count} cached / {requests} API requests").format(
+            count=source.episode_count, requests=source.api_request_count
         )
         rows.append(
             "<tr>"
@@ -2303,7 +2322,7 @@ def _safe_source_rows(cycle: EngineCycleResult | None) -> str:
             f"<td>{result}</td>"
             f"<td>{_format_optional_time(source.last_detector_success_at)}</td>"
             f"<td>{_format_optional_time(source.last_catalogue_refresh_at)}</td>"
-            f"<td>{source.episode_count} cached / {source.api_request_count} API requests</td>"
+            f"<td>{html.escape(counts)}</td>"
             "</tr>"
         )
     return "".join(rows)
@@ -2311,33 +2330,39 @@ def _safe_source_rows(cycle: EngineCycleResult | None) -> str:
 
 def _safe_playlist_rows(cycle: EngineCycleResult | None) -> str:
     if cycle is None or not cycle.playlists:
-        return '<tr><td colspan="5">No playlist cycle data yet.</td></tr>'
+        return f'<tr><td colspan="5">{tr("No playlist cycle data yet.")}</td></tr>'
     rows = []
     for playlist in cycle.playlists:
         write_tone: BadgeTone
         if playlist.partial_added_count:
-            result = status_badge("Degraded — additions only", tone="warning")
-            items = "partial / unverified"
-            write = f"added {playlist.partial_added_count} (no removals)"
+            result = status_badge(tr("Degraded — additions only"), tone="warning")
+            items = tr("partial / unverified")
+            write = tr("added {count} (no removals)").format(count=playlist.partial_added_count)
             write_tone = "warning"
         elif playlist.blocked_source_ids:
             blocked = ", ".join(str(source_id) for source_id in playlist.blocked_source_ids)
-            result = status_badge(f"Preserved — blocked by {blocked}", tone="warning")
-            items = "not evaluated / unverified"
-            write = "preserved"
+            result = status_badge(
+                tr("Preserved — blocked by {sources}").format(sources=blocked), tone="warning"
+            )
+            items = tr("not evaluated / unverified")
+            write = tr("preserved")
             write_tone = "warning"
         else:
             result = (
-                status_badge("Success", tone="success")
+                status_badge(tr("Success"), tone="success")
                 if playlist.ok
-                else status_badge("Failed — see admin diagnostics", tone="danger")
+                else status_badge(tr("Failed — see admin diagnostics"), tone="danger")
             )
             applied = (
-                "unverified" if playlist.applied_count is None else str(playlist.applied_count)
+                tr("unverified") if playlist.applied_count is None else str(playlist.applied_count)
             )
-            items = f"{playlist.desired_count} desired / {applied} verified"
+            items = tr("{desired} desired / {applied} verified").format(
+                desired=playlist.desired_count, applied=applied
+            )
             write = (
-                "—" if playlist.wrote is None else ("updated" if playlist.wrote else "unchanged")
+                "—"
+                if playlist.wrote is None
+                else (tr("updated") if playlist.wrote else tr("unchanged"))
             )
             write_tone = (
                 "muted" if playlist.wrote is None else ("accent" if playlist.wrote else "success")
@@ -2347,7 +2372,7 @@ def _safe_playlist_rows(cycle: EngineCycleResult | None) -> str:
             f"<td><code>{html.escape(str(playlist.playlist_id))}</code></td>"
             f"<td>{result}</td>"
             f"<td>{_format_optional_time(playlist.last_success_at)}</td>"
-            f"<td>{items}</td>"
+            f"<td>{html.escape(items)}</td>"
             f"<td>{status_badge(write, tone=write_tone)}</td>"
             "</tr>"
         )

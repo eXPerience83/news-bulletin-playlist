@@ -11,7 +11,7 @@ from news_bulletin_playlist.engine import (
 )
 from news_bulletin_playlist.models import PlaylistId, SourceId
 from news_bulletin_playlist.spotify.auth import AuthorizationState
-from news_bulletin_playlist.web_ui import status_badge, web_theme
+from news_bulletin_playlist.web_ui import status_badge, web_preferences
 
 NOW = datetime(2026, 9, 22, 20, 0, tzinfo=UTC)
 SECRET = "public-page-secret-sentinel"
@@ -109,7 +109,7 @@ def test_public_theme_preferences_are_allowlisted_and_request_scoped() -> None:
         ("news_playlist_theme=invalid", "System", "prefers-color-scheme: light"),
         (None, "System", "prefers-color-scheme: light"),
     ):
-        with web_theme(cookie):
+        with web_preferences(cookie):
             body = _safe_operational_status_page(
                 ready=True, spotify_state=None, status=None
             ).decode()
@@ -121,3 +121,30 @@ def test_public_theme_preferences_are_allowlisted_and_request_scoped() -> None:
                 assert "prefers-color-scheme: light" not in body
     body = _safe_operational_status_page(ready=True, spotify_state=None, status=None).decode()
     assert "Theme: System" in body
+
+
+def test_spanish_public_status_keeps_ids_and_failure_details_safe() -> None:
+    with web_preferences("news_playlist_language=es; news_playlist_theme=green"):
+        body = _safe_operational_status_page(
+            ready=True,
+            spotify_state=AuthorizationState.CONNECTED,
+            status=_failed_status(),
+            inspection_hold=True,
+        ).decode()
+        assert '<html lang="es">' in body
+        assert "Tus listas de noticias, siempre al día." in body
+        assert "Tema: Oscuro verde" in body
+        assert "Idioma: Español" in body
+        assert "Modo de inspección activo:" in body
+        assert "Escrituras en Spotify suspendidas" in body
+        assert "Error — consulta los diagnósticos" in body
+        assert "<code>rne</code>" in body
+        assert "<code>spain_spanish_news</code>" in body
+        assert SECRET not in body
+    for cookie in (None, "news_playlist_language=unknown"):
+        with web_preferences(cookie):
+            body = _safe_operational_status_page(
+                ready=True, spotify_state=None, status=None
+            ).decode()
+            assert '<html lang="en">' in body
+            assert "Language: English" in body
