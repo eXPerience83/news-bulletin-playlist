@@ -837,9 +837,9 @@ def _custom_draft_card(
     referenced = any(playlist.template_id == draft.id for playlist in managed) or (
         provisioning_intent is not None and provisioning_intent.template_id == draft.id
     )
+    delete_note = tr("Cannot delete while a managed playlist or pending creation uses this draft.")
     delete_control = (
-        '<p class="muted">Cannot delete while a managed playlist or pending creation uses '
-        "this draft.</p>"
+        f'<p class="muted"{language}>{html.escape(delete_note)}</p>'
         if referenced
         else f"""
 <form method="post" action="/admin/playlists/templates/delete">
@@ -879,14 +879,23 @@ def _custom_draft_card(
         source_fields = "".join(
             _hidden_input("source_id", str(source_id)) for source_id in draft.default_source_ids
         )
+        confirm_new = tr(
+            "I confirm that this creates a NEW Spotify playlist. It will NOT recover or "
+            "overwrite the original Spotify destination."
+        )
         imported_confirmation = (
-            '<label><input type="checkbox" name="confirm_imported_new" value="1" required>'
-            "I confirm that this creates a NEW Spotify playlist. It will NOT recover "
-            "or overwrite the original Spotify destination.</label>"
+            f"<label{language}>"
+            '<input type="checkbox" name="confirm_imported_new" value="1" required>'
+            f"{html.escape(confirm_new)}</label>"
             if draft.portable_metadata is not None
             else ""
         )
         publish_label = tr("Create Spotify playlist from draft")
+        publish_note = tr(
+            "Creates a public Spotify playlist with initial project attribution; attempts to "
+            "upload the selected cover once. Later image changes require the separate Apply "
+            "Spotify metadata & cover action."
+        )
         publish = f"""
 <form method="post" action="/admin/playlists/activate">
   {_hidden_input("csrf_token", csrf_token)}
@@ -898,9 +907,7 @@ def _custom_draft_card(
   {_hidden_input("max_duration_minutes", str(draft.max_duration_seconds // 60))}
   {source_fields}
   {imported_confirmation}
-  <p class="muted">Creates a public Spotify playlist with initial project attribution;
-     attempts to upload the selected cover once. Later image changes require
-     the separate Apply Spotify metadata &amp; cover action.</p>
+  <p class="muted"{language}>{html.escape(publish_note)}</p>
   <button class="button button-primary" type="submit"{language}>{publish_label}</button>
 </form>
 """
@@ -919,18 +926,22 @@ def _custom_draft_card(
         and spotify_connected
     ):
         relink_label = tr("Link existing Spotify playlist (paused)")
+        relink_id = tr("Existing Spotify playlist ID (22 characters; enter manually)")
+        relink_confirm = tr(
+            "I have checked this existing Spotify playlist ID. Verify ownership and matching "
+            "playlist name, then link it locally PAUSED. Do not create a new playlist or change "
+            "anything in Spotify."
+        )
         relink = f"""
 <form method="post" action="/admin/playlists/relink">
   {_hidden_input("csrf_token", csrf_token)}
   {_hidden_input("template_id", str(draft.id))}
-  <label>Existing Spotify playlist ID (22 characters; enter manually)
+  <label{language}>{html.escape(relink_id)}
     <input name="destination_id" pattern="[A-Za-z0-9]{{22}}"
            minlength="22" maxlength="22" required autocomplete="off">
   </label>
-  <label><input type="checkbox" name="confirm_existing" value="1" required>
-    I have checked this existing Spotify playlist ID. Verify ownership and
-    matching playlist name, then link it locally PAUSED. Do not create a new
-    playlist or change anything in Spotify.</label>
+  <label{language}><input type="checkbox" name="confirm_existing" value="1" required>
+    {html.escape(relink_confirm)}</label>
   <button class="button" type="submit"{language}>{relink_label}</button>
 </form>
 """
@@ -1014,17 +1025,25 @@ def _ordering_form(
         f"{html.escape(tr(name))}</option>"
         for value, name in options
     )
+    schema_note = tr(
+        "If selecting a non-inherited order, accept the forward-only overlay schema v11 change. "
+        "Older images require a compatible backup to roll back."
+    )
     acknowledgement = (
-        '<label><input type="checkbox" name="ack_schema" value="1"> '
-        "If selecting a non-inherited order, accept the forward-only overlay schema v11 "
-        "change. Older images require a compatible backup to roll back.</label>"
+        f'<label{language}><input type="checkbox" name="ack_schema" value="1"> '
+        f"{html.escape(schema_note)}</label>"
         if schema_version < PLAYLIST_ORDERING_SCHEMA_VERSION
         else ""
     )
     note = (
-        "Applies only to this managed playlist at its next authoritative reconciliation."
+        tr("Applies only to this managed playlist at its next authoritative reconciliation.")
         if kind == "managed"
-        else "Applies to future activation of this draft, not its existing managed playlist."
+        else tr("Applies to future activation of this draft, not its existing managed playlist.")
+    )
+    order_note = tr(
+        "One latest eligible unique bulletin per source, then newest remaining editions. The "
+        "episode cap still applies; incomplete catalogues cannot safely reorder existing items. "
+        "Disable shuffle and custom sorting in Spotify to hear this order."
     )
     action = (
         "/admin/playlists/ordering" if kind == "managed" else "/admin/playlists/templates/ordering"
@@ -1034,10 +1053,7 @@ def _ordering_form(
   {_hidden_input("csrf_token", csrf)}
   {_hidden_input("target_id", object_id)}
   <label{language}>{tr("Playback order")}<select name="ordering">{choices}</select></label>
-  <p class="muted">{note} One latest eligible unique bulletin per source, then newest
-  remaining editions. The episode cap still applies; incomplete catalogues cannot
-  safely reorder existing items. Disable shuffle and custom sorting in Spotify
-  to hear this order.</p>
+  <p class="muted"{language}>{html.escape(note)} {html.escape(order_note)}</p>
   {acknowledgement}
   <button class="button" type="submit"{language}>{tr("Save playback order")}</button>
 </form>
@@ -1061,10 +1077,12 @@ def _playlist_policy_fields(
     language = ' lang="es"' if current_language() == "es" else ""
     duration_minutes = duration_seconds // 60
     min_duration_minutes = min_duration_seconds // 60
+    precision = tr(
+        "Historical precision in seconds is preserved for each bound whose displayed minutes "
+        "are unchanged. Changing minutes sets an exact whole-minute bound."
+    )
     precision_note = (
-        '<p class="muted">Historical precision in seconds is preserved for each bound '
-        "whose displayed minutes are unchanged. "
-        "Changing minutes sets an exact whole-minute bound.</p>"
+        f'<p class="muted"{language}>{html.escape(precision)}</p>'
         if duration_seconds % 60 or min_duration_seconds % 60
         else ""
     )
@@ -1079,11 +1097,14 @@ def _playlist_policy_fields(
     )
     inactive_controls = ""
     if inactive_sources:
+        inactive = tr(
+            "Disabled sources contribute no episodes. They return automatically when "
+            "re-enabled. Keep checked to retain the assignment; uncheck to permanently "
+            "unassign."
+        )
         inactive_controls = (
             f"<fieldset><legend{language}>{tr('Inactive assignments')}</legend>"
-            '<p class="muted">Disabled sources contribute no episodes. They return automatically '
-            "when re-enabled. Keep checked to retain the assignment; uncheck to permanently "
-            "unassign.</p>"
+            f'<p class="muted"{language}>{html.escape(inactive)}</p>'
             + _source_checkboxes(
                 inactive_sources,
                 custom_source_ids=custom_source_ids,
@@ -1095,11 +1116,12 @@ def _playlist_policy_fields(
         if enabled is False and not selected_source_ids.intersection(
             source.id for source in sources if source.enabled
         ):
-            inactive_controls += (
-                '<p class="warning">This playlist has no enabled sources and remains paused; '
-                "its Spotify destination is preserved. Enable an assigned source or select "
-                "another enabled source before activating it.</p>"
+            paused = tr(
+                "This playlist has no enabled sources and remains paused; its Spotify "
+                "destination is preserved. Enable an assigned source or select another enabled "
+                "source before activating it."
             )
+            inactive_controls += f'<p class="warning"{language}>{html.escape(paused)}</p>'
     enabled_control = ""
     if enabled is not None:
         checked = " checked" if enabled else ""
@@ -1107,6 +1129,7 @@ def _playlist_policy_fields(
             f'<label{language}><input type="checkbox" name="enabled" value="1"{checked}> '
             f"{tr('Active')}</label>"
         )
+    range_note = tr("Episodes outside this inclusive range are omitted from this playlist only.")
     return f"""
     <label{language}>{tr("Name")}
       <input type="text" name="display_name" required maxlength="{MAX_PLAYLIST_NAME_LENGTH}"
@@ -1141,7 +1164,7 @@ def _playlist_policy_fields(
       </label>
     </div>
     {precision_note}
-    <p class="muted">Episodes outside this inclusive range are omitted from this playlist only.</p>
+    <p class="muted"{language}>{html.escape(range_note)}</p>
     <fieldset><legend{language}>{tr("Sources")}</legend>{source_controls}</fieldset>
     {inactive_controls}
     {enabled_control}
