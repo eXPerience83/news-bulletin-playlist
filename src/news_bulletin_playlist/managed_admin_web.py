@@ -435,6 +435,7 @@ def _managed_card(
     owner_catalog_editable: bool = False,
     inspection_hold: bool = False,
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     outcome = None
     if last_cycle is not None:
         outcome = next(
@@ -442,35 +443,39 @@ def _managed_card(
             None,
         )
     if outcome is None:
-        result = status_badge("No cycle data", tone="muted")
+        result = status_badge(tr("No cycle data"), tone="muted")
     elif outcome.ok:
-        result = status_badge("Success", tone="success")
+        result = status_badge(tr("Success"), tone="success")
     else:
-        result = status_badge("Failed — see Diagnostics", tone="danger")
+        result = status_badge(tr("Failed — see Diagnostics"), tone="danger")
     cycle_counts = ""
     if outcome is not None:
-        applied = str(outcome.applied_count) if outcome.applied_count is not None else "unknown"
-        cycle_counts = (
-            f'<p class="muted">Last cycle: applied {applied} · desired {outcome.desired_count}</p>'
+        applied = str(outcome.applied_count) if outcome.applied_count is not None else tr("unknown")
+        counts = tr("Last cycle: applied {applied} · desired {desired}").format(
+            applied=applied, desired=outcome.desired_count
         )
+        cycle_counts = f'<p class="muted"{language}>{html.escape(counts)}</p>'
     spotify_url = "https://open.spotify.com/playlist/" + urllib.parse.quote(
         playlist.destination.external_id,
         safe="",
     )
     status_label = (
-        status_badge("Active", tone="success")
+        status_badge(tr("Active"), tone="success")
         if playlist.enabled
-        else status_badge("Paused", tone="warning")
+        else status_badge(tr("Paused"), tone="warning")
     )
     if template_suspended_by_quarantine(catalog, state, playlist.template_id):
+        quarantine_note = tr(
+            "Reconciliation and administrative changes are blocked until the saved "
+            "template is repaired. The Spotify destination remains untouched."
+        )
         return f"""
 <article class="card playlist-card">
   <h3>{html.escape(playlist.display_name)}</h3>
-  <p>{status_badge("Suspended — invalid template", tone="danger")}</p>
-  <p>Reconciliation and administrative changes are blocked until the saved
-     template is repaired. The Spotify destination remains untouched.</p>
+  <p{language}>{status_badge(tr("Suspended — invalid template"), tone="danger")}</p>
+  <p{language}>{html.escape(quarantine_note)}</p>
   <p><a href="{html.escape(spotify_url, quote=True)}" target="_blank"
-        rel="noopener noreferrer">Open unchanged Spotify playlist</a></p>
+        rel="noopener noreferrer"{language}>{tr("Open unchanged Spotify playlist")}</a></p>
 </article>
 """
     fields = _playlist_policy_fields(
@@ -509,30 +514,35 @@ def _managed_card(
             '<p class="muted">Cover selection and uploads are locked during '
             "startup inspection. The existing Spotify cover is unchanged.</p>"
         )
+    policy_summary = tr("{sources} assigned sources · {hours} h retention · max {max} episodes")
+    policy_summary = policy_summary.format(
+        sources=len(playlist.source_ids), hours=playlist.retention_hours, max=playlist.max_episodes
+    )
+    order_label = tr(_ordering_label(playlist.ordering_override))
+    sync_note = tr("Spotify metadata/cover sync is independent from bulletin policy changes.")
     return f"""
 <article class="card playlist-card">
   <div class="card-head">
     {_cover_image(playlist.cover_id, playlist.display_name)}
     <div>
       <h3>{html.escape(playlist.display_name)}</h3>
-      <p>{status_label} {result}</p>
+      <p{language}>{status_label} {result}</p>
       <p><a href="{html.escape(spotify_url, quote=True)}" target="_blank"
-            rel="noopener noreferrer">Open in Spotify</a></p>
-      <p class="muted">{len(playlist.source_ids)} assigned sources ·
-         {playlist.retention_hours} h retention · max {playlist.max_episodes} episodes</p>
-      <p class="muted">Playback order: {_ordering_label(playlist.ordering_override)}</p>
+            rel="noopener noreferrer"{language}>{tr("Open in Spotify")}</a></p>
+      <p class="muted"{language}>{html.escape(policy_summary)}</p>
+      <p class="muted"{language}>{tr("Playback order")}: {html.escape(order_label)}</p>
       {cycle_counts}
     </div>
   </div>
   {portable_controls("managed", str(playlist.id), playlist.portable_id)}
   <details>
-    <summary>Edit playlist settings</summary>
+    <summary{language}>{tr("Edit playlist settings")}</summary>
   <form method="post" action="/admin/playlists/update">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
     {cover_control}
     {fields}
-    <button class="button" type="submit">Save playlist</button>
+    <button class="button" type="submit"{language}>{tr("Save playlist")}</button>
   </form>
   {upload_form}
   {
@@ -547,18 +557,18 @@ def _managed_card(
     }
   </details>
   <details>
-    <summary>Spotify management</summary>
-    <p class="muted">Spotify metadata/cover sync is independent from bulletin policy changes.</p>
+    <summary{language}>{tr("Spotify management")}</summary>
+    <p class="muted"{language}>{html.escape(sync_note)}</p>
   <form method="post" action="/admin/playlists/sync">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
-    <button class="button" type="submit">Apply Spotify metadata &amp; cover</button>
+    <button class="button" type="submit"{language}>{html.escape(tr("Apply Spotify metadata & cover"))}</button>
   </form>
   <form method="post" action="/admin/playlists/stop">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
-    <button class="button button-danger" type="submit">
-      Stop managing (keep Spotify playlist)
+    <button class="button button-danger" type="submit"{language}>
+      {tr("Stop managing (keep Spotify playlist)")}
     </button>
   </form>
   </details>
@@ -971,9 +981,11 @@ def _ordering_form(
     schema_version: int,
     inspection_hold: bool,
 ) -> str:
-    label = _ordering_label(current)
+    language = ' lang="es"' if current_language() == "es" else ""
+    label = tr(_ordering_label(current))
     if inspection_hold:
-        return f"<p>Playback order: {label}. Changes locked during startup inspection.</p>"
+        locked = tr("Playback order: {label}. Changes locked during startup inspection.")
+        return f"<p{language}>{html.escape(locked.format(label=label))}</p>"
     options = (
         ("inherit", "Default — newest edition first"),
         (OrderingPolicy.EDITION_AT_DESC.value, "Newest edition first"),
@@ -981,7 +993,8 @@ def _ordering_form(
     )
     selected = current.value if current is not None else "inherit"
     choices = "".join(
-        f'<option value="{value}"{" selected" if value == selected else ""}>{name}</option>'
+        f'<option value="{value}"{" selected" if value == selected else ""}>'
+        f'{html.escape(tr(name))}</option>'
         for value, name in options
     )
     acknowledgement = (
@@ -1003,13 +1016,13 @@ def _ordering_form(
 <form method="post" action="{action}">
   {_hidden_input("csrf_token", csrf)}
   {_hidden_input("target_id", object_id)}
-  <label>Playback order<select name="ordering">{choices}</select></label>
+  <label{language}>{tr("Playback order")}<select name="ordering">{choices}</select></label>
   <p class="muted">{note} One latest eligible unique bulletin per source, then newest
   remaining editions. The episode cap still applies; incomplete catalogues cannot
   safely reorder existing items. Disable shuffle and custom sorting in Spotify
   to hear this order.</p>
   {acknowledgement}
-  <button class="button" type="submit">Save playback order</button>
+  <button class="button" type="submit"{language}>{tr("Save playback order")}</button>
 </form>
 """
 
@@ -1028,6 +1041,7 @@ def _playlist_policy_fields(
 ) -> str:
     """Render the policy fields shared by existing playlists and activation templates."""
 
+    language = ' lang="es"' if current_language() == "es" else ""
     duration_minutes = duration_seconds // 60
     min_duration_minutes = min_duration_seconds // 60
     precision_note = (
@@ -1049,7 +1063,7 @@ def _playlist_policy_fields(
     inactive_controls = ""
     if inactive_sources:
         inactive_controls = (
-            "<fieldset><legend>Inactive assignments</legend>"
+            f'<fieldset><legend{language}>{tr("Inactive assignments")}</legend>'
             '<p class="muted">Disabled sources contribute no episodes. They return automatically '
             "when re-enabled. Keep checked to retain the assignment; uncheck to permanently "
             "unassign.</p>"
@@ -1073,14 +1087,15 @@ def _playlist_policy_fields(
     if enabled is not None:
         checked = " checked" if enabled else ""
         enabled_control = (
-            f'<label><input type="checkbox" name="enabled" value="1"{checked}> Active</label>'
+            f'<label{language}><input type="checkbox" name="enabled" value="1"{checked}> '
+            f'{tr("Active")}</label>'
         )
     return f"""
-    <label>Name
+    <label{language}>{tr("Name")}
       <input type="text" name="display_name" required maxlength="{MAX_PLAYLIST_NAME_LENGTH}"
              value="{html.escape(display_name, quote=True)}">
     </label>
-    <label>Description
+    <label{language}>{tr("Description")}
       <textarea name="description">{html.escape(description)}</textarea>
     </label>
     <p class="muted">The server allows {MAX_PLAYLIST_DESCRIPTION_LENGTH} Unicode characters
@@ -1099,18 +1114,18 @@ def _playlist_policy_fields(
       Saving this form does not update Spotify; a failed metadata sync does not mean it was applied.
     </p>
     <div class="duration-row">
-      <label>Minimum duration · minutes
+      <label{language}>{tr("Minimum duration · minutes")}
         <input type="number" name="min_duration_minutes" required min="0" step="1"
                value="{min_duration_minutes}">
       </label>
-      <label>Maximum duration · minutes
+      <label{language}>{tr("Maximum duration · minutes")}
         <input type="number" name="max_duration_minutes" required min="0" step="1"
                value="{duration_minutes}">
       </label>
     </div>
     {precision_note}
     <p class="muted">Episodes outside this inclusive range are omitted from this playlist only.</p>
-    <fieldset><legend>Sources</legend>{source_controls}</fieldset>
+    <fieldset><legend{language}>{tr("Sources")}</legend>{source_controls}</fieldset>
     {inactive_controls}
     {enabled_control}
 """
