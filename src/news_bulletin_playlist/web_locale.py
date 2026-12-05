@@ -41,10 +41,7 @@ _SPANISH = {
         "Gestiona qué listas se publican, qué emisoras alimentan cada una y la política "
         "de duración vigente."
     ),
-    (
-        "Inspect the broadcasters and Spotify-first news sources available to playlist "
-        "policies."
-    ): (
+    ("Inspect the broadcasters and Spotify-first news sources available to playlist policies."): (
         "Consulta las emisoras y fuentes de noticias de Spotify disponibles para las políticas "
         "de las listas."
     ),
