@@ -168,15 +168,16 @@ textarea:focus-visible {
 .shell {
   width: min(1180px, calc(100% - 2rem));
   margin: 0 auto;
-  padding: 1.1rem 0 4rem;
+  padding: 0.75rem 0 3rem;
 }
 
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  min-height: 4rem;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  min-height: 3rem;
 }
 
 .brand {
@@ -207,13 +208,13 @@ textarea:focus-visible {
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2rem;
+  gap: 1.25rem;
   align-items: end;
-  padding: clamp(2.7rem, 7vw, 5.8rem) 0 clamp(2rem, 5vw, 3.3rem);
+  padding: clamp(1rem, 2.5vw, 1.8rem) 0 1.25rem;
 }
 
 .eyebrow {
-  margin: 0 0 0.8rem;
+  margin: 0 0 0.45rem;
   color: var(--accent-strong);
   font-size: 0.77rem;
   font-weight: 800;
@@ -222,18 +223,18 @@ textarea:focus-visible {
 }
 
 .hero h1 {
-  max-width: 14ch;
+  max-width: 32ch;
   margin: 0;
-  font-size: clamp(2.8rem, 7vw, 5.7rem);
-  line-height: 0.94;
-  letter-spacing: -0.065em;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
 }
 
 .hero-copy {
   max-width: 43rem;
-  margin: 1.25rem 0 0;
+  margin: 0.65rem 0 0;
   color: var(--text-muted);
-  font-size: clamp(1rem, 2vw, 1.15rem);
+  font-size: 1rem;
 }
 
 .hero-actions {
@@ -293,8 +294,8 @@ textarea:focus-visible {
 }
 
 .summary-card {
-  min-height: 9rem;
-  padding: 1.05rem;
+  min-height: 7rem;
+  padding: 0.85rem;
 }
 
 .card-label {
@@ -307,20 +308,20 @@ textarea:focus-visible {
 }
 
 .card-value {
-  margin: 0.7rem 0 0;
+  margin: 0.5rem 0 0;
   font-size: 1.18rem;
   font-weight: 780;
   letter-spacing: -0.025em;
 }
 
 .card-meta {
-  margin: 0.55rem 0 0;
+  margin: 0.35rem 0 0;
   color: var(--text-muted);
   font-size: 0.84rem;
 }
 
 .section {
-  margin-top: 2.7rem;
+  margin-top: 1.7rem;
 }
 
 .section-head {
@@ -473,11 +474,11 @@ code {
   }
 
   .topbar {
-    min-height: 3.5rem;
+    min-height: 3rem;
   }
 
   .hero {
-    padding-top: 2.5rem;
+    padding-top: 1rem;
   }
 
   .summary-grid {
@@ -499,9 +500,9 @@ code {
 .theme-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: 0.5rem;
   justify-content: flex-end;
-  margin-top: 0.5rem;
+  margin-top: 0.35rem;
 }
 
 .theme-picker {
@@ -510,7 +511,17 @@ code {
 }
 
 .theme-picker summary {
+  min-height: 2.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
+}
+
+.theme-picker summary:hover {
+  background: var(--surface-hover);
 }
 
 .theme-picker summary:focus-visible {

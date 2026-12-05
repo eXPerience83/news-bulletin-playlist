@@ -9,30 +9,30 @@ _LOGIN_STYLES = """
 .login-shell {
   width: min(30rem, calc(100% - 1.25rem));
   margin: 0 auto;
-  padding: 1rem 0 4rem;
+  padding: 0.75rem 0 2rem;
 }
 
 .login-topbar {
-  min-height: 4rem;
+  min-height: 3rem;
 }
 
 .login-main {
-  padding-top: clamp(2.5rem, 10vw, 6.5rem);
+  padding-top: clamp(0.75rem, 2vw, 1.5rem);
 }
 
 .login-card {
-  padding: clamp(1.2rem, 5vw, 2rem);
+  padding: clamp(1rem, 3vw, 1.5rem);
 }
 
 .login-card h1 {
   margin: 0;
-  font-size: clamp(2.2rem, 7vw, 3.6rem);
-  line-height: 1;
-  letter-spacing: -0.055em;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
 }
 
 .login-card .hero-copy {
-  margin-bottom: 1.4rem;
+  margin-bottom: 0.8rem;
 }
 
 .login-card label {
@@ -58,7 +58,7 @@ _LOGIN_STYLES = """
   display: flex;
   align-items: center;
   gap: 0.8rem;
-  margin-top: 1.2rem;
+  margin-top: 0.85rem;
   flex-wrap: wrap;
 }
 
