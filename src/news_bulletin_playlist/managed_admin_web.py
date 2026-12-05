@@ -884,7 +884,7 @@ def _custom_draft_card(
             "overwrite the original Spotify destination."
         )
         imported_confirmation = (
-            f'<label{language}>'
+            f"<label{language}>"
             '<input type="checkbox" name="confirm_imported_new" value="1" required>'
             f"{html.escape(confirm_new)}</label>"
             if draft.portable_metadata is not None
