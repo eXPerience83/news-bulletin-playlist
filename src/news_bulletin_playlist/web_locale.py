@@ -191,6 +191,89 @@ _SPANISH = {
     ),
     "Create Spotify playlist from draft": "Crear lista en Spotify a partir del borrador",
     "Link existing Spotify playlist (paused)": "Vincular lista existente de Spotify (en pausa)",
+    "Cannot delete while a managed playlist or pending creation uses this draft.": (
+        "No se puede eliminar mientras una lista gestionada o una creación pendiente use este "
+        "borrador."
+    ),
+    (
+        "I confirm that this creates a NEW Spotify playlist. It will NOT recover or overwrite "
+        "the original Spotify destination."
+    ): (
+        "Confirmo que esto crea una NUEVA lista en Spotify. NO recuperará ni sobrescribirá el "
+        "destino original de Spotify."
+    ),
+    (
+        "Creates a public Spotify playlist with initial project attribution; attempts to upload "
+        "the selected cover once. Later image changes require the separate Apply Spotify "
+        "metadata & cover action."
+    ): (
+        "Crea una lista pública en Spotify con la atribución inicial del proyecto e intenta "
+        "subir la portada seleccionada una vez. Los cambios de imagen posteriores requieren la "
+        "acción independiente Aplicar metadatos y portada en Spotify."
+    ),
+    "Existing Spotify playlist ID (22 characters; enter manually)": (
+        "ID de la lista existente en Spotify (22 caracteres; introducir manualmente)"
+    ),
+    (
+        "I have checked this existing Spotify playlist ID. Verify ownership and matching "
+        "playlist name, then link it locally PAUSED. Do not create a new playlist or change "
+        "anything in Spotify."
+    ): (
+        "He comprobado el ID de esta lista existente en Spotify. Verifica la titularidad y que "
+        "coincida el nombre de la lista; después vincúlala localmente EN PAUSA. No crees una "
+        "lista nueva ni modifiques nada en Spotify."
+    ),
+    (
+        "If selecting a non-inherited order, accept the forward-only overlay schema v11 change. "
+        "Older images require a compatible backup to roll back."
+    ): (
+        "Si eliges un orden no heredado, acepta el cambio de esquema de configuración v11, que "
+        "solo permite avanzar. Para volver a imágenes anteriores se necesita una copia de "
+        "seguridad compatible."
+    ),
+    "Applies only to this managed playlist at its next authoritative reconciliation.": (
+        "Se aplica solo a esta lista gestionada en su próxima reconciliación autoritativa."
+    ),
+    "Applies to future activation of this draft, not its existing managed playlist.": (
+        "Se aplica a la futura activación de este borrador, no a su lista gestionada existente."
+    ),
+    (
+        "One latest eligible unique bulletin per source, then newest remaining editions. The "
+        "episode cap still applies; incomplete catalogues cannot safely reorder existing items. "
+        "Disable shuffle and custom sorting in Spotify to hear this order."
+    ): (
+        "Primero, un boletín único válido más reciente por emisora; después, las ediciones "
+        "restantes más recientes. Se mantiene el límite de episodios; los catálogos incompletos "
+        "no permiten reordenar con seguridad los elementos existentes. Desactiva la reproducción "
+        "aleatoria y la ordenación personalizada en Spotify para escuchar este orden."
+    ),
+    (
+        "Historical precision in seconds is preserved for each bound whose displayed minutes are "
+        "unchanged. Changing minutes sets an exact whole-minute bound."
+    ): (
+        "Se conserva la precisión histórica en segundos de cada límite cuyos minutos mostrados "
+        "no cambien. Si cambias los minutos, se establece un límite exacto en minutos enteros."
+    ),
+    (
+        "Disabled sources contribute no episodes. They return automatically when re-enabled. "
+        "Keep checked to retain the assignment; uncheck to permanently unassign."
+    ): (
+        "Las emisoras desactivadas no aportan episodios. Vuelven automáticamente al reactivarse. "
+        "Mantén la casilla marcada para conservar la asignación; desmárcala para eliminarla "
+        "permanentemente."
+    ),
+    (
+        "This playlist has no enabled sources and remains paused; its Spotify destination is "
+        "preserved. Enable an assigned source or select another enabled source before activating "
+        "it."
+    ): (
+        "Esta lista no tiene emisoras activadas y permanece en pausa; se conserva su destino de "
+        "Spotify. Activa una emisora asignada o selecciona otra emisora activa antes de activar "
+        "la lista."
+    ),
+    "Episodes outside this inclusive range are omitted from this playlist only.": (
+        "Los episodios fuera de este intervalo inclusivo se omiten únicamente de esta lista."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

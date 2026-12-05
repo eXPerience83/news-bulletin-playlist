@@ -400,6 +400,8 @@ def test_playlist_summary_shows_opt_in_order_and_last_cycle_counts(tmp_path: Pat
     assert '<summary lang="es">Editar configuración de la lista</summary>' in body
     assert "Guardar lista" in body
     assert "Guardar orden de reproducción" in body
+    assert "Desactiva la reproducción aleatoria y la ordenación personalizada" in body
+    assert "Los episodios fuera de este intervalo inclusivo" in body
     assert "Dejar de gestionar (conservar la lista en Spotify)" in body
     assert 'name="min_duration_minutes"' in body
     assert 'name="max_duration_minutes"' in body

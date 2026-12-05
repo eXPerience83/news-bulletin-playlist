@@ -22,6 +22,7 @@ from news_bulletin_playlist.managed_admin import (
     SpotifyPlaylistCreationUncertainError,
     render_spotify_description,
 )
+from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
 from news_bulletin_playlist.managed_provisioning import ProvisioningJournal, ProvisioningState
 from news_bulletin_playlist.managed_state import (
     PLAYLIST_ORDERING_SCHEMA_VERSION,
@@ -32,7 +33,9 @@ from news_bulletin_playlist.managed_state import (
 from news_bulletin_playlist.models import OrderingPolicy
 from news_bulletin_playlist.playlist_import import PlaylistImportService
 from news_bulletin_playlist.portable_playlists import PortableCoverLoader
+from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.client import SpotifyTransportError
+from news_bulletin_playlist.web_locale import web_locale
 
 EMPTY_CATALOG = BuiltInCatalog((), ())
 NEW_DESTINATION = "N" * 22
@@ -267,3 +270,31 @@ def test_draft_ordering_is_snapshotted_in_provisioning_and_recovered(tmp_path):
     assert runtime.playlists[0].ordering is OrderingPolicy.LATEST_PER_SOURCE_FIRST
     assert len(client.creates) == 1
     assert service.provisioning_journal.load() is None
+
+
+def test_spanish_imported_draft_confirmations_preserve_distinct_actions(tmp_path: Path) -> None:
+    client = FakeSpotify()
+    service, draft, _ = setup_import(tmp_path, client)
+    before = service.store.load_readonly()
+    with web_locale("es"):
+        body = render_managed_admin_page(
+            snapshot=service.snapshot(),
+            catalog=EMPTY_CATALOG,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="csrf",
+            last_cycle=None,
+            lan_mode=False,
+            state=before,
+        ).decode()
+    assert "Confirmo que esto crea una NUEVA lista en Spotify." in body
+    assert "NO recuperará ni sobrescribirá el destino original de Spotify." in body
+    assert "vincúlala localmente EN PAUSA." in body
+    assert "No crees una lista nueva ni modifiques nada en Spotify." in body
+    assert 'name="confirm_imported_new" value="1" required' in body
+    assert 'name="confirm_existing" value="1" required' in body
+    assert 'action="/admin/playlists/activate"' in body
+    assert 'action="/admin/playlists/relink"' in body
+    assert f'name="template_id" value="{draft.id}"' in body
+    assert not client.creates
+    assert not client.covers
+    assert service.store.load_readonly() == before
