@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from news_bulletin_playlist.diagnostics_runtime import _safe_operational_status_page
+from news_bulletin_playlist.diagnostics_runtime import (
+    _safe_operational_status_page,
+    _safe_playlist_rows,
+)
 from news_bulletin_playlist.engine import (
     EngineCycleResult,
     OperationalStatus,
@@ -158,3 +161,30 @@ def test_spanish_public_status_keeps_ids_and_failure_details_safe() -> None:
             ).decode()
             assert '<html lang="en">' in body
             assert "Language: English" in body
+
+
+def test_public_write_badges_distinguish_updates_from_no_changes() -> None:
+    for wrote, label, tone in (
+        (True, "updated", "accent"),
+        (False, "unchanged", "muted"),
+        (None, "—", "muted"),
+    ):
+        cycle = EngineCycleResult(
+            started_at=NOW,
+            finished_at=NOW,
+            ok=True,
+            sources=(),
+            playlists=(
+                PlaylistCycleOutcome(
+                    playlist_id=PlaylistId("test"),
+                    ok=True,
+                    desired_count=8,
+                    applied_count=8,
+                    wrote=wrote,
+                    last_success_at=NOW,
+                ),
+            ),
+        )
+        rows = _safe_playlist_rows(cycle)
+        assert f'class="badge badge-{tone}" role="status">{label}</span>' in rows
+        assert 'class="badge badge-success" role="status">Success</span>' in rows

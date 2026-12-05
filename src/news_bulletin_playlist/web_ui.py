@@ -116,21 +116,23 @@ WEB_UI_STYLES = """
   --surface-raised: #1b2030;
   --surface-hover: #22283a;
   --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-strong: #6c7890;
   --text: #f5f7fb;
-  --text-muted: #9ba4b5;
+  --text-muted: #b0b9cb;
   --accent: #8b7cff;
   --accent-strong: #a79cff;
-  --accent-soft: rgba(139, 124, 255, 0.16);
+  --accent-soft: #30284e;
   --success: #67d4e8;
-  --success-soft: rgba(103, 212, 232, 0.14);
+  --success-soft: #19343e;
   --warning: #f3b65d;
-  --warning-soft: rgba(243, 182, 93, 0.14);
+  --warning-soft: #3c3020;
   --danger: #ff758f;
-  --danger-soft: rgba(255, 117, 143, 0.14);
+  --danger-soft: #412634;
   --shadow: 0 22px 60px rgba(0, 0, 0, 0.28);
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --muted-soft: #293142;
+  --primary-text: #0d0e13;
 }
 
 * {
@@ -280,7 +282,7 @@ textarea:focus-visible {
 }
 
 .button:hover {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--accent-strong);
   background: var(--surface-hover);
   transform: translateY(-1px);
 }
@@ -288,7 +290,7 @@ textarea:focus-visible {
 .button-primary {
   border-color: transparent;
   background: var(--accent);
-  color: #0d0e13;
+  color: var(--primary-text);
 }
 
 .button-primary:hover {
@@ -411,7 +413,7 @@ td {
 
 th {
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.018);
+  background: var(--surface-raised);
   font-size: 0.73rem;
   font-weight: 760;
   letter-spacing: 0.055em;
@@ -423,7 +425,7 @@ tbody tr:last-child td {
 }
 
 tbody tr:hover td {
-  background: rgba(255, 255, 255, 0.018);
+  background: var(--surface-hover);
 }
 
 code {
@@ -453,32 +455,32 @@ code {
 }
 
 .badge-accent {
-  border-color: rgba(167, 156, 255, 0.25);
+  border-color: color-mix(in srgb, var(--accent-strong) 45%, transparent);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
 
 .badge-success {
-  border-color: rgba(103, 212, 232, 0.24);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
   background: var(--success-soft);
   color: var(--success);
 }
 
 .badge-warning {
-  border-color: rgba(243, 182, 93, 0.24);
+  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
   background: var(--warning-soft);
   color: var(--warning);
 }
 
 .badge-danger {
-  border-color: rgba(255, 117, 143, 0.24);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
   background: var(--danger-soft);
   color: var(--danger);
 }
 
 .badge-muted {
   border-color: var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--muted-soft);
   color: var(--text-muted);
 }
 
@@ -589,51 +591,56 @@ code {
 _LIGHT_STYLES = """
 :root {
   color-scheme: light;
-  --bg: #f5f6fa;
-  --bg-soft: #eceef5;
+  --bg: #f4f5f7;
+  --bg-soft: #e9edf1;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-hover: #f1f2f7;
-  --border: rgba(20, 24, 34, 0.09);
-  --border-strong: rgba(20, 24, 34, 0.16);
+  --surface-hover: #edf0f3;
+  --border: #d6dbe2;
+  --border-strong: #7a8492;
   --text: #171923;
-  --text-muted: #667085;
-  --accent: #6553ea;
-  --accent-strong: #5340d5;
-  --accent-soft: rgba(117, 100, 243, 0.11);
-  --success: #167c91;
-  --success-soft: rgba(22, 124, 145, 0.1);
-  --warning: #99620f;
-  --warning-soft: rgba(153, 98, 15, 0.1);
-  --danger: #c83d5d;
-  --danger-soft: rgba(200, 61, 93, 0.1);
-  --shadow: 0 18px 45px rgba(38, 43, 60, 0.08);
+  --text-muted: #4b5565;
+  --accent: #5945cf;
+  --accent-strong: #4935b5;
+  --accent-soft: #eeebff;
+  --success: #12683c;
+  --success-soft: #e5f4eb;
+  --warning: #80500c;
+  --warning-soft: #fff1db;
+  --danger: #a52645;
+  --danger-soft: #fce9ee;
+  --shadow: 0 6px 20px rgba(38, 43, 60, 0.06);
+  --muted-soft: #e9edf1;
+  --primary-text: #ffffff;
 }
 
 body {
-  background:
-    radial-gradient(circle at 12% 0%, rgba(117, 100, 243, 0.12), transparent 34rem),
-    radial-gradient(circle at 90% 12%, rgba(22, 124, 145, 0.06), transparent 28rem),
-    var(--bg);
-}
-
-.button-primary {
-  color: #ffffff;
+  background: var(--bg);
 }
 """
 
 _GREEN_STYLES = """
 :root {
-  --bg: #121212;
-  --bg-soft: #181818;
-  --surface: #181818;
-  --surface-raised: #242424;
-  --surface-hover: #303030;
-  --text: #ffffff;
-  --text-muted: #b3b3b3;
+  --bg: #101613;
+  --bg-soft: #131d17;
+  --surface: #17221c;
+  --surface-raised: #202e26;
+  --surface-hover: #2b3b31;
+  --text: #f1f8f3;
+  --text-muted: #b4c6ba;
   --accent: #1ed760;
   --accent-strong: #54e58e;
-  --accent-soft: rgba(30, 215, 96, 0.16);
+  --accent-soft: #193d28;
+  --border: #36473c;
+  --border-strong: #738c7c;
+  --success: #a4e6b2;
+  --success-soft: #244431;
+  --warning: #f3c078;
+  --warning-soft: #40331f;
+  --danger: #ff91a4;
+  --danger-soft: #442b33;
+  --muted-soft: #2c3b32;
+  --primary-text: #0d0e13;
 }
 
 body {
@@ -642,9 +649,6 @@ body {
     var(--bg);
 }
 
-.badge-accent {
-  border-color: rgba(84, 229, 142, 0.25);
-}
 """
 
 
