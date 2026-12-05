@@ -520,6 +520,7 @@ def _managed_card(
     )
     order_label = tr(_ordering_label(playlist.ordering_override))
     sync_note = tr("Spotify metadata/cover sync is independent from bulletin policy changes.")
+    sync_label = html.escape(tr("Apply Spotify metadata & cover"))
     return f"""
 <article class="card playlist-card">
   <div class="card-head">
@@ -562,7 +563,7 @@ def _managed_card(
   <form method="post" action="/admin/playlists/sync">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("playlist_id", str(playlist.id))}
-    <button class="button" type="submit"{language}>{html.escape(tr("Apply Spotify metadata & cover"))}</button>
+    <button class="button" type="submit"{language}>{sync_label}</button>
   </form>
   <form method="post" action="/admin/playlists/stop">
     {_hidden_input("csrf_token", csrf_token)}
