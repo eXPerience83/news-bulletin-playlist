@@ -147,6 +147,50 @@ _SPANISH = {
     "Playback order: {label}. Changes locked during startup inspection.": (
         "Orden de reproducción: {label}. Cambios bloqueados durante la inspección de inicio."
     ),
+    "Saved template": "Plantilla guardada",
+    "Connect Spotify before activation.": "Conecta Spotify antes de activar la lista.",
+    "Create Spotify playlist": "Crear lista en Spotify",
+    "Cover · choose a bundled design (or upload your own after saving the draft)": (
+        "Portada · elige un diseño incluido o sube el tuyo después de guardar el borrador"
+    ),
+    "Retention · hours": "Retención · horas",
+    "Maximum episodes": "Máximo de episodios",
+    "Languages · comma-separated tags (optional)": (
+        "Idiomas · etiquetas separadas por comas (opcional)"
+    ),
+    "Countries · comma-separated ISO codes (optional)": (
+        "Países · códigos ISO separados por comas (opcional)"
+    ),
+    "Hide draft from future activation choices": (
+        "Ocultar borrador de futuras opciones de activación"
+    ),
+    "Local draft only. No Spotify destination is created, changed or removed.": (
+        "Solo borrador local. No se crea, modifica ni elimina ningún destino de Spotify."
+    ),
+    "Create new playlist draft": "Crear borrador de lista",
+    "Save local draft": "Guardar borrador local",
+    "Hidden": "Oculto",
+    "Draft": "Borrador",
+    "Local ID": "ID local",
+    "Edit draft settings": "Editar configuración del borrador",
+    "Draft management and publishing": "Gestión y publicación del borrador",
+    "Delete local draft": "Eliminar borrador local",
+    "Save draft changes": "Guardar cambios del borrador",
+    "This draft already has a managed Spotify destination.": (
+        "Este borrador ya tiene un destino gestionado en Spotify."
+    ),
+    "Unhide and save this draft before publishing.": (
+        "Muestra y guarda este borrador antes de publicarlo."
+    ),
+    "Resolve pending Spotify creation first.": "Resuelve primero la creación pendiente en Spotify.",
+    "Enable or unassign inactive sources before publishing.": (
+        "Activa o desasigna las emisoras inactivas antes de publicar."
+    ),
+    "Connect Spotify before publishing this draft.": (
+        "Conecta Spotify antes de publicar este borrador."
+    ),
+    "Create Spotify playlist from draft": "Crear lista en Spotify a partir del borrador",
+    "Link existing Spotify playlist (paused)": "Vincular lista existente de Spotify (en pausa)",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

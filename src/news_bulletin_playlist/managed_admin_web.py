@@ -586,8 +586,10 @@ def _template_card(
     sources: tuple[SourceDefinition, ...],
     custom_source_ids: frozenset[SourceId],
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     disabled = "" if spotify_connected else " disabled"
-    hint = "" if spotify_connected else '<p class="muted">Connect Spotify before activation.</p>'
+    connect_hint = tr("Connect Spotify before activation.")
+    hint = "" if spotify_connected else f'<p class="muted"{language}>{connect_hint}</p>'
     fields = _playlist_policy_fields(
         display_name=template.display_name,
         description=template.description,
@@ -599,13 +601,14 @@ def _template_card(
         source_prefix=f"new-{template.id}",
         enabled=None,
     )
+    create_label = tr("Create Spotify playlist")
     return f"""
 <article class="card playlist-card">
   <div class="card-head">
     {_cover_image(template.cover_id, template.display_name)}
     <div>
       <h3>{html.escape(template.display_name)}</h3>
-      <p>{status_badge("Saved template", tone="muted")}</p>
+      <p{language}>{status_badge(tr("Saved template"), tone="muted")}</p>
       <p class="muted">Creates a Spotify playlist and uploads the bundled cover when permitted.</p>
     </div>
   </div>
@@ -615,7 +618,7 @@ def _template_card(
     {_hidden_input("cover_id", template.cover_id)}
     {fields}
     {hint}
-    <button class="button" type="submit"{disabled}>Create Spotify playlist</button>
+    <button class="button" type="submit"{disabled}{language}>{create_label}</button>
   </form>
 </article>
 """
@@ -718,6 +721,7 @@ def _custom_draft_fields(
     custom_source_ids: frozenset[SourceId],
     prefix: str,
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     if draft is None:
         name, description, low, high, selected = "", "", 0, 1800, set()
     else:
@@ -744,35 +748,38 @@ def _custom_draft_fields(
     hidden = ""
     if draft is not None:
         checked = " checked" if draft.hidden else ""
+        hide_label = tr("Hide draft from future activation choices")
         hidden = (
-            f'<label><input type="checkbox" name="hidden" value="1"{checked}>'
-            " Hide draft from future activation choices</label>"
+            f'<label{language}><input type="checkbox" name="hidden" value="1"{checked}>'
+            f" {hide_label}</label>"
         )
+    cover_label = tr("Cover · choose a bundled design (or upload your own after saving the draft)")
+    local_note = tr("Local draft only. No Spotify destination is created, changed or removed.")
     return f"""
 {policy}
-<label>Cover · choose a bundled design (or upload your own after saving the draft)
+<label{language}>{cover_label}
   <select name="cover_id">{covers}</select>
 </label>
 <div class="duration-row">
-  <label>Retention · hours
+  <label{language}>{tr("Retention · hours")}
     <input type="number" name="retention_hours" min="1" max="720" required
            value="{retention}">
   </label>
-  <label>Maximum episodes
+  <label{language}>{tr("Maximum episodes")}
     <input type="number" name="max_episodes" min="1" max="100" required
            value="{maximum}">
   </label>
 </div>
-<label>Languages · comma-separated tags (optional)
+<label{language}>{tr("Languages · comma-separated tags (optional)")}
   <input type="text" name="language_tags" placeholder="es-ES, en"
          value="{html.escape(languages, quote=True)}">
 </label>
-<label>Countries · comma-separated ISO codes (optional)
+<label{language}>{tr("Countries · comma-separated ISO codes (optional)")}
   <input type="text" name="country_codes" placeholder="ES, FR"
          value="{html.escape(countries, quote=True)}">
 </label>
 {hidden}
-<p class="muted">Local draft only. No Spotify destination is created, changed or removed.</p>
+<p class="muted"{language}>{local_note}</p>
 """
 
 
@@ -783,6 +790,7 @@ def _custom_draft_create_form(
     sources: tuple[SourceDefinition, ...],
     custom_source_ids: frozenset[SourceId],
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     fields = _custom_draft_fields(
         None,
         catalog=catalog,
@@ -792,11 +800,11 @@ def _custom_draft_create_form(
     )
     return f"""
 <details class="card playlist-card">
-  <summary>Create new playlist draft</summary>
+  <summary{language}>{tr("Create new playlist draft")}</summary>
   <form method="post" action="/admin/playlists/templates/create">
     {_hidden_input("csrf_token", csrf_token)}
     {fields}
-    <button class="button button-primary" type="submit">Save local draft</button>
+    <button class="button button-primary" type="submit"{language}>{tr("Save local draft")}</button>
   </form>
 </details>
 """
@@ -815,6 +823,7 @@ def _custom_draft_card(
     schema_version: int,
     inspection_hold: bool,
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     if draft.portable_metadata is not None:
         fields = ""
     else:
@@ -836,14 +845,14 @@ def _custom_draft_card(
 <form method="post" action="/admin/playlists/templates/delete">
   {_hidden_input("csrf_token", csrf_token)}
   {_hidden_input("template_id", str(draft.id))}
-  <button class="button button-danger" type="submit">Delete local draft</button>
+  <button class="button button-danger" type="submit"{language}>{tr("Delete local draft")}</button>
 </form>
 """
     )
     visibility = (
-        status_badge("Hidden", tone="warning")
+        status_badge(tr("Hidden"), tone="warning")
         if draft.hidden
-        else status_badge("Draft", tone="muted")
+        else status_badge(tr("Draft"), tone="muted")
     )
     selected_sources = tuple(source for source in sources if source.id in draft.default_source_ids)
     eligible_sources = len(selected_sources) == len(draft.default_source_ids) and (
@@ -852,15 +861,20 @@ def _custom_draft_card(
         else all(source.enabled for source in selected_sources)
     )
     if referenced:
-        publish = '<p class="muted">This draft already has a managed Spotify destination.</p>'
+        reason = tr("This draft already has a managed Spotify destination.")
+        publish = f'<p class="muted"{language}>{reason}</p>'
     elif draft.hidden:
-        publish = '<p class="muted">Unhide and save this draft before publishing.</p>'
+        reason = tr("Unhide and save this draft before publishing.")
+        publish = f'<p class="muted"{language}>{reason}</p>'
     elif provisioning_intent is not None:
-        publish = '<p class="muted">Resolve pending Spotify creation first.</p>'
+        reason = tr("Resolve pending Spotify creation first.")
+        publish = f'<p class="muted"{language}>{reason}</p>'
     elif not eligible_sources:
-        publish = '<p class="muted">Enable or unassign inactive sources before publishing.</p>'
+        reason = tr("Enable or unassign inactive sources before publishing.")
+        publish = f'<p class="muted"{language}>{reason}</p>'
     elif not spotify_connected:
-        publish = '<p class="muted">Connect Spotify before publishing this draft.</p>'
+        reason = tr("Connect Spotify before publishing this draft.")
+        publish = f'<p class="muted"{language}>{reason}</p>'
     else:
         source_fields = "".join(
             _hidden_input("source_id", str(source_id)) for source_id in draft.default_source_ids
@@ -872,6 +886,7 @@ def _custom_draft_card(
             if draft.portable_metadata is not None
             else ""
         )
+        publish_label = tr("Create Spotify playlist from draft")
         publish = f"""
 <form method="post" action="/admin/playlists/activate">
   {_hidden_input("csrf_token", csrf_token)}
@@ -886,7 +901,7 @@ def _custom_draft_card(
   <p class="muted">Creates a public Spotify playlist with initial project attribution;
      attempts to upload the selected cover once. Later image changes require
      the separate Apply Spotify metadata &amp; cover action.</p>
-  <button class="button button-primary" type="submit">Create Spotify playlist from draft</button>
+  <button class="button button-primary" type="submit"{language}>{publish_label}</button>
 </form>
 """
     upload_form = _owner_cover_upload_form(
@@ -903,6 +918,7 @@ def _custom_draft_card(
         and provisioning_intent is None
         and spotify_connected
     ):
+        relink_label = tr("Link existing Spotify playlist (paused)")
         relink = f"""
 <form method="post" action="/admin/playlists/relink">
   {_hidden_input("csrf_token", csrf_token)}
@@ -915,7 +931,7 @@ def _custom_draft_card(
     I have checked this existing Spotify playlist ID. Verify ownership and
     matching playlist name, then link it locally PAUSED. Do not create a new
     playlist or change anything in Spotify.</label>
-  <button class="button" type="submit">Link existing Spotify playlist (paused)</button>
+  <button class="button" type="submit"{language}>{relink_label}</button>
 </form>
 """
     editor = (
@@ -926,7 +942,7 @@ def _custom_draft_card(
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("template_id", str(draft.id))}
     {fields}
-    <button class="button" type="submit">Save draft changes</button>
+    <button class="button" type="submit"{language}>{tr("Save draft changes")}</button>
   </form>
 """
     )
@@ -936,13 +952,13 @@ def _custom_draft_card(
     {_cover_image(draft.cover_id, draft.display_name)}
     <div>
       <h3>{html.escape(draft.display_name)}</h3>
-      <p>{visibility}</p>
-      <p class="muted">Local ID: <code>{html.escape(str(draft.id))}</code></p>
+      <p{language}>{visibility}</p>
+      <p class="muted"{language}>{tr("Local ID")}: <code>{html.escape(str(draft.id))}</code></p>
     </div>
   </div>
   {portable_controls("draft", str(draft.id), draft.portable_id)}
   <details>
-    <summary>Edit draft settings</summary>
+    <summary{language}>{tr("Edit draft settings")}</summary>
   {editor}
   {
         _ordering_form(
@@ -957,7 +973,7 @@ def _custom_draft_card(
   {upload_form}
   </details>
   <details>
-    <summary>Draft management and publishing</summary>
+    <summary{language}>{tr("Draft management and publishing")}</summary>
   {publish}
   {relink}
   {delete_control}
