@@ -502,18 +502,20 @@ def _managed_card(
         if can_edit_cover and not inspection_hold
         else ""
     )
+    cover_label = tr("Selected cover (local only; apply to Spotify separately)")
     cover_control = (
-        "<label>Selected cover (local only; apply to Spotify separately)"
+        f"<label{language}>{cover_label}"
         f'<select name="cover_id">{_custom_cover_options(catalog, playlist.cover_id)}</select>'
         "</label>"
         if can_edit_cover and not inspection_hold
         else _hidden_input("cover_id", playlist.cover_id)
     )
     if can_edit_cover and inspection_hold:
-        cover_control += (
-            '<p class="muted">Cover selection and uploads are locked during '
-            "startup inspection. The existing Spotify cover is unchanged.</p>"
+        locked_cover = tr(
+            "Cover selection and uploads are locked during startup inspection. "
+            "The existing Spotify cover is unchanged."
         )
+        cover_control += f'<p class="muted"{language}>{html.escape(locked_cover)}</p>'
     policy_summary = tr("{sources} assigned sources · {hours} h retention · max {max} episodes")
     policy_summary = policy_summary.format(
         sources=len(playlist.source_ids), hours=playlist.retention_hours, max=playlist.max_episodes
@@ -1130,6 +1132,20 @@ def _playlist_policy_fields(
             f"{tr('Active')}</label>"
         )
     range_note = tr("Episodes outside this inclusive range are omitted from this playlist only.")
+    description_note = tr(
+        "The server allows {local_limit} Unicode characters in local descriptions. "
+        "To apply Spotify metadata with project attribution, use at most {spotify_limit} "
+        "characters. Longer descriptions stay saved locally; shorten them before syncing "
+        "metadata. Cover upload is independent."
+    ).format(
+        local_limit=MAX_PLAYLIST_DESCRIPTION_LENGTH,
+        spotify_limit=MAX_SPOTIFY_BASE_DESCRIPTION_LENGTH,
+    )
+    attribution_note = tr(
+        "The official app includes project attribution when Spotify metadata is explicitly "
+        "applied. Saving this form does not update Spotify; a failed metadata sync does not "
+        "mean it was applied."
+    )
     return f"""
     <label{language}>{tr("Name")}
       <input type="text" name="display_name" required maxlength="{MAX_PLAYLIST_NAME_LENGTH}"
@@ -1138,20 +1154,15 @@ def _playlist_policy_fields(
     <label{language}>{tr("Description")}
       <textarea name="description">{html.escape(description)}</textarea>
     </label>
-    <p class="muted">The server allows {MAX_PLAYLIST_DESCRIPTION_LENGTH} Unicode characters
-      in local descriptions.
-      To apply Spotify metadata with project attribution, use at most
-      {MAX_SPOTIFY_BASE_DESCRIPTION_LENGTH} characters. Longer descriptions stay saved locally;
-      shorten them before syncing metadata. Cover upload is independent.</p>
+    <p class="muted"{language}>{html.escape(description_note)}</p>
     <label class="attribution-indicator" for="attribution-{html.escape(source_prefix, quote=True)}">
       <input id="attribution-{html.escape(source_prefix, quote=True)}" type="checkbox"
              checked disabled
              aria-describedby="attribution-note-{html.escape(source_prefix, quote=True)}">
-      News Bulletin Playlist attribution enabled
+      <span{language}>{tr("News Bulletin Playlist attribution enabled")}</span>
     </label>
-    <p class="muted" id="attribution-note-{html.escape(source_prefix, quote=True)}">
-      The official app includes project attribution when Spotify metadata is explicitly applied.
-      Saving this form does not update Spotify; a failed metadata sync does not mean it was applied.
+    <p class="muted" id="attribution-note-{html.escape(source_prefix, quote=True)}"{language}>
+      {html.escape(attribution_note)}
     </p>
     <div class="duration-row">
       <label{language}>{tr("Minimum duration · minutes")}
@@ -1233,23 +1244,27 @@ def _source_label(source: SourceDefinition) -> str:
 def _owner_cover_upload_form(
     *, csrf_token: str, target_kind: str, target_id: str, active_on_spotify: bool
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     note = (
-        "This upload only changes the selected local cover. Apply Spotify metadata "
-        "&amp; cover separately to update the published playlist."
+        tr(
+            "This upload only changes the selected local cover. Apply Spotify metadata "
+            "& cover separately to update the published playlist."
+        )
         if active_on_spotify
-        else "This saves the custom image locally; it does not contact Spotify."
+        else tr("This saves the custom image locally; it does not contact Spotify.")
     )
+    upload_label = tr("Upload and select custom cover")
     return f"""
 <form method="post" action="/admin/owner-covers/upload"
       enctype="multipart/form-data">
   {_hidden_input("csrf_token", csrf_token)}
   {_hidden_input("target_kind", target_kind)}
   {_hidden_input("target_id", target_id)}
-  <label>My cover image · JPEG or PNG (max 2 MiB)
+  <label{language}>{tr("My cover image · JPEG or PNG (max 2 MiB)")}
     <input type="file" name="image" accept="image/jpeg,image/png" required>
   </label>
-  <p class="muted">{note}</p>
-  <button class="button" type="submit">Upload and select custom cover</button>
+  <p class="muted"{language}>{html.escape(note)}</p>
+  <button class="button" type="submit"{language}>{upload_label}</button>
 </form>
 """
 
