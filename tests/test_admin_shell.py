@@ -384,6 +384,31 @@ def test_playlist_summary_shows_opt_in_order_and_last_cycle_counts(tmp_path: Pat
     assert "<summary>Edit playlist settings</summary>" in body
     assert 'action="/admin/playlists/ordering"' in body
 
+    with web_preferences("news_playlist_language=es"):
+        body = render_managed_admin_page(
+            snapshot=snapshot,
+            state=state,
+            catalog=BUILTIN_CATALOG,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="csrf",
+            last_cycle=cycle,
+            lan_mode=False,
+        ).decode()
+    assert_valid_admin_html(body)
+    assert "Orden de reproducción: Último boletín válido de cada emisora primero" in body
+    assert "Último ciclo: aplicados 17 · deseados 17" in body
+    assert '<summary lang="es">Editar configuración de la lista</summary>' in body
+    assert "Guardar lista" in body
+    assert "Guardar orden de reproducción" in body
+    assert "Dejar de gestionar (conservar la lista en Spotify)" in body
+    assert 'name="min_duration_minutes"' in body
+    assert 'name="max_duration_minutes"' in body
+    assert 'name="source_id"' in body
+    for action in ("update", "ordering", "sync", "stop"):
+        assert f'action="/admin/playlists/{action}"' in body
+    assert 'name="csrf_token" value="csrf"' in body
+    assert 'href="https://open.spotify.com/playlist/admin-shell-destination"' in body
+
 
 def test_playlist_portability_controls_expose_only_v3() -> None:
     from news_bulletin_playlist.playlist_import_web import upload_page

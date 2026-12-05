@@ -104,6 +104,49 @@ _SPANISH = {
     "Available playlists": "Listas disponibles",
     "Import playlist ZIP": "Importar ZIP de lista",
     "Export playlists and configuration": "Exportar listas y configuración",
+    "No cycle data": "Sin datos del ciclo",
+    "Failed — see Diagnostics": "Error — consulta Diagnósticos",
+    "Active": "Activa",
+    "Paused": "En pausa",
+    "unknown": "desconocido",
+    "Last cycle: applied {applied} · desired {desired}": (
+        "Último ciclo: aplicados {applied} · deseados {desired}"
+    ),
+    "Suspended — invalid template": "Suspendida — plantilla no válida",
+    "Open unchanged Spotify playlist": "Abrir la lista de Spotify sin modificar",
+    "{sources} assigned sources · {hours} h retention · max {max} episodes": (
+        "{sources} emisoras asignadas · {hours} h de retención · máx. {max} episodios"
+    ),
+    "Playback order": "Orden de reproducción",
+    "Latest eligible bulletin per source first": "Último boletín válido de cada emisora primero",
+    "Newest edition first": "Edición más reciente primero",
+    "Default — newest edition first": "Predeterminado — edición más reciente primero",
+    "Open in Spotify": "Abrir en Spotify",
+    "Edit playlist settings": "Editar configuración de la lista",
+    "Spotify management": "Gestión de Spotify",
+    "Save playlist": "Guardar lista",
+    "Apply Spotify metadata & cover": "Aplicar metadatos y portada en Spotify",
+    "Stop managing (keep Spotify playlist)": "Dejar de gestionar (conservar la lista en Spotify)",
+    "Name": "Nombre",
+    "Description": "Descripción",
+    "Minimum duration · minutes": "Duración mínima · minutos",
+    "Maximum duration · minutes": "Duración máxima · minutos",
+    "Inactive assignments": "Asignaciones inactivas",
+    "Save playback order": "Guardar orden de reproducción",
+    (
+        "Reconciliation and administrative changes are blocked until the saved "
+        "template is repaired. The Spotify destination remains untouched."
+    ): (
+        "La reconciliación y los cambios de administración están bloqueados hasta reparar "
+        "la plantilla guardada. El destino de Spotify permanece intacto."
+    ),
+    "Spotify metadata/cover sync is independent from bulletin policy changes.": (
+        "La sincronización de metadatos y portada de Spotify es independiente de los "
+        "cambios en la política de boletines."
+    ),
+    "Playback order: {label}. Changes locked during startup inspection.": (
+        "Orden de reproducción: {label}. Cambios bloqueados durante la inspección de inicio."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
