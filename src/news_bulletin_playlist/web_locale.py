@@ -110,6 +110,10 @@ _SPANISH = {
     "Next run": "Próxima ejecución",
     "Last cycle": "Último ciclo",
     "Started {start} · ended {end}": "Inicio {start} · fin {end}",
+    "Skip to main content": "Saltar al contenido principal",
+    "Scroll horizontally if needed to see all columns.": (
+        "Desplázate horizontalmente si es necesario para ver todas las columnas."
+    ),
     "Collection": "Recopilación",
     "Public-safe source health and catalogue freshness.": (
         "Estado de las emisoras y actualización del catálogo, sin datos sensibles."

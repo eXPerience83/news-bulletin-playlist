@@ -165,6 +165,22 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 10;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 .shell {
   width: min(1180px, calc(100% - 2rem));
   margin: 0 auto;
@@ -350,6 +366,33 @@ textarea:focus-visible {
 
 .table-scroll {
   overflow-x: auto;
+}
+
+.table-scroll-hint {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.public-table-scroll:focus-visible {
+  outline: 3px solid var(--accent-strong);
+  outline-offset: -3px;
+}
+
+.public-table-scroll table {
+  min-width: 42rem;
+}
+
+.public-table-scroll th,
+.public-table-scroll td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.public-table-scroll th {
+  font-size: 0.8rem;
 }
 
 table {

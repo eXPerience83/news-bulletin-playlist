@@ -63,7 +63,8 @@ def test_public_status_uses_modern_read_only_shell() -> None:
         build_revision="test-build",
     ).decode()
 
-    assert '<main id="main-content">' in payload
+    assert '<main id="main-content" tabindex="-1">' in payload
+    assert '<a class="skip-link" href="#main-content">Skip to main content</a>' in payload
     assert 'class="hero"' in payload
     assert 'class="summary-grid"' in payload
     assert 'aria-labelledby="sources-heading"' in payload
@@ -86,6 +87,12 @@ def test_public_status_keeps_failure_details_sanitized() -> None:
     ).decode()
 
     assert "Cycle needs attention" in payload
+    for name in ("sources", "playlists"):
+        assert f'<table aria-labelledby="{name}-heading">' in payload
+        assert f'aria-describedby="{name}-scroll-hint"' in payload
+        assert f'id="{name}-scroll-hint"' in payload
+    assert payload.count('role="region" tabindex="0"') == 2
+    assert payload.count("Scroll horizontally if needed to see all columns.") == 2
     assert "Failed — see admin diagnostics" in payload
     assert "<code>rne</code>" in payload
     assert "<code>spain_spanish_news</code>" in payload
@@ -133,6 +140,9 @@ def test_spanish_public_status_keeps_ids_and_failure_details_safe() -> None:
         ).decode()
         assert '<html lang="es">' in body
         assert "Tus listas de noticias, siempre al día." in body
+        assert "Saltar al contenido principal" in body
+        hint = "Desplázate horizontalmente si es necesario para ver todas las columnas."
+        assert body.count(hint) == 2
         assert "Tema: Oscuro verde" in body
         assert "Idioma: Español" in body
         assert "Modo de inspección activo:" in body

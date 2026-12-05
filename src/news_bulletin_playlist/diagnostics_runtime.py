@@ -2184,6 +2184,7 @@ def _safe_operational_status_page(
 </head>
 <body>
   <div class="shell">
+    <a class="skip-link" href="#main-content">{tr("Skip to main content")}</a>
     <header class="topbar">
       <a class="brand" href="/" aria-label="{tr("News Bulletin Playlists status")}">
         <span class="brand-mark" aria-hidden="true">NB</span>
@@ -2193,7 +2194,7 @@ def _safe_operational_status_page(
     </header>
     {render_preferences("status")}
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
       <section class="hero" aria-labelledby="page-title">
         <div>
           <p class="eyebrow">{tr("Live operational status")}</p>
@@ -2246,8 +2247,12 @@ def _safe_operational_status_page(
           <p class="section-note">{tr("Public-safe source health and catalogue freshness.")}</p>
         </div>
         <div class="card table-card">
-          <div class="table-scroll">
-            <table>
+          <p class="table-scroll-hint" id="sources-scroll-hint">
+            {tr("Scroll horizontally if needed to see all columns.")}
+          </p>
+          <div class="table-scroll public-table-scroll" role="region" tabindex="0"
+               aria-labelledby="sources-heading" aria-describedby="sources-scroll-hint">
+            <table aria-labelledby="sources-heading">
               <thead>
                 <tr>
                   <th scope="col">{tr("Source")}</th>
@@ -2272,8 +2277,12 @@ def _safe_operational_status_page(
           <p class="section-note">{publishing_note}</p>
         </div>
         <div class="card table-card">
-          <div class="table-scroll">
-            <table>
+          <p class="table-scroll-hint" id="playlists-scroll-hint">
+            {tr("Scroll horizontally if needed to see all columns.")}
+          </p>
+          <div class="table-scroll public-table-scroll" role="region" tabindex="0"
+               aria-labelledby="playlists-heading" aria-describedby="playlists-scroll-hint">
+            <table aria-labelledby="playlists-heading">
               <thead>
                 <tr>
                   <th scope="col">{tr("Playlist")}</th>
