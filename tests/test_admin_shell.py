@@ -584,3 +584,41 @@ def test_spanish_admin_hold_preserves_safety_warning(tmp_path: Path) -> None:
     assert "ninguna escritura en Spotify." in body
     assert 'action="/admin/spotify/connect"' in body
     assert 'name="csrf_token" value="csrf"' in body
+
+
+def test_spanish_draft_controls_keep_local_and_spotify_actions_separate(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    draft = service.create_local_template(
+        display_name="My international briefs",
+        description="Curated headlines",
+        cover_id="international_english_news",
+        source_ids=(SourceId("cnn"),),
+        retention_hours=48,
+        max_episodes=25,
+        min_duration_minutes=0,
+        max_duration_minutes=30,
+    )
+    before = service.store.load()
+    with web_preferences("news_playlist_language=es"):
+        body = render_managed_admin_page(
+            snapshot=service.snapshot(),
+            state=before,
+            catalog=BUILTIN_CATALOG,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="csrf",
+            last_cycle=None,
+            lan_mode=False,
+        ).decode()
+    assert_valid_admin_html(body)
+    assert "Crear borrador de lista" in body
+    assert "Guardar borrador local" in body
+    assert "Guardar cambios del borrador" in body
+    assert "Eliminar borrador local" in body
+    assert "Crear lista en Spotify a partir del borrador" in body
+    assert "Solo borrador local. No se crea, modifica ni elimina ningún destino de Spotify." in body
+    assert "My international briefs" in body
+    assert f'name="template_id" value="{draft.id}"' in body
+    for action in ("templates/create", "templates/update", "templates/delete", "activate"):
+        assert f'action="/admin/playlists/{action}"' in body
+    assert 'name="csrf_token" value="csrf"' in body
+    assert service.store.load() == before
