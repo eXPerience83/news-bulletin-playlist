@@ -66,9 +66,9 @@ _ADMIN_UI_STYLES = """
 }
 
 .admin-tab.is-active {
-  color: var(--text);
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
 }
 
 .page-head {

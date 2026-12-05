@@ -2373,9 +2373,7 @@ def _safe_playlist_rows(cycle: EngineCycleResult | None) -> str:
                 if playlist.wrote is None
                 else (tr("updated") if playlist.wrote else tr("unchanged"))
             )
-            write_tone = (
-                "muted" if playlist.wrote is None else ("accent" if playlist.wrote else "success")
-            )
+            write_tone = "accent" if playlist.wrote else "muted"
         rows.append(
             "<tr>"
             f"<td><code>{html.escape(str(playlist.playlist_id))}</code></td>"
