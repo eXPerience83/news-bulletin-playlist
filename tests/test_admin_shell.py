@@ -27,6 +27,7 @@ from news_bulletin_playlist.managed_state import ManagedStateStore
 from news_bulletin_playlist.models import OrderingPolicy, SourceId
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
+from news_bulletin_playlist.web_ui import web_preferences
 
 _PASSWORD = "long-enough-admin-password"
 _SECRET = "raw-provider-error-sentinel"
@@ -509,6 +510,18 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
         assert "Diagnósticos" in body
         assert "siguen en inglés" in body
         assert '<div lang="en">' in body
+        if path != "/admin/diagnostics":
+            assert '<div class="warning" lang="es">' in body
+            assert "nunca lo expongas a Internet." in body
+        expected_intro = {
+            "/admin/": "Gestiona qué listas se publican",
+            "/admin/sources": "Consulta las emisoras y fuentes de noticias",
+            "/admin/diagnostics": "Consulta los eventos operativos sin datos sensibles",
+        }
+        assert f'<p class="page-intro">{expected_intro[path]}' in body
+        if path == "/admin/":
+            assert "Volver a conectar Spotify" in body
+            assert 'id="active-playlists-heading" lang="es">Listas activas' in body
         assert_valid_admin_html(body)
 
     login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)
@@ -523,3 +536,26 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
     assert 'name="password"' in body
     _, body = _get(tmp_path, path="/admin/", service=service)
     assert '<html lang="en">' in body
+
+
+def test_spanish_admin_hold_preserves_safety_warning(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    with web_preferences("news_playlist_language=es"):
+        body = render_managed_admin_page(
+            snapshot=service.snapshot(),
+            state=service.store.load(),
+            catalog=BUILTIN_CATALOG,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="csrf",
+            last_cycle=None,
+            lan_mode=True,
+            inspection_hold=True,
+        ).decode()
+    assert_valid_admin_html(body)
+    assert 'role="alert" lang="es"' in body
+    assert "las escrituras en Spotify están suspendidas" in body
+    assert "El planificador está detenido" in body
+    assert "SHA-256 exacto" in body
+    assert "ninguna escritura en Spotify." in body
+    assert 'action="/admin/spotify/connect"' in body
+    assert 'name="csrf_token" value="csrf"' in body

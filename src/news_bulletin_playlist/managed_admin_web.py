@@ -37,6 +37,7 @@ from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists_web import portable_controls
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.authorization_display import authorization_state_label
+from news_bulletin_playlist.web_locale import current_language, tr
 from news_bulletin_playlist.web_ui import status_badge
 
 
@@ -155,11 +156,28 @@ def render_managed_admin_page(
         if owner_catalog_editable
         else ""
     )
-    spotify_action = "Reconnect Spotify" if spotify_connected else "Connect Spotify"
+    language = ' lang="es"' if current_language() == "es" else ""
+    spotify_action = tr("Reconnect Spotify") if spotify_connected else tr("Connect Spotify")
+    hold_heading = tr("Startup inspection hold: Spotify writes are suspended")
+    hold_message = tr(
+        "The original playlists and source policies can be inspected here. "
+        "The scheduler is not running, Admin write forms and OAuth callback are blocked, "
+        "and healthz only reports service health, not production readiness. "
+        "Release requires an exact v11 SHA-256 confirmation using the CLI "
+        "and a normal process restart. No Spotify write was authorized by migration."
+    )
+    quarantine_heading = tr("Custom playlist drafts require repair")
+    quarantine_message = tr(
+        "One or more saved local drafts are invalid. Their original data is "
+        "preserved; affected playlist destinations are suspended without "
+        "modifying Spotify. Other validated playlists remain available. "
+        "Back up /data/managed-state-v11.json and its associated data before "
+        "repairing this state."
+    )
     actions = f"""
 <form method="post" action="/admin/spotify/connect">
   {_hidden_input("csrf_token", csrf_token)}
-  <button class="button" type="submit">{html.escape(spotify_action)}</button>
+  <button class="button" type="submit"{language}>{html.escape(spotify_action)}</button>
 </form>
 """
     body = "".join(
@@ -168,25 +186,16 @@ def render_managed_admin_page(
             _message("notice", notice),
             _message("error", error),
             (
-                '<section class="warning" role="alert">'
-                "<h2>Startup inspection hold: Spotify writes are suspended</h2>"
-                "<p>The original playlists and source policies can be inspected here. "
-                "The scheduler is not running, Admin write forms and OAuth callback are blocked, "
-                "and healthz only reports service health, not production readiness. "
-                "Release requires an exact v11 SHA-256 confirmation using the CLI "
-                "and a normal process restart. No Spotify write was authorized by migration."
-                "</p></section>"
+                f'<section class="warning" role="alert"{language}>'
+                f"<h2>{html.escape(hold_heading)}</h2>"
+                f"<p>{html.escape(hold_message)}</p></section>"
                 if inspection_hold
                 else ""
             ),
             (
                 '<section class="warning" role="alert">'
-                "<h2>Custom playlist drafts require repair</h2>"
-                "<p>One or more saved local drafts are invalid. Their original data is "
-                "preserved; affected playlist destinations are suspended without "
-                "modifying Spotify. Other validated playlists remain available. "
-                "Back up /data/managed-state-v11.json and its associated data before "
-                "repairing this state.</p>"
+                f"<h2{language}>{html.escape(quarantine_heading)}</h2>"
+                f"<p{language}>{html.escape(quarantine_message)}</p>"
                 + _quarantine_repair_controls(
                     state=state,
                     catalog=catalog,
@@ -202,8 +211,8 @@ def render_managed_admin_page(
 <section class="section admin-section" aria-labelledby="active-playlists-heading">
   <div class="section-head">
     <div>
-      <p class="eyebrow">Published</p>
-      <h2 id="active-playlists-heading">Active playlists</h2>
+      <p class="eyebrow"{language}>{tr("Published")}</p>
+      <h2 id="active-playlists-heading"{language}>{tr("Active playlists")}</h2>
     </div>
     <p class="section-note">Spotify authorization: {html.escape(spotify_label)}</p>
   </div>
@@ -214,15 +223,15 @@ def render_managed_admin_page(
 <section class="section admin-section" aria-labelledby="custom-playlists-heading">
   <div class="section-head">
     <div>
-      <p class="eyebrow">Local drafts</p>
-      <h2 id="custom-playlists-heading">My playlists</h2>
+      <p class="eyebrow"{language}>{tr("Local drafts")}</p>
+      <h2 id="custom-playlists-heading"{language}>{tr("My playlists")}</h2>
     </div>
   </div>
   <p class="muted">Save and edit your own playlist templates here. Draft changes stay under
      /data and do not call Spotify. Publishing a draft will be a separate action.</p>
-  <p><a class="button" href="/admin/playlists/import">Import playlist ZIP</a></p>
+  <p><a class="button" href="/admin/playlists/import"{language}>{tr("Import playlist ZIP")}</a></p>
   <details>
-    <summary>Export playlists and configuration</summary>
+    <summary{language}>{tr("Export playlists and configuration")}</summary>
     <p><a class="button" href="/admin/playlists/export-all.zip">Export all ZIP v3</a>
        <a class="button"
           href="/admin/playlists/export-configuration.zip">Export configuration</a></p>
@@ -236,8 +245,8 @@ def render_managed_admin_page(
 </section>
 <section class="section admin-section" aria-labelledby="playlist-examples-heading">
   <div class="section-head"><div>
-    <p class="eyebrow">Not installed</p>
-    <h2 id="playlist-examples-heading">Playlist examples</h2>
+    <p class="eyebrow"{language}>{tr("Not installed")}</p>
+    <h2 id="playlist-examples-heading"{language}>{tr("Playlist examples")}</h2>
   </div></div>
   <p class="muted">Choose an example to create a local draft only. Sources must first be imported
      separately from their JSON presets. No Spotify destination is created.</p>
@@ -249,8 +258,8 @@ def render_managed_admin_page(
 <section class="section admin-section" aria-labelledby="available-playlists-heading">
   <div class="section-head">
     <div>
-      <p class="eyebrow">Templates</p>
-      <h2 id="available-playlists-heading">Available playlists</h2>
+      <p class="eyebrow"{language}>{tr("Templates")}</p>
+      <h2 id="available-playlists-heading"{language}>{tr("Available playlists")}</h2>
     </div>
   </div>
   <p class="muted">Review saved defaults before creating a Spotify playlist.</p>

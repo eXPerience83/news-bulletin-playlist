@@ -34,6 +34,79 @@ _SPANISH = {
         "La traducción al español está en curso. Algunos controles y mensajes de administración "
         "siguen en inglés."
     ),
+    (
+        "Manage which playlists are published, which sources feed each one and the current "
+        "duration policy."
+    ): (
+        "Gestiona qué listas se publican, qué emisoras alimentan cada una y la política "
+        "de duración vigente."
+    ),
+    (
+        "Inspect the broadcasters and Spotify-first news sources available to playlist "
+        "policies."
+    ): (
+        "Consulta las emisoras y fuentes de noticias de Spotify disponibles para las políticas "
+        "de las listas."
+    ),
+    (
+        "Inspect sanitized operational events, Spotify request aggregates and exportable "
+        "diagnostic evidence."
+    ): (
+        "Consulta los eventos operativos sin datos sensibles, las estadísticas de peticiones "
+        "a Spotify y las evidencias de diagnóstico exportables."
+    ),
+    "LAN development mode.": "Modo de desarrollo en red local.",
+    (
+        "Credentials and authenticated session traffic use local HTTP without TLS in this "
+        "deployment. Keep port 8788 only on a trusted private network and never expose it to the "
+        "Internet."
+    ): (
+        "En esta instalación, las credenciales y el tráfico de sesiones autenticadas usan HTTP "
+        "local sin TLS. Mantén el puerto 8788 únicamente en una red privada de confianza y "
+        "nunca lo expongas a Internet."
+    ),
+    "Connect Spotify": "Conectar Spotify",
+    "Reconnect Spotify": "Volver a conectar Spotify",
+    "Startup inspection hold: Spotify writes are suspended": (
+        "Inspección de inicio: las escrituras en Spotify están suspendidas"
+    ),
+    (
+        "The original playlists and source policies can be inspected here. "
+        "The scheduler is not running, Admin write forms and OAuth callback are blocked, "
+        "and healthz only reports service health, not production readiness. "
+        "Release requires an exact v11 SHA-256 confirmation using the CLI "
+        "and a normal process restart. No Spotify write was authorized by migration."
+    ): (
+        "Aquí puedes inspeccionar las listas originales y las políticas de las emisoras. "
+        "El planificador está detenido, los formularios de escritura de Administración y la "
+        "ruta de retorno de OAuth están bloqueados, y healthz solo indica la salud del servicio, "
+        "no que esté listo para producción. La liberación requiere confirmar el SHA-256 exacto de "
+        "v11 mediante CLI y reiniciar el proceso normalmente. La migración no ha autorizado "
+        "ninguna escritura en Spotify."
+    ),
+    "Custom playlist drafts require repair": "Hay borradores de listas que necesitan reparación",
+    (
+        "One or more saved local drafts are invalid. Their original data is "
+        "preserved; affected playlist destinations are suspended without "
+        "modifying Spotify. Other validated playlists remain available. "
+        "Back up /data/managed-state-v11.json and its associated data before "
+        "repairing this state."
+    ): (
+        "Uno o más borradores locales guardados no son válidos. Se conservan sus datos "
+        "originales; los destinos de las listas afectadas quedan suspendidos sin modificar "
+        "Spotify. Las demás listas validadas siguen disponibles. Haz una copia de seguridad "
+        "de /data/managed-state-v11.json y sus datos asociados antes de reparar este estado."
+    ),
+    "Published": "Publicadas",
+    "Active playlists": "Listas activas",
+    "Local drafts": "Borradores locales",
+    "My playlists": "Mis listas",
+    "Not installed": "No instaladas",
+    "Playlist examples": "Ejemplos de listas",
+    "Templates": "Plantillas",
+    "Available playlists": "Listas disponibles",
+    "Import playlist ZIP": "Importar ZIP de lista",
+    "Export playlists and configuration": "Exportar listas y configuración",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

@@ -360,6 +360,8 @@ def render_admin_shell(
     english = ' lang="en"' if partial else ""
     translated_title = tr(title)
     title_language = english if translated_title == title else ""
+    translated_intro = tr(intro)
+    intro_language = english if translated_intro == intro else ""
     actions = f'<div class="page-actions"{english}>{actions_html}</div>' if actions_html else ""
     body = f'<div lang="en">{body_html}</div>' if partial else body_html
     notice = tr(
@@ -411,7 +413,7 @@ def render_admin_shell(
         <div>
           <p class="eyebrow">{tr("Administration")}</p>
           <h1 id="page-title"{title_language}>{html.escape(translated_title)}</h1>
-          <p class="page-intro"{english}>{html.escape(intro)}</p>
+          <p class="page-intro"{intro_language}>{html.escape(translated_intro)}</p>
         </div>
         {actions}
       </section>
@@ -432,11 +434,16 @@ def render_admin_shell(
 def render_lan_warning() -> str:
     """Render the shared trusted-LAN warning for authenticated admin pages."""
 
-    return (
-        '<div class="warning"><strong>LAN development mode.</strong> '
+    language = ' lang="es"' if current_language() == "es" else ""
+    heading = tr("LAN development mode.")
+    warning = tr(
         "Credentials and authenticated session traffic use local HTTP without TLS in this "
         "deployment. Keep port 8788 only on a trusted private network and never expose it to the "
-        "Internet.</div>"
+        "Internet."
+    )
+    return (
+        f'<div class="warning"{language}><strong>{html.escape(heading)}</strong> '
+        f"{html.escape(warning)}</div>"
     )
 
 
