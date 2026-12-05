@@ -995,7 +995,7 @@ def _ordering_form(
     selected = current.value if current is not None else "inherit"
     choices = "".join(
         f'<option value="{value}"{" selected" if value == selected else ""}>'
-        f'{html.escape(tr(name))}</option>'
+        f"{html.escape(tr(name))}</option>"
         for value, name in options
     )
     acknowledgement = (
@@ -1064,7 +1064,7 @@ def _playlist_policy_fields(
     inactive_controls = ""
     if inactive_sources:
         inactive_controls = (
-            f'<fieldset><legend{language}>{tr("Inactive assignments")}</legend>'
+            f"<fieldset><legend{language}>{tr('Inactive assignments')}</legend>"
             '<p class="muted">Disabled sources contribute no episodes. They return automatically '
             "when re-enabled. Keep checked to retain the assignment; uncheck to permanently "
             "unassign.</p>"
@@ -1089,7 +1089,7 @@ def _playlist_policy_fields(
         checked = " checked" if enabled else ""
         enabled_control = (
             f'<label{language}><input type="checkbox" name="enabled" value="1"{checked}> '
-            f'{tr("Active")}</label>'
+            f"{tr('Active')}</label>"
         )
     return f"""
     <label{language}>{tr("Name")}
