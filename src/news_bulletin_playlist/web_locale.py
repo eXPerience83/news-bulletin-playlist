@@ -542,8 +542,8 @@ _SPANISH = {
         "selected. UUID comparison is calculated using those local IDs and configurations."
     ): (
         "Las decisiones sobre emisoras muestran la configuración local efectiva al seleccionar "
-        "Conservar configuración local (Keep local configuration). La comparación de UUID se "
-        "calcula con esos IDs y configuraciones locales."
+        "Conservar configuración local. La comparación de UUID se calcula con esos IDs y "
+        "configuraciones locales."
     ),
     "Complete imported playlist configuration and attribution": (
         "Configuración completa y atribución de la lista importada"
@@ -574,6 +574,12 @@ _SPANISH = {
     ),
     "Original template artwork attribution": "Atribución original de la portada de la plantilla",
     "Review complete ZIP v3 import": "Revisar importación ZIP v3 completa",
+    "Imported definition": "Definición importada",
+    "Conflict decision": "Decisión ante el conflicto",
+    "Keep local configuration": "Conservar configuración local",
+    "incoming": "entrante",
+    "local": "local",
+    "Not available": "No disponible",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
