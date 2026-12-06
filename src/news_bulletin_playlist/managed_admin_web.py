@@ -97,7 +97,7 @@ def render_managed_admin_page(
                 for template in snapshot.available_templates
             )
             or f'<p class="empty"{language}>'
-            f'{tr("No additional playlist templates are available.")}</p>'
+            f"{tr('No additional playlist templates are available.')}</p>"
         )
     custom_sources = frozenset(source.id for source in state.sources)
     drafts = (
