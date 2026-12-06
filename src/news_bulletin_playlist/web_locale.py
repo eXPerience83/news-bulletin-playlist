@@ -542,8 +542,8 @@ _SPANISH = {
         "selected. UUID comparison is calculated using those local IDs and configurations."
     ): (
         "Las decisiones sobre emisoras muestran la configuración local efectiva al seleccionar "
-        "Conservar configuración local. La comparación de UUID se calcula con esos IDs y "
-        "configuraciones locales."
+        "Conservar configuración local (Keep local configuration). La comparación de UUID se "
+        "calcula con esos IDs y configuraciones locales."
     ),
     "Complete imported playlist configuration and attribution": (
         "Configuración completa y atribución de la lista importada"

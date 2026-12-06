@@ -935,7 +935,7 @@ def test_spanish_v3_preview_preserves_confirmation_and_blocking(tmp_path, linked
             assert "crear una NUEVA lista en Spotify" in page
             assert "Emisora importada" in page
             assert "Comparación" in page
-            assert "Conservar configuración local" in page
+            assert "Conservar configuración local (Keep local configuration)" in page
             assert preview.reason in html.unescape(page)
             assert 'action="/admin/playlists/import/v3/apply"' in page
     assert_valid_admin_html(page)
