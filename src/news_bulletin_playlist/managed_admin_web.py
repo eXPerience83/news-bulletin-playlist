@@ -158,6 +158,14 @@ def render_managed_admin_page(
     )
     language = ' lang="es"' if current_language() == "es" else ""
     spotify_action = tr("Reconnect Spotify") if spotify_connected else tr("Connect Spotify")
+    configuration_note = tr(
+        "Configuration ZIP includes all owner templates, sources, playlists, drafts and "
+        "their artwork. It excludes Spotify destination links and operational history."
+    )
+    collection_note = tr(
+        "The collection contains managed playlists and drafts, not a complete installation "
+        "backup. Unreferenced owner templates and sources are not included."
+    )
     hold_heading = tr("Startup inspection hold: Spotify writes are suspended")
     hold_message = tr(
         "The original playlists and source policies can be inspected here. "
@@ -232,13 +240,12 @@ def render_managed_admin_page(
   <p><a class="button" href="/admin/playlists/import"{language}>{tr("Import playlist ZIP")}</a></p>
   <details>
     <summary{language}>{tr("Export playlists and configuration")}</summary>
-    <p><a class="button" href="/admin/playlists/export-all.zip">Export all ZIP v3</a>
-       <a class="button"
-          href="/admin/playlists/export-configuration.zip">Export configuration</a></p>
-    <p class="muted">Configuration ZIP includes all owner templates, sources, playlists, drafts
-       and their artwork. It excludes Spotify destination links and operational history.</p>
-    <p class="muted">The collection contains managed playlists and drafts, not a complete
-       installation backup. Unreferenced owner templates and sources are not included.</p>
+    <p><a class="button" href="/admin/playlists/export-all.zip"{language}>
+         {tr("Export all ZIP v3")}</a>
+       <a class="button" href="/admin/playlists/export-configuration.zip"{language}>
+         {tr("Export configuration")}</a></p>
+    <p class="muted"{language}>{html.escape(configuration_note)}</p>
+    <p class="muted"{language}>{html.escape(collection_note)}</p>
   </details>
   {new_draft}
   <div class="admin-grid">{drafts}</div>

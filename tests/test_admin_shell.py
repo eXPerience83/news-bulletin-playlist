@@ -428,6 +428,24 @@ def test_playlist_portability_controls_expose_only_v3() -> None:
         assert 'action="/admin/playlists/import/preview"' not in body
         assert body.count("required disabled") == (1 if held else 0)
 
+    with web_preferences("news_playlist_language=es"):
+        controls = portable_controls("managed", "test", "portable")
+        assert "Exportar ZIP v3 completo" in controls
+        assert "version=3" in controls and "version=2" not in controls
+        assert "Preparar identidad para exportación portable" in portable_controls(
+            "draft", "test", None
+        )
+        for held in (False, True):
+            body = upload_page("csrf", inspection_hold=held).decode()
+            assert_valid_admin_html(body)
+            assert "Importar ZIP v3 completo de lista" in body
+            assert "la vista previa es de solo lectura" in body
+            assert "Vista previa de ZIP v3" in body
+            assert 'action="/admin/playlists/import/v3/preview"' in body
+            assert 'name="csrf_token" value="csrf"' in body
+            assert body.count("required disabled") == (1 if held else 0)
+            assert ("las escrituras en Spotify están bloqueadas" in body) == held
+
 
 def test_theme_selection_is_browser_only_even_during_hold(tmp_path: Path) -> None:
     handler = _Handler(
@@ -614,6 +632,10 @@ def test_spanish_draft_controls_keep_local_and_spotify_actions_separate(tmp_path
     assert_valid_admin_html(body)
     assert "Crear borrador de lista" in body
     assert "Guardar borrador local" in body
+    assert "Exportar todo en ZIP v3" in body
+    assert "Exportar configuración" in body
+    assert "Excluye los vínculos a destinos de Spotify" in body
+    assert "no una copia de seguridad completa de la instalación" in body
     assert "Subir y seleccionar portada personalizada" in body
     assert "Guarda la imagen personalizada localmente; no contacta con Spotify." in body
     assert "Atribución a News Bulletin Playlist activada" in body
