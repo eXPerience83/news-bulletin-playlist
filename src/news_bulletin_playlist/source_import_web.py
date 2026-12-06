@@ -157,7 +157,7 @@ def render_source_import_rows(preview: SourceImportPreview) -> str:
                 for field in row.differences
             )
             differences = (
-                f'<ul>{changes}</ul><label{language}>{tr("Conflict decision")} '
+                f"<ul>{changes}</ul><label{language}>{tr('Conflict decision')} "
                 f'<select name="decision_{index}">'
                 f'<option value="cancel">{tr("Cancel import")}</option>'
                 f'<option value="keep_local">{tr("Keep local configuration")}</option>'
