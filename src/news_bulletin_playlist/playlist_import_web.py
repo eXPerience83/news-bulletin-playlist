@@ -73,9 +73,9 @@ def preview_page(preview: PlaylistImportPreview, preview_id: str, csrf: str) -> 
             "require restoring a compatible complete backup. A portable ZIP is not a production "
             "backup."
         ).format(schema=schema)
-        ack_label = tr(
-            "I accept the v{schema} compatibility and backup requirement."
-        ).format(schema=schema)
+        ack_label = tr("I accept the v{schema} compatibility and backup requirement.").format(
+            schema=schema
+        )
         ack = f"""<p class="notice"{language}>{esc(schema_note)}</p>
 <label{language}><input type="checkbox" name="ack_schema" value="1" required>
 {esc(ack_label)}</label>"""
@@ -265,9 +265,9 @@ def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: s
                 "images cannot read it and ZIP does not restore full production state. Confirm "
                 "this forward-only compatibility change before importing."
             ).format(schema=schema)
-            ack_label = tr(
-                "I accept the local schema v{schema} compatibility change."
-            ).format(schema=schema)
+            ack_label = tr("I accept the local schema v{schema} compatibility change.").format(
+                schema=schema
+            )
             acknowledgement = f"""<p class="notice"{language}>{esc(schema_note)}</p>
 <label{language}><input type="checkbox" name="ack_schema" value="1" required>
 {esc(ack_label)}</label>"""

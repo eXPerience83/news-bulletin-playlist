@@ -465,8 +465,7 @@ _SPANISH = {
         "Spotify, OAuth ni episodios."
     ),
     "Read-only comparison; apply is a separate local-only confirmation.": (
-        "Comparación de solo lectura; aplicar requiere una confirmación independiente y solo "
-        "local."
+        "Comparación de solo lectura; aplicar requiere una confirmación independiente y solo local."
     ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
