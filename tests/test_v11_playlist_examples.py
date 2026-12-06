@@ -201,3 +201,48 @@ def test_admin_html_and_csrf_without_spotify_oauth_or_scheduler(tmp_path: Path) 
     assert _response(accepted).status == HTTPStatus.SEE_OTHER
     assert service.snapshot().custom_templates
     assert service.store.load().playlists == ()
+
+
+def test_spanish_example_states_and_cover_options_are_read_only(tmp_path: Path) -> None:
+    from _html import assert_valid_admin_html
+
+    from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
+    from news_bulletin_playlist.spotify.auth import AuthorizationState
+    from news_bulletin_playlist.web_locale import web_locale
+
+    service = _service(tmp_path)
+    example = BUILTIN_CATALOG.playlist("international_spanish_news")
+
+    def render() -> str:
+        snapshot = service.snapshot()
+        before = (tmp_path / V11_OPERATIONAL_FILENAME).read_bytes()
+        with web_locale("es"):
+            body = render_managed_admin_page(
+                snapshot=snapshot,
+                catalog=service.store.catalog,
+                spotify_state=AuthorizationState.CONNECTED,
+                csrf_token="csrf",
+                last_cycle=None,
+                lan_mode=False,
+                state=service.store.load(),
+            ).decode()
+        assert_valid_admin_html(body)
+        assert (tmp_path / V11_OPERATIONAL_FILENAME).read_bytes() == before
+        assert example.display_name in body
+        assert 'action="/admin/playlists/templates/from-example"' in body
+        assert 'name="csrf_token" value="csrf"' in body
+        return body
+
+    missing = render()
+    assert "Descargar preajuste de emisora (JSON)" in missing
+    assert "Importa primero los preajustes de emisoras necesarios" in missing
+    assert "Crear borrador local a partir del ejemplo" in missing
+    assert 'type="submit" disabled lang="es"' in missing
+
+    service.store.install_owner_sources((_installed_source("cnn"),))
+    draft = service.create_from_example(example.id)
+    saved = render()
+    assert "Ya está guardado como borrador local." in saved
+    assert "Mi imagen subida" in saved
+    assert f'value="{draft.cover_id}" selected' in saved
+    assert service.store.load().playlists == ()
