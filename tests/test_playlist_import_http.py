@@ -554,3 +554,46 @@ def test_old_archives_rejected_by_v3_preview(tmp_path, version):
         status, _, body = post(server, cookie, document, token)
         assert status == 400 and b"Only playlist ZIP v3 is supported" in body
         assert _files(tmp_path) == before and not client.calls
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_spanish_zip_result_preserves_outcome_and_warning(linked: bool) -> None:
+    from news_bulletin_playlist.playlist_import import (
+        LinkedPlaylistImportResult,
+        PlaylistImportResult,
+    )
+    from news_bulletin_playlist.playlist_import_web import result_linked_page, result_page
+    from news_bulletin_playlist.web_locale import web_locale
+
+    with web_locale("es"):
+        if linked:
+            cancelled = result_linked_page(None).decode()
+            result = LinkedPlaylistImportResult("owner", "<draft>", 2)
+            normal = result_linked_page(result).decode()
+            recovered = result_linked_page(
+                LinkedPlaylistImportResult("owner", "<draft>", 2, recovered=True)
+            ).decode()
+            assert "Importación ZIP v3 sin conexión completada" in normal
+            assert "No se ha contactado con Spotify" in normal
+            assert "Plantilla del propietario" in normal
+            assert "No se ha reintentado a ciegas" in recovered
+        else:
+            cancelled = result_page(None).decode()
+            normal = result_page(PlaylistImportResult("<draft>", 2, True)).decode()
+            recovered = result_page(
+                PlaylistImportResult("<draft>", 2, True, recovered=True)
+            ).decode()
+            reused = result_page(PlaylistImportResult("<draft>", 0, False)).decode()
+            assert "Se ha creado el borrador local" in normal
+            assert "No se ha escrito configuración ni portada." in reused
+            assert "No se ha reintentado." in recovered
+            assert_valid_admin_html(reused)
+    for page in (cancelled, normal, recovered):
+        assert_valid_admin_html(page)
+        assert "Volver a las listas" in page
+    assert "No se ha instalado ninguna configuración." in cancelled
+    assert "Editar borrador local" not in cancelled
+    assert "Editar borrador local" in normal
+    assert "Comprueba el estado del almacenamiento." in recovered
+    assert "Comprueba el estado del almacenamiento." not in normal
+    assert "&lt;draft&gt;" in normal and "<draft>" not in normal
