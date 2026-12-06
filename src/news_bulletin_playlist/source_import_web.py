@@ -15,6 +15,7 @@ from news_bulletin_playlist.portable_sources import (
     UnsupportedPortableSource,
 )
 from news_bulletin_playlist.source_import import SourceImportPreview, SourceImportResult
+from news_bulletin_playlist.web_locale import current_language, tr
 
 MAX_SOURCE_IMPORT_MULTIPART_BYTES = MAX_SOURCE_DOCUMENT_BYTES + 8192
 
@@ -127,6 +128,7 @@ accept=".json,application/json" required></label>
 
 def render_source_import_rows(preview: SourceImportPreview) -> str:
     esc = html.escape
+    language = ' lang="es"' if current_language() == "es" else ""
     rows = []
     for index, row in enumerate(preview.rows):
         source = row.incoming
@@ -142,25 +144,34 @@ def render_source_import_rows(preview: SourceImportPreview) -> str:
                 if field.name not in {"id", "external_references"}
             )
             details = (
-                f"<details><summary>Imported definition</summary><dl>{definition}</dl></details>"
+                f"<details><summary{language}>{tr('Imported definition')}</summary>"
+                f"<dl>{definition}</dl></details>"
             )
         differences = ""
         if row.local is not None and row.differences:
+            incoming_label = f"<span{language}>{tr('incoming')}</span>"
+            local_label = f"<span{language}>{tr('local')}</span>"
             changes = "".join(
-                f"<li>{esc(field)}: incoming {esc(str(getattr(source, field)))}; "
-                f"local {esc(str(getattr(row.local, field)))}</li>"
+                f"<li>{esc(field)}: {incoming_label} {esc(str(getattr(source, field)))}; "
+                f"{local_label} {esc(str(getattr(row.local, field)))}</li>"
                 for field in row.differences
             )
             differences = (
-                f'<ul>{changes}</ul><label>Conflict decision <select name="decision_{index}">'
-                '<option value="cancel">Cancel import</option>'
-                '<option value="keep_local">Keep local configuration</option></select></label>'
+                f'<ul>{changes}</ul><label{language}>{tr("Conflict decision")} '
+                f'<select name="decision_{index}">'
+                f'<option value="cancel">{tr("Cancel import")}</option>'
+                f'<option value="keep_local">{tr("Keep local configuration")}</option>'
+                "</select></label>"
             )
+        local_id = (
+            f"<code>{esc(row.local_id)}</code>"
+            if row.local_id is not None
+            else f"<code{language}>{tr('Not available')}</code>"
+        )
         rows.append(
             f"<tr><td>{esc(source.display_name)}<br><code>{esc(source.id)}</code>{details}</td>"
             f"<td><code>{esc(row.spotify_show_id)}</code></td>"
-            f"<td>{esc(row.status)}{differences}</td><td><code>"
-            f"{esc(row.local_id) if row.local_id is not None else 'Not available'}</code></td></tr>"
+            f"<td>{esc(row.status)}{differences}</td><td>{local_id}</td></tr>"
         )
     return "".join(rows)
 

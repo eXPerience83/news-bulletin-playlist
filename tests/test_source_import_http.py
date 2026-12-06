@@ -233,14 +233,22 @@ def test_tampered_confirmation_does_not_install(installation, monkeypatch, chang
     assert _files(store.path.parent) == before
 
 
-def test_keep_local_conflict_and_cancel_are_explicit_no_ops(installation, monkeypatch):
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_keep_local_conflict_and_cancel_are_explicit_no_ops(installation, monkeypatch, language):
     server, cookie, store, service, client, state, page = installation
+    cookie += f"; news_playlist_language={language}"
     document = export_sources((replace(BUILTIN_CATALOG.sources[0], display_name="Foreign name"),))
     before = _files(store.path.parent)
     _guard(monkeypatch, service, server)
     status, _, body = _post(server, cookie, document, _csrf(page))
     assert status == 200
     assert b"conflict" in body and b"Foreign name" in body and b"Cadena SER" in body
+    assert_valid_admin_html(body.decode())
+    keep_local = "Conservar configuración local" if language == "es" else "Keep local configuration"
+    cancel = "Cancelar importación" if language == "es" else "Cancel import"
+    assert f'<option value="keep_local">{keep_local}</option>'.encode() in body
+    assert f'<option value="cancel">{cancel}</option>'.encode() in body
+    assert b'name="decision_0"' in body
     form = _form(body)
     form["decision_0"] = "keep_local"
     form.pop("ack_v8")
