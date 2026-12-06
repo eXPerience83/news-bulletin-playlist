@@ -335,6 +335,52 @@ _SPANISH = {
     ),
     "News Bulletin · Custom (default)": "News Bulletin · Personalizada (predeterminada)",
     "My uploaded image": "Mi imagen subida",
+    "Export all ZIP v3": "Exportar todo en ZIP v3",
+    "Export configuration": "Exportar configuración",
+    (
+        "Configuration ZIP includes all owner templates, sources, playlists, drafts and "
+        "their artwork. It excludes Spotify destination links and operational history."
+    ): (
+        "El ZIP de configuración incluye todas las plantillas, emisoras, listas y borradores "
+        "del propietario, con sus portadas. Excluye los vínculos a destinos de Spotify y el "
+        "historial operativo."
+    ),
+    (
+        "The collection contains managed playlists and drafts, not a complete installation "
+        "backup. Unreferenced owner templates and sources are not included."
+    ): (
+        "La colección contiene listas gestionadas y borradores, no una copia de seguridad "
+        "completa de la instalación. No incluye plantillas ni emisoras del propietario sin "
+        "referencias."
+    ),
+    "Prepare portable export identity": "Preparar identidad para exportación portable",
+    "Export complete ZIP v3": "Exportar ZIP v3 completo",
+    "Local draft import; no Spotify calls. Publishing later is a separate opt-in.": (
+        "Importación de borrador local, sin llamadas a Spotify. Publicar después requiere "
+        "una acción independiente y voluntaria."
+    ),
+    "Startup inspection hold is active. Playlist imports and Spotify writes are locked.": (
+        "La inspección de inicio está activa. Las importaciones de listas y las escrituras "
+        "en Spotify están bloqueadas."
+    ),
+    (
+        "Includes playback order and supports both linked and standalone drafts. "
+        "Maximum 2 MiB; preview is read-only."
+    ): (
+        "Incluye el orden de reproducción y admite borradores vinculados e independientes. "
+        "Máximo 2 MiB; la vista previa es de solo lectura."
+    ),
+    (
+        "ZIP v1/v2 exports require the previous compatible release for offline conversion. "
+        "Source JSON v1 and complete configuration ZIP are separate formats."
+    ): (
+        "Las exportaciones ZIP v1/v2 requieren la versión compatible anterior para convertirlas "
+        "sin conexión. El JSON v1 de emisoras y el ZIP de configuración completa son formatos "
+        "distintos."
+    ),
+    "Import complete playlist ZIP v3": "Importar ZIP v3 completo de lista",
+    "ZIP v3 package": "Paquete ZIP v3",
+    "Preview ZIP v3": "Vista previa de ZIP v3",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

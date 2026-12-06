@@ -4,19 +4,23 @@ import html
 import urllib.parse
 
 from news_bulletin_playlist.admin_web import render_admin_shell
+from news_bulletin_playlist.web_locale import current_language, tr
 
 
 def portable_controls(kind: str, object_id: str, identity: str | None) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     query = urllib.parse.urlencode({"kind": kind, "id": object_id})
     if not identity:
+        label = html.escape(tr("Prepare portable export identity"))
         return (
             f'<p><a class="button" href="/admin/playlists/portable/prepare?'
-            f'{html.escape(query, quote=True)}">Prepare portable export identity</a></p>'
+            f'{html.escape(query, quote=True)}"{language}>{label}</a></p>'
         )
     v3_query = urllib.parse.urlencode({"kind": kind, "id": object_id, "version": 3})
+    label = html.escape(tr("Export complete ZIP v3"))
     return (
         f'<p><a class="button" href="/admin/playlists/export.zip?'
-        f'{html.escape(v3_query, quote=True)}">Export complete ZIP v3</a></p>'
+        f'{html.escape(v3_query, quote=True)}"{language}>{label}</a></p>'
     )
 
 

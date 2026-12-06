@@ -17,32 +17,44 @@ from news_bulletin_playlist.playlist_import import (
 from news_bulletin_playlist.portable_playlist_metadata import exception_payload
 from news_bulletin_playlist.portable_playlists import canonical_json
 from news_bulletin_playlist.source_import_web import render_source_import_rows
+from news_bulletin_playlist.web_locale import current_language, tr
 
 
 def upload_page(csrf: str, *, inspection_hold: bool = False) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
+    hold_note = tr(
+        "Startup inspection hold is active. Playlist imports and Spotify writes are locked."
+    )
     notice = (
-        '<div class="notice" role="status">Startup inspection hold is active. '
-        "Playlist imports and Spotify writes are locked.</div>"
+        f'<div class="notice" role="status"{language}>{html.escape(hold_note)}</div>'
         if inspection_hold
         else ""
     )
+    upload_note = tr(
+        "Includes playback order and supports both linked and standalone drafts. "
+        "Maximum 2 MiB; preview is read-only."
+    )
+    legacy_note = tr(
+        "ZIP v1/v2 exports require the previous compatible release for offline conversion. "
+        "Source JSON v1 and complete configuration ZIP are separate formats."
+    )
+    preview_label = html.escape(tr("Preview ZIP v3"))
     disabled = " disabled" if inspection_hold else ""
     return render_admin_shell(
         title="Import playlist ZIP",
         active_tab="playlists",
         intro="Local draft import; no Spotify calls. Publishing later is a separate opt-in.",
         body_html=notice
-        + f'''<h2>Import complete playlist ZIP v3</h2>
-<p>Includes playback order and supports both linked and standalone drafts.
-Maximum 2 MiB; preview is read-only.</p>
+        + f'''<h2{language}>{tr("Import complete playlist ZIP v3")}</h2>
+<p{language}>{html.escape(upload_note)}</p>
 <form method="post" action="/admin/playlists/import/v3/preview" enctype="multipart/form-data">
 <input type="hidden" name="csrf_token" value="{html.escape(csrf, quote=True)}">
-<label>ZIP v3 package
+<label{language}>{tr("ZIP v3 package")}
 <input type="file" name="document" accept=".zip,application/zip" required{disabled}>
 </label>
-<button class="button button-primary" type="submit"{disabled}>Preview ZIP v3</button></form>
-<p>ZIP v1/v2 exports require the previous compatible release for offline conversion.
-Source JSON v1 and complete configuration ZIP are separate formats.</p>''',
+<button class="button button-primary" type="submit"{disabled}{language}>
+{preview_label}</button></form>
+<p{language}>{html.escape(legacy_note)}</p>''',
     )
 
 
