@@ -145,9 +145,7 @@ def result_page(result: PlaylistImportResult | None) -> bytes:
             "Save reported a durability error; readback confirms the complete state is "
             "present. No retry was attempted. Check storage health."
         )
-        warning = (
-            f'<p class="notice"{language}>{esc(warning_note)}</p>' if result.recovered else ""
-        )
+        warning = f'<p class="notice"{language}>{esc(warning_note)}</p>' if result.recovered else ""
         edit_label = tr("Edit local draft")
         body = (
             f"<h2{language}>{tr('Playlist import complete')}</h2>"
@@ -360,9 +358,7 @@ def result_linked_page(result: LinkedPlaylistImportResult | None) -> bytes:
             "owner inventory and current draft. No blind retry was performed. Inspect storage "
             "health."
         )
-        warning = (
-            f'<p class="notice"{language}>{esc(warning_note)}</p>' if result.recovered else ""
-        )
+        warning = f'<p class="notice"{language}>{esc(warning_note)}</p>' if result.recovered else ""
         spotify_note = tr(
             "Spotify was not contacted, created, linked or enabled. "
             "Review the local draft before any separate activation."
