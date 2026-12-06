@@ -515,6 +515,28 @@ _SPANISH = {
     "Owner configuration was imported offline; Spotify is unchanged.": (
         "La configuración del propietario se ha importado sin conexión; Spotify no ha cambiado."
     ),
+    "Ordered source IDs · one per line": "IDs de emisoras en orden · uno por línea",
+    "Countries · comma separated": "Países · separados por comas",
+    "Languages · comma separated": "Idiomas · separados por comas",
+    "Retention hours": "Horas de retención",
+    "Minimum seconds": "Mínimo de segundos",
+    "Maximum seconds": "Máximo de segundos",
+    "Duration exceptions · strict JSON": "Excepciones de duración · JSON estricto",
+    "Hide draft": "Ocultar borrador",
+    (
+        "Exact seconds and exception selectors are preserved. Removing a referenced source "
+        "requires explicitly editing its exceptions. Use the existing cover upload to replace "
+        "artwork. Imported origin observations and attribution remain recorded below."
+    ): (
+        "Se conservan los segundos exactos y los selectores de excepciones. Eliminar una "
+        "emisora referenciada requiere editar explícitamente sus excepciones. Usa la subida "
+        "de portadas existente para sustituir la imagen. Las observaciones de origen y la "
+        "atribución importadas siguen registradas a continuación."
+    ),
+    "Original provenance (inert, never activation instructions)": (
+        "Procedencia original (informativa, nunca instrucciones de activación)"
+    ),
+    "Save imported draft": "Guardar borrador importado",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

@@ -163,6 +163,7 @@ def result_page(result: PlaylistImportResult | None) -> bytes:
 
 
 def imported_draft_editor(draft: LocalPlaylistTemplate, csrf: str) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     esc = html.escape
     fields = "".join(
         f'<input type="hidden" name="{name}" value="{esc(value, quote=True)}">'
@@ -175,76 +176,78 @@ def imported_draft_editor(draft: LocalPlaylistTemplate, csrf: str) -> str:
     exceptions = json.dumps(
         [exception_payload(e) for e in draft.duration_exceptions], ensure_ascii=False, indent=2
     )
+    editor_note = tr(
+        "Exact seconds and exception selectors are preserved. Removing a referenced source "
+        "requires explicitly editing its exceptions. Use the existing cover upload to replace "
+        "artwork. Imported origin observations and attribution remain recorded below."
+    )
     return f'''<form method="post" action="/admin/playlists/imported/update">{fields}
-<label>Name
+<label{language}>{tr("Name")}
 <textarea name="display_name" maxlength="4096" required>
 {esc(draft.display_name)}</textarea></label>
-<label>Description
+<label{language}>{tr("Description")}
 <textarea
 name="description"
 maxlength="65536">
 {esc(draft.description)}</textarea>
 </label>
-<label>Ordered source IDs · one per line
+<label{language}>{tr("Ordered source IDs · one per line")}
 <textarea
 name="source_ids"
 required>{esc(chr(10).join(draft.default_source_ids))}</textarea>
 </label>
-<label>Countries · comma separated
+<label{language}>{tr("Countries · comma separated")}
 <input
 name="countries"
 value="{esc(",".join(draft.countries), quote=True)}">
 </label>
-<label>Languages · comma separated
+<label{language}>{tr("Languages · comma separated")}
 <input
 name="languages"
 value="{esc(",".join(draft.languages), quote=True)}">
 </label>
-<label>Retention hours
+<label{language}>{tr("Retention hours")}
 <input type="number"
 name="retention_hours" min="1"
 max="9223372036854775807"
 value="{draft.retention_hours}"
 required>
 </label>
-<label>Maximum episodes
+<label{language}>{tr("Maximum episodes")}
 <input type="number"
 name="max_episodes" min="1"
 max="9223372036854775807"
 value="{draft.max_episodes}"
 required>
 </label>
-<label>Minimum seconds
+<label{language}>{tr("Minimum seconds")}
 <input type="number"
 name="min_seconds" min="0"
 max="9223372036854775807"
 value="{draft.min_duration_seconds}"
 required>
 </label>
-<label>Maximum seconds
+<label{language}>{tr("Maximum seconds")}
 <input type="number"
 name="max_seconds" min="1"
 max="9223372036854775807"
 value="{draft.max_duration_seconds}"
 required>
 </label>
-<label>Duration exceptions · strict JSON
+<label{language}>{tr("Duration exceptions · strict JSON")}
 <textarea
 name="exceptions">{esc(exceptions)}</textarea>
 </label>
 <input type="hidden" name="cover_id" value="{esc(draft.cover_id, quote=True)}">
-<label>
+<label{language}>
 <input type="checkbox"
 name="hidden"
-value="1"{" checked" if draft.hidden else ""}>Hide draft</label>
-<p>Exact seconds and exception selectors are preserved. Removing a referenced source requires
-explicitly editing its exceptions.
-Use the existing cover upload to replace artwork.
-Imported origin observations and attribution remain recorded below.</p>
+value="1"{" checked" if draft.hidden else ""}>{tr("Hide draft")}</label>
+<p{language}>{esc(editor_note)}</p>
 <details>
-<summary>Original provenance (inert, never activation instructions)</summary>
+<summary{language}>{tr("Original provenance (inert, never activation instructions)")}</summary>
 <pre>{esc(draft.portable_metadata or "")}</pre></details>
-<button class="button" type="submit">Save imported draft</button></form>'''
+<button class="button" type="submit"{language}>{tr("Save imported draft")}</button></form>'''
 
 
 def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: str) -> bytes:

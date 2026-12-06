@@ -470,8 +470,18 @@ def test_browser_textarea_roundtrip_preserves_original_text(tmp_path, descriptio
             if tag == "textarea":
                 self.active = None
 
+    from news_bulletin_playlist.web_locale import web_locale
+
+    with web_locale("es"):
+        body = imported_draft_editor(draft, "csrf")
+    assert "IDs de emisoras en orden" in body
+    assert "JSON estricto" in body
+    assert "Se conservan los segundos exactos" in body
+    assert "Guardar borrador importado" in body
+    assert 'action="/admin/playlists/imported/update"' in body
+    assert 'name="csrf_token" value="csrf"' in body
     parser = Textareas()
-    parser.feed(imported_draft_editor(draft, "csrf"))
+    parser.feed(body)
     submitted = {}
     for field in ("display_name", "description"):
         # HTML parsing normalizes CR/LF, then removes one immediate leading LF in textarea.
