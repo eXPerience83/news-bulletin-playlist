@@ -899,6 +899,8 @@ def test_linked_import_rejects_legacy_v2_before_state_access(tmp_path, monkeypat
 
 @pytest.mark.parametrize("linked", [False, True])
 def test_spanish_v3_preview_preserves_confirmation_and_blocking(tmp_path, linked):
+    import html
+
     from news_bulletin_playlist.playlist_import_web import preview_linked_page, preview_page
     from news_bulletin_playlist.web_locale import web_locale
 
@@ -919,6 +921,10 @@ def test_spanish_v3_preview_preserves_confirmation_and_blocking(tmp_path, linked
             page = preview_linked_page(plan, "preview", "csrf").decode()
             blocked = preview_linked_page(replace(plan, blocked=True), "preview", "csrf").decode()
             assert "No se creará ni vinculará ningún destino de Spotify." in page
+            assert "Diferencias" in page
+            assert "bloquean toda la importación" in page
+            assert "Configuración exacta de la lista entrante" in page
+            assert plan.reason in html.unescape(page)
             assert 'action="/admin/playlists/import/v3/linked/apply"' in page
         else:
             preview = importer.preview(document)
@@ -927,6 +933,10 @@ def test_spanish_v3_preview_preserves_confirmation_and_blocking(tmp_path, linked
                 replace(preview, status="uuid_conflict"), "preview", "csrf"
             ).decode()
             assert "crear una NUEVA lista en Spotify" in page
+            assert "Emisora importada" in page
+            assert "Comparación" in page
+            assert "Conservar configuración local" in page
+            assert preview.reason in html.unescape(page)
             assert 'action="/admin/playlists/import/v3/apply"' in page
     assert_valid_admin_html(page)
     assert_valid_admin_html(blocked)

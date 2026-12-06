@@ -99,18 +99,24 @@ value="apply" type="submit"{language}>{tr("Apply import")}</button>"""
         "Publishing later requires explicit confirmation to create a NEW Spotify playlist. The "
         "original Spotify destination is never restored automatically."
     )
+    decision_note = tr(
+        "Source decisions below show the effective local configuration when Keep local is "
+        "selected. UUID comparison is calculated using those local IDs and configurations."
+    )
     body = f"""<h2>{esc(p["display_name"])}</h2><p>UUID: <code>{esc(p["portable_id"])}</code></p>
-<p>Result: {esc(preview.status)}. {esc(preview.reason)}</p>
+<p><span{language}>{tr("Result")}:</span> {esc(preview.status)}. {esc(preview.reason)}</p>
 <p{language}>{esc(preview_note)}</p>
 <details>
-<summary>Complete imported playlist configuration and attribution</summary>
+<summary{language}>
+{tr("Complete imported playlist configuration and attribution")}</summary>
 <pre>{details}</pre></details>
-<p>Source decisions below show the effective local configuration when Keep local is selected.
-UUID comparison is calculated using those local IDs and configurations.</p>
+<p{language}>{esc(decision_note)}</p>
 <form method="post" action="{action_url}">{fields}
 <div class="table-wrap">
-<table><thead><tr><th scope="col">Imported source</th><th scope="col">Show</th>
-<th scope="col">Comparison</th><th scope="col">Local ID</th></tr></thead>
+<table><thead><tr><th scope="col"{language}>{tr("Imported source")}</th>
+<th scope="col"{language}>{tr("Show")}</th>
+<th scope="col"{language}>{tr("Comparison")}</th>
+<th scope="col"{language}>{tr("Local ID")}</th></tr></thead>
 <tbody>{render_source_import_rows(preview.sources)}</tbody></table></div>{confirm}</form>
 <form method="post" action="{action_url}">{fields}
 <button class="button" name="action" value="cancel" type="submit"{language}>
@@ -309,27 +315,38 @@ def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: s
         "template, including unassigned sources and dormant duration exceptions, will be "
         "retained. No Spotify destination ID, OAuth or episodes are imported."
     )
+    source_note = tr(
+        "{count} source(s) will be installed. Other identical owner sources may be reused. "
+        "Differing capabilities or unowned overlaps block the whole import."
+    ).format(count=plan.sources.creates)
+    template_summary = tr(
+        "{sources} default sources and {exceptions} complete duration exceptions."
+    ).format(
+        sources=len(template.default_source_ids),
+        exceptions=len(template.duration_policy.exceptions),
+    )
     body = f"""<h2>{esc(playlist["display_name"])}</h2>
 <p>ZIP v{version} · UUID <code>{esc(playlist["portable_id"])}</code></p>
-<p><strong>Preview:</strong> {esc(plan.reason)}</p>
-<p>{plan.sources.creates} source(s) will be installed. Other identical owner sources
-may be reused. Differing capabilities or unowned overlaps block the whole import.</p>
+<p><strong{language}>{tr("Preview")}:</strong> {esc(plan.reason)}</p>
+<p{language}>{esc(source_note)}</p>
 <p{language}>{esc(draft_note)}</p>
 <div class="table-wrap"><table>
-<thead><tr><th scope="col">Incoming ID</th><th scope="col">Spotify show</th>
-<th scope="col">Decision</th><th scope="col">Local ID</th>
-<th scope="col">Differences</th></tr></thead>
+<thead><tr><th scope="col"{language}>{tr("Incoming ID")}</th>
+<th scope="col"{language}>{tr("Spotify show")}</th>
+<th scope="col"{language}>{tr("Decision")}</th>
+<th scope="col"{language}>{tr("Local ID")}</th>
+<th scope="col"{language}>{tr("Differences")}</th></tr></thead>
 <tbody>{source_rows}</tbody></table></div>
-<p>Current selected source IDs:
+<p><span{language}>{tr("Current selected source IDs")}:</span>
 <code>{esc(", ".join(map(str, plan.selected_source_ids or ())))}</code></p>
-<p>Owner template: <code>{proposed_id}</code>.
-{len(template.default_source_ids)} default sources and
-{len(template.duration_policy.exceptions)} complete duration exceptions.</p>
-<details><summary>Exact incoming playlist configuration</summary>
+<p><span{language}>{tr("Owner template")}:</span> <code>{proposed_id}</code>.
+<span{language}>{esc(template_summary)}</span></p>
+<details><summary{language}>{tr("Exact incoming playlist configuration")}</summary>
 <pre>{esc(canonical_json(playlist).decode("utf-8"))}</pre></details>
-<details><summary>Complete owner template, including dormant selectors and DST fold</summary>
+<details><summary{language}>
+{tr("Complete owner template, including dormant selectors and DST fold")}</summary>
 <pre>{esc(repr(template))}</pre></details>
-<details><summary>Original template artwork attribution</summary>
+<details><summary{language}>{tr("Original template artwork attribution")}</summary>
 <pre>{esc(canonical_json(attribution).decode("utf-8"))}</pre></details>
 <form method="post" action="{action_url}">
 {fields}{controls}</form>

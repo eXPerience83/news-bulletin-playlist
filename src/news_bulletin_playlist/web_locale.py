@@ -537,6 +537,43 @@ _SPANISH = {
         "Procedencia original (informativa, nunca instrucciones de activación)"
     ),
     "Save imported draft": "Guardar borrador importado",
+    (
+        "Source decisions below show the effective local configuration when Keep local is "
+        "selected. UUID comparison is calculated using those local IDs and configurations."
+    ): (
+        "Las decisiones sobre emisoras muestran la configuración local efectiva al seleccionar "
+        "Conservar configuración local. La comparación de UUID se calcula con esos IDs y "
+        "configuraciones locales."
+    ),
+    "Complete imported playlist configuration and attribution": (
+        "Configuración completa y atribución de la lista importada"
+    ),
+    "Imported source": "Emisora importada",
+    "Show": "Programa",
+    "Comparison": "Comparación",
+    (
+        "{count} source(s) will be installed. Other identical owner sources may be reused. "
+        "Differing capabilities or unowned overlaps block the whole import."
+    ): (
+        "Se instalarán {count} emisoras. Se podrán reutilizar otras emisoras idénticas del "
+        "propietario. Las capacidades distintas o las coincidencias con emisoras ajenas bloquean "
+        "toda la importación."
+    ),
+    "{sources} default sources and {exceptions} complete duration exceptions.": (
+        "{sources} emisoras predeterminadas y {exceptions} excepciones de duración completas."
+    ),
+    "Preview": "Vista previa",
+    "Incoming ID": "ID entrante",
+    "Spotify show": "Programa de Spotify",
+    "Decision": "Decisión",
+    "Differences": "Diferencias",
+    "Current selected source IDs": "IDs de emisoras seleccionadas actualmente",
+    "Exact incoming playlist configuration": "Configuración exacta de la lista entrante",
+    "Complete owner template, including dormant selectors and DST fold": (
+        "Plantilla completa del propietario, con selectores inactivos y DST fold"
+    ),
+    "Original template artwork attribution": "Atribución original de la portada de la plantilla",
+    "Review complete ZIP v3 import": "Revisar importación ZIP v3 completa",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
