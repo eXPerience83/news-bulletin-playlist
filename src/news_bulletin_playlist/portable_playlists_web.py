@@ -30,6 +30,7 @@ def render_identity_confirmation(
     def hidden(name: str, value: str) -> str:
         return f'<input type="hidden" name="{name}" value="{html.escape(value, quote=True)}">'
 
+    language = ' lang="es"' if current_language() == "es" else ""
     if identity:
         body = portable_controls(kind, object_id, identity)
     else:
@@ -42,22 +43,30 @@ def render_identity_confirmation(
                 "csrf_token": csrf,
             }.items()
         )
+        ack_note = tr(
+            "Adopt managed-state v9. Older images cannot read this state; rollback may require "
+            "restoring a compatible complete backup."
+        )
         acknowledgement = (
-            '<label><input type="checkbox" name="ack_v9" value="yes" required>'
-            " Adopt managed-state v9. Older images cannot read this state; rollback may require "
-            "restoring a compatible complete backup.</label>"
+            f'<label{language}><input type="checkbox" name="ack_v9" value="yes" required>'
+            f" {html.escape(ack_note)}</label>"
             if schema < 9
             else ""
         )
-        body = f"""<p>Prepare a persistent UUIDv4 for {html.escape(kind)}
+        prepare_note = tr("Prepare a persistent UUIDv4 for {kind}").format(kind=kind)
+        local_note = tr(
+            "This writes local configuration only. It does not change Spotify. A portable ZIP "
+            "is not a production backup."
+        )
+        body = f"""<p{language}>{html.escape(prepare_note)}
 <code>{html.escape(object_id)}</code>.</p>
-<p>This writes local configuration only. It does not change Spotify.
-A portable ZIP is not a production backup.</p>
+<p{language}>{html.escape(local_note)}</p>
 <form method="post" action="/admin/playlists/portable/prepare">
 {fields}{acknowledgement}
-<label><input type="checkbox" name="confirm" value="yes" required>
-Confirm identity preparation</label>
-<button class="button button-primary" type="submit">Prepare identity</button></form>"""
+<label{language}><input type="checkbox" name="confirm" value="yes" required>
+{tr("Confirm identity preparation")}</label>
+<button class="button button-primary" type="submit"{language}>
+{tr("Prepare identity")}</button></form>"""
     return render_admin_shell(
         title="Portable playlist identity",
         active_tab="playlists",

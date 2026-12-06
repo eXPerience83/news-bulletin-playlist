@@ -258,3 +258,22 @@ def test_retired_export_versions_never_open_store(tmp_path, monkeypatch, version
         assert status == 400 and b"Only playlist ZIP v3 is supported" in body
         assert "Content-Disposition" not in headers
         assert before == _files(tmp_path) and not client.calls
+
+
+def test_spanish_identity_confirmation_preserves_required_fields():
+    from news_bulletin_playlist.portable_playlists_web import render_identity_confirmation
+    from news_bulletin_playlist.web_locale import web_locale
+
+    with web_locale("es"):
+        body = render_identity_confirmation("draft", "<id>", "fingerprint", 8, None, "csrf")
+        current = render_identity_confirmation("draft", "id", "fingerprint", 11, None, "csrf")
+    page = body.decode()
+    assert_valid_admin_html(page)
+    assert "No modifica Spotify." in page
+    assert "no es una copia de seguridad de producción" in page
+    assert 'name="ack_v9" value="yes" required' in page
+    assert 'name="confirm" value="yes" required' in page
+    assert 'name="fingerprint" value="fingerprint"' in page
+    assert 'name="csrf_token" value="csrf"' in page
+    assert "&lt;id&gt;" in page and "<id>" not in page
+    assert b'name="ack_v9"' not in current
