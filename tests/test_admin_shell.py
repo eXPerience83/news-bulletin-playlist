@@ -567,6 +567,13 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
         if path == "/admin/":
             assert "Volver a conectar Spotify" in body
             assert 'id="active-playlists-heading" lang="es">Listas activas' in body
+            assert "Autorización de Spotify: Conectado" in body
+            assert "Todavía no hay listas gestionadas." in body
+            assert "Todavía no hay borradores de listas personalizadas." in body
+            assert "Cada lista conserva su propia selección de emisoras" in body
+            assert "Publicar un borrador es una acción independiente." in body
+            assert "Ver ejemplos opcionales (" in body
+            assert "Ver plantillas disponibles (" in body
         assert_valid_admin_html(body)
 
     login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)

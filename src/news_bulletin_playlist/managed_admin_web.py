@@ -57,9 +57,10 @@ def render_managed_admin_page(
 ) -> bytes:
     """Render playlist policy and lifecycle controls in the shared admin shell."""
 
+    language = ' lang="es"' if current_language() == "es" else ""
     spotify_connected = spotify_state is AuthorizationState.CONNECTED
     sources = effective_sources(catalog, state)
-    spotify_label = authorization_state_label(spotify_state)
+    spotify_label = tr(authorization_state_label(spotify_state))
     managed = (
         "".join(
             _managed_card(
@@ -75,13 +76,13 @@ def render_managed_admin_page(
             )
             for playlist in snapshot.managed
         )
-        or '<p class="empty">No managed playlists yet.</p>'
+        or f'<p class="empty"{language}>{tr("No managed playlists yet.")}</p>'
     )
     if snapshot.provisioning_intent is not None:
-        available = (
-            '<p class="empty">Resolve the pending playlist creation before activating another '
-            "template.</p>"
+        pending_message = tr(
+            "Resolve the pending playlist creation before activating another template."
         )
+        available = f'<p class="empty"{language}>{html.escape(pending_message)}</p>'
     else:
         available = (
             "".join(
@@ -95,7 +96,8 @@ def render_managed_admin_page(
                 )
                 for template in snapshot.available_templates
             )
-            or '<p class="empty">No additional playlist templates are available.</p>'
+            or f'<p class="empty"{language}>'
+            f"{tr('No additional playlist templates are available.')}</p>"
         )
     custom_sources = frozenset(source.id for source in state.sources)
     drafts = (
@@ -114,7 +116,7 @@ def render_managed_admin_page(
             )
             for draft in snapshot.custom_templates
         )
-        or '<p class="empty">No custom playlist drafts yet.</p>'
+        or f'<p class="empty"{language}>{tr("No custom playlist drafts yet.")}</p>'
     )
     examples = "".join(
         _example_card(
@@ -156,8 +158,26 @@ def render_managed_admin_page(
         if owner_catalog_editable
         else ""
     )
-    language = ' lang="es"' if current_language() == "es" else ""
     spotify_action = tr("Reconnect Spotify") if spotify_connected else tr("Connect Spotify")
+    authorization_note = tr("Spotify authorization: {state}").format(state=spotify_label)
+    active_note = tr(
+        "Each playlist keeps its own source selection and duration range. A source "
+        "shared by several playlists is still fetched only once per engine cycle."
+    )
+    draft_note = tr(
+        "Save and edit your own playlist templates here. Draft changes stay under "
+        "/data and do not call Spotify. Publishing a draft will be a separate action."
+    )
+    examples_note = tr(
+        "Choose an example to create a local draft only. Sources must first be imported "
+        "separately from their JSON presets. No Spotify destination is created."
+    )
+    examples_summary = tr("Browse optional examples ({count})").format(
+        count=len(snapshot.playlist_examples)
+    )
+    templates_summary = tr("Browse available templates ({count})").format(
+        count=len(snapshot.available_templates)
+    )
     configuration_note = tr(
         "Configuration ZIP includes all owner templates, sources, playlists, drafts and "
         "their artwork. It excludes Spotify destination links and operational history."
@@ -222,10 +242,9 @@ def render_managed_admin_page(
       <p class="eyebrow"{language}>{tr("Published")}</p>
       <h2 id="active-playlists-heading"{language}>{tr("Active playlists")}</h2>
     </div>
-    <p class="section-note">Spotify authorization: {html.escape(spotify_label)}</p>
+    <p class="section-note"{language}>{html.escape(authorization_note)}</p>
   </div>
-  <p class="muted">Each playlist keeps its own source selection and duration range. A source
-     shared by several playlists is still fetched only once per engine cycle.</p>
+  <p class="muted"{language}>{html.escape(active_note)}</p>
   <div class="admin-grid">{managed}</div>
 </section>
 <section class="section admin-section" aria-labelledby="custom-playlists-heading">
@@ -235,8 +254,7 @@ def render_managed_admin_page(
       <h2 id="custom-playlists-heading"{language}>{tr("My playlists")}</h2>
     </div>
   </div>
-  <p class="muted">Save and edit your own playlist templates here. Draft changes stay under
-     /data and do not call Spotify. Publishing a draft will be a separate action.</p>
+  <p class="muted"{language}>{html.escape(draft_note)}</p>
   <p><a class="button" href="/admin/playlists/import"{language}>{tr("Import playlist ZIP")}</a></p>
   <details>
     <summary{language}>{tr("Export playlists and configuration")}</summary>
@@ -255,10 +273,9 @@ def render_managed_admin_page(
     <p class="eyebrow"{language}>{tr("Not installed")}</p>
     <h2 id="playlist-examples-heading"{language}>{tr("Playlist examples")}</h2>
   </div></div>
-  <p class="muted">Choose an example to create a local draft only. Sources must first be imported
-     separately from their JSON presets. No Spotify destination is created.</p>
+  <p class="muted"{language}>{html.escape(examples_note)}</p>
   <details>
-    <summary>Browse optional examples ({len(snapshot.playlist_examples)})</summary>
+    <summary{language}>{html.escape(examples_summary)}</summary>
     <div class="admin-grid">{examples}</div>
   </details>
 </section>
@@ -269,9 +286,10 @@ def render_managed_admin_page(
       <h2 id="available-playlists-heading"{language}>{tr("Available playlists")}</h2>
     </div>
   </div>
-  <p class="muted">Review saved defaults before creating a Spotify playlist.</p>
+  <p class="muted"{language}>
+    {tr("Review saved defaults before creating a Spotify playlist.")}</p>
   <details>
-    <summary>Browse available templates ({len(snapshot.available_templates)})</summary>
+    <summary{language}>{html.escape(templates_summary)}</summary>
     <div class="admin-grid">{available}</div>
   </details>
 </section>
