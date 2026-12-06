@@ -103,8 +103,11 @@ value="apply" type="submit"{language}>{tr("Apply import")}</button>"""
         "Source decisions below show the effective local configuration when Keep local is "
         "selected. UUID comparison is calculated using those local IDs and configurations."
     )
+    reason = tr(preview.reason)
+    reason_language = language if reason != preview.reason else ""
     body = f"""<h2>{esc(p["display_name"])}</h2><p>UUID: <code>{esc(p["portable_id"])}</code></p>
-<p><span{language}>{tr("Result")}:</span> {esc(preview.status)}. {esc(preview.reason)}</p>
+<p><span{language}>{tr("Result")}:</span> {esc(preview.status)}.
+<span{reason_language}>{esc(reason)}</span></p>
 <p{language}>{esc(preview_note)}</p>
 <details>
 <summary{language}>
@@ -325,9 +328,11 @@ def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: s
         sources=len(template.default_source_ids),
         exceptions=len(template.duration_policy.exceptions),
     )
+    reason = tr(plan.reason)
+    reason_language = language if reason != plan.reason else ""
     body = f"""<h2>{esc(playlist["display_name"])}</h2>
 <p>ZIP v{version} · UUID <code>{esc(playlist["portable_id"])}</code></p>
-<p><strong{language}>{tr("Preview")}:</strong> {esc(plan.reason)}</p>
+<p><strong{language}>{tr("Preview")}:</strong> <span{reason_language}>{esc(reason)}</span></p>
 <p{language}>{esc(source_note)}</p>
 <p{language}>{esc(draft_note)}</p>
 <div class="table-wrap"><table>
