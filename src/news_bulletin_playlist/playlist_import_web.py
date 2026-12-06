@@ -59,6 +59,7 @@ def upload_page(csrf: str, *, inspection_hold: bool = False) -> bytes:
 
 
 def preview_page(preview: PlaylistImportPreview, preview_id: str, csrf: str) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
     esc = html.escape
     p = preview.bundle.playlist
     details = esc(canonical_json(p).decode("utf-8"))
@@ -66,34 +67,41 @@ def preview_page(preview: PlaylistImportPreview, preview_id: str, csrf: str) -> 
     schema = 11
     action_url = "/admin/playlists/import/v3/apply"
     if preview.status == "create" and preview.sources.schema_version < schema:
-        ack = f"""<p class="notice">This import explicitly adopts managed-state v{schema}
-(including v9 UUID identities).
-Older images, including v9, cannot read v{schema}.
-Rollback may require restoring a compatible complete backup.
-A portable ZIP is not a production backup.</p>
-<label><input type="checkbox" name="ack_schema" value="1" required>
-I accept the v{schema} compatibility and backup requirement.</label>"""
+        schema_note = tr(
+            "This import explicitly adopts managed-state v{schema} (including v9 UUID "
+            "identities). Older images, including v9, cannot read v{schema}. Rollback may "
+            "require restoring a compatible complete backup. A portable ZIP is not a production "
+            "backup."
+        ).format(schema=schema)
+        ack_label = tr(
+            "I accept the v{schema} compatibility and backup requirement."
+        ).format(schema=schema)
+        ack = f"""<p class="notice"{language}>{esc(schema_note)}</p>
+<label{language}><input type="checkbox" name="ack_schema" value="1" required>
+{esc(ack_label)}</label>"""
     confirm = (
         ""
         if preview.blocked
         else ack
-        + """<label><input type="checkbox" name="confirm" value="1" required>
-Confirm import as a local draft only</label>
+        + f"""<label{language}><input type="checkbox" name="confirm" value="1" required>
+{tr("Confirm import as a local draft only")}</label>
 <button class="button button-primary"
 name="action"
-value="apply" type="submit">Apply import</button>"""
+value="apply" type="submit"{language}>{tr("Apply import")}</button>"""
     )
     fields = (
         f'<input type="hidden" name="csrf_token" value="{esc(csrf, quote=True)}">'
         f'<input type="hidden" name="preview_id" value="{esc(preview_id, quote=True)}">'
     )
+    preview_note = tr(
+        "JPEG verified byte for byte; a durable content-addressed copy will be prepared before "
+        "the state commit. Imported drafts retain exact seconds, exceptions and provenance. "
+        "Publishing later requires explicit confirmation to create a NEW Spotify playlist. The "
+        "original Spotify destination is never restored automatically."
+    )
     body = f"""<h2>{esc(p["display_name"])}</h2><p>UUID: <code>{esc(p["portable_id"])}</code></p>
 <p>Result: {esc(preview.status)}. {esc(preview.reason)}</p>
-<p>JPEG verified
-byte for byte; a durable content-addressed copy will be prepared before the state commit.
-Imported drafts retain exact seconds, exceptions and provenance.
-Publishing later requires explicit confirmation to create a NEW Spotify playlist.
-The original Spotify destination is never restored automatically.</p>
+<p{language}>{esc(preview_note)}</p>
 <details>
 <summary>Complete imported playlist configuration and attribution</summary>
 <pre>{details}</pre></details>
@@ -105,7 +113,8 @@ UUID comparison is calculated using those local IDs and configurations.</p>
 <th scope="col">Comparison</th><th scope="col">Local ID</th></tr></thead>
 <tbody>{render_source_import_rows(preview.sources)}</tbody></table></div>{confirm}</form>
 <form method="post" action="{action_url}">{fields}
-<button class="button" name="action" value="cancel" type="submit">Cancel import</button></form>"""
+<button class="button" name="action" value="cancel" type="submit"{language}>
+{tr("Cancel import")}</button></form>"""
     return render_admin_shell(
         title="Review playlist import",
         active_tab="playlists",
@@ -231,6 +240,7 @@ Imported origin observations and attribution remain recorded below.</p>
 
 def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: str) -> bytes:
     """Review the whole linked v3 source/template closure before local publication."""
+    language = ' lang="es"' if current_language() == "es" else ""
     esc = html.escape
     playlist = plan.bundle.playlist
     version = 3
@@ -250,19 +260,29 @@ def preview_linked_page(plan: LinkedPlaylistImportPlan, preview_id: str, csrf: s
     if not plan.blocked:
         acknowledgement = ""
         if plan.sources.schema_version < schema:
-            acknowledgement = f"""<p class="notice">This import promotes the local managed overlay
-to schema v{schema}. Older images cannot read it and ZIP does not restore full production
-state. Confirm this forward-only compatibility change before importing.</p>
-<label><input type="checkbox" name="ack_schema" value="1" required>
-I accept the local schema v{schema} compatibility change.</label>"""
+            schema_note = tr(
+                "This import promotes the local managed overlay to schema v{schema}. Older "
+                "images cannot read it and ZIP does not restore full production state. Confirm "
+                "this forward-only compatibility change before importing."
+            ).format(schema=schema)
+            ack_label = tr(
+                "I accept the local schema v{schema} compatibility change."
+            ).format(schema=schema)
+            acknowledgement = f"""<p class="notice"{language}>{esc(schema_note)}</p>
+<label{language}><input type="checkbox" name="ack_schema" value="1" required>
+{esc(ack_label)}</label>"""
+        confirm_note = tr(
+            "I confirm installation of these local owner sources, full template and editable "
+            "draft. No Spotify destination will be created or linked."
+        )
+        apply_label = tr("Apply offline ZIP v{version} import").format(version=version)
         controls = (
             acknowledgement
             + f"""
-<label><input type="checkbox" name="confirm" value="1" required>
-I confirm installation of these local owner sources, full template and editable draft.
-No Spotify destination will be created or linked.</label>
-<button class="button button-primary" name="action" value="apply" type="submit">
-Apply offline ZIP v{version} import</button>"""
+<label{language}><input type="checkbox" name="confirm" value="1" required>
+{esc(confirm_note)}</label>
+<button class="button button-primary" name="action" value="apply" type="submit"{language}>
+{esc(apply_label)}</button>"""
         )
     fields = (
         f'<input type="hidden" name="csrf_token" value="{esc(csrf, quote=True)}">'
@@ -272,14 +292,17 @@ Apply offline ZIP v{version} import</button>"""
     assert template is not None
     attribution = plan.bundle.template_attribution
     proposed_id = esc(str(plan.owner_template.id)) if plan.owner_template else "blocked"
+    draft_note = tr(
+        "The current playlist settings become an editable local draft. The full separate owner "
+        "template, including unassigned sources and dormant duration exceptions, will be "
+        "retained. No Spotify destination ID, OAuth or episodes are imported."
+    )
     body = f"""<h2>{esc(playlist["display_name"])}</h2>
 <p>ZIP v{version} · UUID <code>{esc(playlist["portable_id"])}</code></p>
 <p><strong>Preview:</strong> {esc(plan.reason)}</p>
 <p>{plan.sources.creates} source(s) will be installed. Other identical owner sources
 may be reused. Differing capabilities or unowned overlaps block the whole import.</p>
-<p>The current playlist settings become an editable local draft. The full separate
-owner template, including unassigned sources and dormant duration exceptions,
-will be retained. No Spotify destination ID, OAuth or episodes are imported.</p>
+<p{language}>{esc(draft_note)}</p>
 <div class="table-wrap"><table>
 <thead><tr><th scope="col">Incoming ID</th><th scope="col">Spotify show</th>
 <th scope="col">Decision</th><th scope="col">Local ID</th>
@@ -299,8 +322,8 @@ will be retained. No Spotify destination ID, OAuth or episodes are imported.</p>
 <form method="post" action="{action_url}">
 {fields}{controls}</form>
 <form method="post" action="{action_url}">
-{fields}<button class="button" name="action" value="cancel" type="submit">
-Cancel import</button></form>"""
+{fields}<button class="button" name="action" value="cancel" type="submit"{language}>
+{tr("Cancel import")}</button></form>"""
     return render_admin_shell(
         title=f"Review complete ZIP v{version} import",
         active_tab="playlists",

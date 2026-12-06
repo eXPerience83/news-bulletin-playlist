@@ -895,3 +895,46 @@ def test_linked_import_rejects_legacy_v2_before_state_access(tmp_path, monkeypat
         importer.apply_linked(data, "unused")
     assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before
     assert not (root / "custom-covers").exists()
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_spanish_v3_preview_preserves_confirmation_and_blocking(tmp_path, linked):
+    from news_bulletin_playlist.playlist_import_web import preview_linked_page, preview_page
+    from news_bulletin_playlist.web_locale import web_locale
+
+    if linked:
+        document, _ = _donor(tmp_path)
+    else:
+        draft = _draft(portable_id=UUID)
+        donor = _service(
+            tmp_path / "donor",
+            ManagedState(schema_version=PLAYLIST_ORDERING_SCHEMA_VERSION, templates=(draft,)),
+        )
+        document = donor.export("draft", str(draft.id), version=3)[1]
+    root, _, importer = _receiver(tmp_path, old_overlay=True)
+    before = (root / V11_OPERATIONAL_FILENAME).read_bytes()
+    with web_locale("es"):
+        if linked:
+            plan = importer.preview_linked(document)
+            page = preview_linked_page(plan, "preview", "csrf").decode()
+            blocked = preview_linked_page(replace(plan, blocked=True), "preview", "csrf").decode()
+            assert "No se creará ni vinculará ningún destino de Spotify." in page
+            assert 'action="/admin/playlists/import/v3/linked/apply"' in page
+        else:
+            preview = importer.preview(document)
+            page = preview_page(preview, "preview", "csrf").decode()
+            blocked = preview_page(
+                replace(preview, status="uuid_conflict"), "preview", "csrf"
+            ).decode()
+            assert "crear una NUEVA lista en Spotify" in page
+            assert 'action="/admin/playlists/import/v3/apply"' in page
+    assert_valid_admin_html(page)
+    assert_valid_admin_html(blocked)
+    assert 'name="ack_schema" value="1" required' in page
+    assert 'name="confirm" value="1" required' in page
+    assert 'name="preview_id" value="preview"' in page
+    assert 'name="csrf_token" value="csrf"' in page
+    assert 'name="confirm" value="1" required' not in blocked
+    assert 'value="apply"' not in blocked
+    assert "Cancelar importación" in blocked
+    assert (root / V11_OPERATIONAL_FILENAME).read_bytes() == before

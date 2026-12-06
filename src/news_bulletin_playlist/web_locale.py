@@ -381,6 +381,93 @@ _SPANISH = {
     "Import complete playlist ZIP v3": "Importar ZIP v3 completo de lista",
     "ZIP v3 package": "Paquete ZIP v3",
     "Preview ZIP v3": "Vista previa de ZIP v3",
+    (
+        "Adopt managed-state v9. Older images cannot read this state; rollback may require "
+        "restoring a compatible complete backup."
+    ): (
+        "Adopta managed-state v9. Las imágenes anteriores no pueden leer este estado; volver "
+        "atrás puede requerir restaurar una copia de seguridad completa compatible."
+    ),
+    "Prepare a persistent UUIDv4 for {kind}": "Preparar un UUIDv4 persistente para {kind}",
+    (
+        "This writes local configuration only. It does not change Spotify. A portable ZIP is not "
+        "a production backup."
+    ): (
+        "Esto solo escribe la configuración local. No modifica Spotify. Un ZIP portable no es "
+        "una copia de seguridad de producción."
+    ),
+    "Confirm identity preparation": "Confirmar preparación de identidad",
+    "Prepare identity": "Preparar identidad",
+    "Portable playlist identity": "Identidad portable de la lista",
+    "Identity preparation is separate from downloading configuration.": (
+        "La preparación de identidad es independiente de la descarga de configuración."
+    ),
+    (
+        "This import explicitly adopts managed-state v{schema} (including v9 UUID identities). "
+        "Older images, including v9, cannot read v{schema}. Rollback may require restoring a "
+        "compatible complete backup. A portable ZIP is not a production backup."
+    ): (
+        "Esta importación adopta explícitamente managed-state v{schema} (incluidas las "
+        "identidades UUID de v9). Las imágenes anteriores, incluida v9, no pueden leer "
+        "v{schema}. Volver atrás puede requerir restaurar una copia de seguridad completa "
+        "compatible. Un ZIP portable no es una copia de seguridad de producción."
+    ),
+    "I accept the v{schema} compatibility and backup requirement.": (
+        "Acepto el requisito de compatibilidad y copia de seguridad de v{schema}."
+    ),
+    "Confirm import as a local draft only": "Confirmar importación solo como borrador local",
+    "Apply import": "Aplicar importación",
+    (
+        "JPEG verified byte for byte; a durable content-addressed copy will be prepared before "
+        "the state commit. Imported drafts retain exact seconds, exceptions and provenance. "
+        "Publishing later requires explicit confirmation to create a NEW Spotify playlist. The "
+        "original Spotify destination is never restored automatically."
+    ): (
+        "JPEG verificado byte a byte; antes de guardar el estado se preparará una copia duradera "
+        "identificada por su contenido. Los borradores importados conservan segundos exactos, "
+        "excepciones y procedencia. Publicar después requiere confirmación explícita para crear "
+        "una NUEVA lista en Spotify. El destino original de Spotify nunca se restaura "
+        "automáticamente."
+    ),
+    "Cancel import": "Cancelar importación",
+    "Review playlist import": "Revisar importación de lista",
+    "Preview is read-only. Existing configuration is never overwritten.": (
+        "La vista previa es de solo lectura. Nunca se sobrescribe la configuración existente."
+    ),
+    (
+        "This import promotes the local managed overlay to schema v{schema}. Older images cannot "
+        "read it and ZIP does not restore full production state. Confirm this forward-only "
+        "compatibility change before importing."
+    ): (
+        "Esta importación eleva el esquema de configuración local a v{schema}. Las imágenes "
+        "anteriores no pueden leerlo y el ZIP no restaura el estado completo de producción. "
+        "Confirma este cambio de compatibilidad unidireccional antes de importar."
+    ),
+    "I accept the local schema v{schema} compatibility change.": (
+        "Acepto el cambio de compatibilidad del esquema local v{schema}."
+    ),
+    (
+        "I confirm installation of these local owner sources, full template and editable draft. "
+        "No Spotify destination will be created or linked."
+    ): (
+        "Confirmo la instalación de estas emisoras locales del propietario, la plantilla "
+        "completa y el borrador editable. No se creará ni vinculará ningún destino de Spotify."
+    ),
+    "Apply offline ZIP v{version} import": "Aplicar importación ZIP v{version} sin conexión",
+    (
+        "The current playlist settings become an editable local draft. The full separate owner "
+        "template, including unassigned sources and dormant duration exceptions, will be "
+        "retained. No Spotify destination ID, OAuth or episodes are imported."
+    ): (
+        "La configuración actual de la lista se convierte en un borrador local editable. Se "
+        "conserva la plantilla completa e independiente del propietario, incluidas las emisoras "
+        "no asignadas y las excepciones de duración inactivas. No se importan IDs de destino de "
+        "Spotify, OAuth ni episodios."
+    ),
+    "Read-only comparison; apply is a separate local-only confirmation.": (
+        "Comparación de solo lectura; aplicar requiere una confirmación independiente y solo "
+        "local."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
