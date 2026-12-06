@@ -331,8 +331,7 @@ _SPANISH = {
     "Create local draft from example": "Crear borrador local a partir del ejemplo",
     "Bundled example": "Ejemplo incluido",
     "Duration: {minimum}–{maximum} seconds; retention: {hours} hours; max episodes: {count}.": (
-        "Duración: {minimum}–{maximum} segundos; retención: {hours} horas; "
-        "máx. episodios: {count}."
+        "Duración: {minimum}–{maximum} segundos; retención: {hours} horas; máx. episodios: {count}."
     ),
     "News Bulletin · Custom (default)": "News Bulletin · Personalizada (predeterminada)",
     "My uploaded image": "Mi imagen subida",
