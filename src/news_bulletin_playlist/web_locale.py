@@ -622,6 +622,42 @@ _SPANISH = {
         "Crear un borrador local editable; un NUEVO destino de Spotify requiere activación "
         "explícita."
     ),
+    "No managed playlists yet.": "Todavía no hay listas gestionadas.",
+    "Resolve the pending playlist creation before activating another template.": (
+        "Resuelve la creación de lista pendiente antes de activar otra plantilla."
+    ),
+    "No additional playlist templates are available.": (
+        "No hay más plantillas de listas disponibles."
+    ),
+    "No custom playlist drafts yet.": "Todavía no hay borradores de listas personalizadas.",
+    "Spotify authorization: {state}": "Autorización de Spotify: {state}",
+    (
+        "Each playlist keeps its own source selection and duration range. A source shared by "
+        "several playlists is still fetched only once per engine cycle."
+    ): (
+        "Cada lista conserva su propia selección de emisoras y su intervalo de duración. Si "
+        "varias listas comparten una emisora, se consulta una sola vez por ciclo del motor."
+    ),
+    (
+        "Save and edit your own playlist templates here. Draft changes stay under /data and do "
+        "not call Spotify. Publishing a draft will be a separate action."
+    ): (
+        "Guarda y edita aquí tus propias plantillas de listas. Los cambios de borradores se "
+        "conservan en /data y no realizan llamadas a Spotify. Publicar un borrador es una acción "
+        "independiente."
+    ),
+    (
+        "Choose an example to create a local draft only. Sources must first be imported "
+        "separately from their JSON presets. No Spotify destination is created."
+    ): (
+        "Elige un ejemplo para crear únicamente un borrador local. Antes debes importar las "
+        "emisoras por separado desde sus preajustes JSON. No se crea ningún destino de Spotify."
+    ),
+    "Browse optional examples ({count})": "Ver ejemplos opcionales ({count})",
+    "Review saved defaults before creating a Spotify playlist.": (
+        "Revisa los valores guardados antes de crear una lista en Spotify."
+    ),
+    "Browse available templates ({count})": "Ver plantillas disponibles ({count})",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
