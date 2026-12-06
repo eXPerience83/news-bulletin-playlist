@@ -317,6 +317,25 @@ _SPANISH = {
         "metadatos de Spotify explícitamente. Guardar este formulario no actualiza Spotify; "
         "un fallo de sincronización de metadatos no confirma que se hayan aplicado."
     ),
+    "Download source preset (JSON)": "Descargar preajuste de emisora (JSON)",
+    "Import sources": "Importar emisoras",
+    "Import required source presets first, then return here:": (
+        "Importa primero los preajustes de emisoras necesarios y vuelve aquí:"
+    ),
+    "Enable these installed sources before creating the draft:": (
+        "Activa estas emisoras instaladas antes de crear el borrador:"
+    ),
+    "Already saved as a local draft. Edit it under My playlists.": (
+        "Ya está guardado como borrador local. Edítalo en Mis listas."
+    ),
+    "Create local draft from example": "Crear borrador local a partir del ejemplo",
+    "Bundled example": "Ejemplo incluido",
+    "Duration: {minimum}–{maximum} seconds; retention: {hours} hours; max episodes: {count}.": (
+        "Duración: {minimum}–{maximum} segundos; retención: {hours} horas; "
+        "máx. episodios: {count}."
+    ),
+    "News Bulletin · Custom (default)": "News Bulletin · Personalizada (predeterminada)",
+    "My uploaded image": "Mi imagen subida",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

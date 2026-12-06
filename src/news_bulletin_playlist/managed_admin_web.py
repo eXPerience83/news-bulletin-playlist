@@ -633,6 +633,10 @@ def _example_card(
     sources: tuple[SourceDefinition, ...],
     drafts: tuple[LocalPlaylistTemplate, ...],
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
+    download_label = html.escape(tr("Download source preset (JSON)"))
+    import_label = html.escape(tr("Import sources"))
+    import_note = html.escape(tr("Import required source presets first, then return here:"))
     resolved = resolve_example_sources(example, sources)
     existing = any(draft.id == example_draft_id(example) for draft in drafts)
     needs = "".join(
@@ -640,32 +644,38 @@ def _example_card(
         + html.escape(source.display_name)
         + ' — <a href="/admin/sources/preset.json?source_id='
         + urllib.parse.quote(str(source.id), safe="")
-        + '">Download source preset (JSON)</a></li>'
+        + f'"{language}>{download_label}</a></li>'
         for source in resolved.missing
     )
     inactive = ", ".join(html.escape(source.display_name) for source in resolved.disabled)
     requirements = (
-        '<p class="muted">Import required source presets first, then return here:</p>'
+        f'<p class="muted"{language}>{import_note}</p>'
         + "<ul>"
         + needs
         + "</ul>"
-        + '<p><a href="/admin/sources/import">Import sources</a></p>'
+        + f'<p><a href="/admin/sources/import"{language}>{import_label}</a></p>'
         if needs
         else ""
     )
     if inactive:
-        requirements += (
-            '<p class="muted">Enable these installed sources before creating the draft: '
-            + inactive
-            + "</p>"
-        )
+        inactive_note = html.escape(tr("Enable these installed sources before creating the draft:"))
+        requirements += f'<p class="muted"{language}>{inactive_note} {inactive}</p>'
     ready = not resolved.missing and not resolved.disabled and not existing
+    saved_note = html.escape(tr("Already saved as a local draft. Edit it under My playlists."))
+    create_label = html.escape(tr("Create local draft from example"))
+    disabled = "" if ready else " disabled"
     button = (
-        '<p class="muted">Already saved as a local draft. Edit it under My playlists.</p>'
+        f'<p class="muted"{language}>{saved_note}</p>'
         if existing
-        else '<button class="button" type="submit"'
-        + ("" if ready else " disabled")
-        + ">Create local draft from example</button>"
+        else f'<button class="button" type="submit"{disabled}{language}>{create_label}</button>'
+    )
+    summary = tr(
+        "Duration: {minimum}–{maximum} seconds; retention: {hours} hours; max episodes: {count}."
+    ).format(
+        minimum=example.duration_policy.default_min_seconds,
+        maximum=example.duration_policy.default_max_seconds,
+        hours=example.retention_hours,
+        count=example.max_episodes,
     )
     return f"""
 <article class="card playlist-card">
@@ -673,13 +683,11 @@ def _example_card(
     {_cover_image(example.cover_id, example.display_name)}
     <div>
       <h3>{html.escape(example.display_name)}</h3>
-      <p>{status_badge("Bundled example", tone="muted")}</p>
+      <p{language}>{status_badge(tr("Bundled example"), tone="muted")}</p>
     </div>
   </div>
   <p>{html.escape(example.description)}</p>
-  <p class="muted">Duration: {example.duration_policy.default_min_seconds}–
-     {example.duration_policy.default_max_seconds} seconds;
-     retention: {example.retention_hours} hours; max episodes: {example.max_episodes}.</p>
+  <p class="muted"{language}>{html.escape(summary)}</p>
   {requirements}
   <form method="post" action="/admin/playlists/templates/from-example">
     {_hidden_input("csrf_token", csrf_token)}
@@ -692,14 +700,17 @@ def _example_card(
 
 def _custom_cover_options(catalog: BuiltInCatalog, selected_cover: str) -> str:
     """Keep draft and managed-custom cover choices consistent."""
+    language = ' lang="es"' if current_language() == "es" else ""
+    default_label = html.escape(tr("News Bulletin · Custom (default)"))
+    uploaded_label = html.escape(tr("My uploaded image"))
     default_option = (
         f'<option value="{CUSTOM_DEFAULT_COVER_ID}"'
-        f"{' selected' if selected_cover == CUSTOM_DEFAULT_COVER_ID else ''}>"
-        "News Bulletin · Custom (default)</option>"
+        f"{' selected' if selected_cover == CUSTOM_DEFAULT_COVER_ID else ''}{language}>"
+        f"{default_label}</option>"
     )
     uploaded_option = (
-        f'<option value="{html.escape(selected_cover, quote=True)}" selected>'
-        "My uploaded image</option>"
+        f'<option value="{html.escape(selected_cover, quote=True)}" selected{language}>'
+        f"{uploaded_label}</option>"
         if is_uploaded_cover_id(selected_cover)
         else ""
     )
