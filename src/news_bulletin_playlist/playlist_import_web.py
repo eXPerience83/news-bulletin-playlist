@@ -124,32 +124,43 @@ UUID comparison is calculated using those local IDs and configurations.</p>
 
 
 def result_page(result: PlaylistImportResult | None) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
+    esc = html.escape
     if result is None:
-        body = "<h2>Import cancelled</h2><p>No configuration was installed.</p>"
+        body = (
+            f"<h2{language}>{tr('Import cancelled')}</h2>"
+            f"<p{language}>{tr('No configuration was installed.')}</p>"
+        )
     else:
         message = (
-            f"Created local draft {html.escape(result.local_id)} "
-            f"and {result.created_sources} sources."
+            tr("Created local draft {id} and {count} sources.").format(
+                id=result.local_id, count=result.created_sources
+            )
             if result.created_draft
-            else f"Reused {html.escape(result.local_id)}. No configuration or artwork was written."
+            else tr("Reused {id}. No configuration or artwork was written.").format(
+                id=result.local_id
+            )
+        )
+        warning_note = tr(
+            "Save reported a durability error; readback confirms the complete state is "
+            "present. No retry was attempted. Check storage health."
         )
         warning = (
-            '<p class="notice">Save reported a durability error; '
-            "readback confirms the complete state is present. No retry was attempted. "
-            "Check storage health.</p>"
-            if result.recovered
-            else ""
+            f'<p class="notice"{language}>{esc(warning_note)}</p>' if result.recovered else ""
         )
+        edit_label = tr("Edit local draft")
         body = (
-            f"<h2>Playlist import complete</h2><p>{message}</p>{warning}"
+            f"<h2{language}>{tr('Playlist import complete')}</h2>"
+            f"<p{language}>{esc(message)}</p>{warning}"
             '<p><a class="button" href="/admin/playlists/imported/edit?id='
-            f'{html.escape(result.local_id, quote=True)}">Edit local draft</a></p>'
+            f'{esc(result.local_id, quote=True)}"{language}>{edit_label}</a></p>'
         )
+    back = f'<p><a href="/admin/"{language}>{tr("Back to playlists")}</a></p>'
     return render_admin_shell(
         title="Playlist import result",
         active_tab="playlists",
         intro="Local drafts only; Spotify is unchanged until explicitly published.",
-        body_html=body + '<p><a href="/admin/">Back to playlists</a></p>',
+        body_html=body + back,
     )
 
 
@@ -333,32 +344,48 @@ may be reused. Differing capabilities or unowned overlaps block the whole import
 
 
 def result_linked_page(result: LinkedPlaylistImportResult | None) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
+    esc = html.escape
     version = 3
     if result is None:
-        body = f"<h2>ZIP v{version} import cancelled</h2><p>No configuration was installed.</p>"
-    else:
-        warning = (
-            '<p class="notice">A durability error occurred after publication; '
-            "readback confirms the complete owner inventory and current draft. "
-            "No blind retry was performed. Inspect storage health.</p>"
-            if result.recovered
-            else ""
-        )
+        heading = tr("ZIP v{version} import cancelled").format(version=version)
         body = (
-            f"<h2>ZIP v{version} offline import complete</h2>"
-            f"<p>Owner template: <code>{html.escape(result.owner_template_id)}</code>. "
-            f"Current draft: <code>{html.escape(result.current_draft_id)}</code>. "
-            f"{result.created_sources} new sources.</p>"
-            + warning
-            + "<p>Spotify was not contacted, created, linked or enabled. "
-            "Review the local draft before any separate activation.</p>"
-            + '<p><a href="/admin/playlists/imported/edit?id='
-            + html.escape(result.current_draft_id, quote=True)
-            + '">Edit local draft</a></p>'
+            f"<h2{language}>{esc(heading)}</h2>"
+            f"<p{language}>{tr('No configuration was installed.')}</p>"
         )
+    else:
+        heading = tr("ZIP v{version} offline import complete").format(version=version)
+        warning_note = tr(
+            "A durability error occurred after publication; readback confirms the complete "
+            "owner inventory and current draft. No blind retry was performed. Inspect storage "
+            "health."
+        )
+        warning = (
+            f'<p class="notice"{language}>{esc(warning_note)}</p>' if result.recovered else ""
+        )
+        spotify_note = tr(
+            "Spotify was not contacted, created, linked or enabled. "
+            "Review the local draft before any separate activation."
+        )
+        owner_label = tr("Owner template")
+        draft_label = tr("Current draft")
+        source_count = tr("{count} new sources.").format(count=result.created_sources)
+        edit_label = tr("Edit local draft")
+        body = (
+            f"<h2{language}>{esc(heading)}</h2>"
+            f"<p{language}>{owner_label}: <code>{esc(result.owner_template_id)}</code>. "
+            f"{draft_label}: <code>{esc(result.current_draft_id)}</code>. "
+            f"{esc(source_count)}</p>"
+            + warning
+            + f"<p{language}>{esc(spotify_note)}</p>"
+            + '<p><a href="/admin/playlists/imported/edit?id='
+            + esc(result.current_draft_id, quote=True)
+            + f'"{language}>{edit_label}</a></p>'
+        )
+    back = f'<p><a href="/admin/"{language}>{tr("Back to playlists")}</a></p>'
     return render_admin_shell(
         title=f"ZIP v{version} import result",
         active_tab="playlists",
         intro="Owner configuration was imported offline; Spotify is unchanged.",
-        body_html=body + '<p><a href="/admin/">Back to playlists</a></p>',
+        body_html=body + back,
     )

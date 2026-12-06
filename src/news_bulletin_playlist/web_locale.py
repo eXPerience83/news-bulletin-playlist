@@ -467,6 +467,54 @@ _SPANISH = {
     "Read-only comparison; apply is a separate local-only confirmation.": (
         "Comparación de solo lectura; aplicar requiere una confirmación independiente y solo local."
     ),
+    "Import cancelled": "Importación cancelada",
+    "No configuration was installed.": "No se ha instalado ninguna configuración.",
+    "Created local draft {id} and {count} sources.": (
+        "Se ha creado el borrador local {id} y {count} emisoras."
+    ),
+    "Reused {id}. No configuration or artwork was written.": (
+        "Se ha reutilizado {id}. No se ha escrito configuración ni portada."
+    ),
+    (
+        "Save reported a durability error; readback confirms the complete state is "
+        "present. No retry was attempted. Check storage health."
+    ): (
+        "El guardado notificó un error de persistencia; la lectura posterior confirma "
+        "que el estado completo está presente. No se ha reintentado. Comprueba el "
+        "estado del almacenamiento."
+    ),
+    "Edit local draft": "Editar borrador local",
+    "Playlist import complete": "Importación de lista completada",
+    "Back to playlists": "Volver a las listas",
+    "Playlist import result": "Resultado de importación de lista",
+    "Local drafts only; Spotify is unchanged until explicitly published.": (
+        "Solo borradores locales; Spotify no cambia hasta que se publiquen explícitamente."
+    ),
+    "ZIP v{version} import cancelled": "Importación ZIP v{version} cancelada",
+    "ZIP v{version} offline import complete": "Importación ZIP v{version} sin conexión completada",
+    (
+        "A durability error occurred after publication; readback confirms the complete "
+        "owner inventory and current draft. No blind retry was performed. Inspect storage "
+        "health."
+    ): (
+        "Se produjo un error de persistencia tras guardar; la lectura posterior confirma "
+        "el inventario completo del propietario y el borrador actual. No se ha reintentado "
+        "a ciegas. Comprueba el estado del almacenamiento."
+    ),
+    (
+        "Spotify was not contacted, created, linked or enabled. "
+        "Review the local draft before any separate activation."
+    ): (
+        "No se ha contactado con Spotify ni se ha creado, vinculado o activado ningún destino. "
+        "Revisa el borrador local antes de activarlo por separado."
+    ),
+    "Owner template": "Plantilla del propietario",
+    "Current draft": "Borrador actual",
+    "{count} new sources.": "{count} emisoras nuevas.",
+    "ZIP v3 import result": "Resultado de importación ZIP v3",
+    "Owner configuration was imported offline; Spotify is unchanged.": (
+        "La configuración del propietario se ha importado sin conexión; Spotify no ha cambiado."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
