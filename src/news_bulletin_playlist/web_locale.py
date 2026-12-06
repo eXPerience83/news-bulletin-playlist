@@ -686,6 +686,24 @@ _SPANISH = {
     "Minimum duration (seconds)": "Duración mínima (segundos)",
     "Maximum duration (seconds)": "Duración máxima (segundos)",
     "Save owner template": "Guardar plantilla propia",
+    (
+        "Repair is disabled while a published destination or pending provisioning references "
+        "unresolved custom state. Preserve the backup and restore or repair the file with "
+        "operator review."
+    ): (
+        "La reparación está deshabilitada mientras un destino publicado o una creación pendiente "
+        "haga referencia a un estado personalizado sin resolver. Conserva la copia de seguridad "
+        "y restaura o repara el archivo con revisión del operador."
+    ),
+    "unidentified record #{number}": "registro sin identificar n.º {number}",
+    "Record": "Registro",
+    "I have verified a local backup of /data/managed-state-v11.json and its associated data": (
+        "He verificado una copia de seguridad local de /data/managed-state-v11.json y sus datos "
+        "asociados"
+    ),
+    "Discard this local damaged draft (does not touch Spotify)": (
+        "Descartar este borrador local dañado (no modifica Spotify)"
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
