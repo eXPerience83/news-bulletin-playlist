@@ -274,6 +274,49 @@ _SPANISH = {
     "Episodes outside this inclusive range are omitted from this playlist only.": (
         "Los episodios fuera de este intervalo inclusivo se omiten únicamente de esta lista."
     ),
+    "Selected cover (local only; apply to Spotify separately)": (
+        "Portada seleccionada (solo local; aplicar a Spotify por separado)"
+    ),
+    (
+        "Cover selection and uploads are locked during startup inspection. "
+        "The existing Spotify cover is unchanged."
+    ): (
+        "La selección y subida de portadas están bloqueadas durante la inspección de inicio. "
+        "La portada existente en Spotify no cambia."
+    ),
+    (
+        "This upload only changes the selected local cover. Apply Spotify metadata "
+        "& cover separately to update the published playlist."
+    ): (
+        "Esta subida solo cambia la portada local seleccionada. Usa la acción independiente "
+        "Aplicar metadatos y portada en Spotify para actualizar la lista publicada."
+    ),
+    "This saves the custom image locally; it does not contact Spotify.": (
+        "Guarda la imagen personalizada localmente; no contacta con Spotify."
+    ),
+    "My cover image · JPEG or PNG (max 2 MiB)": "Mi portada · JPEG o PNG (máx. 2 MiB)",
+    "Upload and select custom cover": "Subir y seleccionar portada personalizada",
+    (
+        "The server allows {local_limit} Unicode characters in local descriptions. "
+        "To apply Spotify metadata with project attribution, use at most {spotify_limit} "
+        "characters. Longer descriptions stay saved locally; shorten them before syncing "
+        "metadata. Cover upload is independent."
+    ): (
+        "El servidor admite {local_limit} caracteres Unicode en las descripciones locales. "
+        "Para aplicar metadatos de Spotify con atribución al proyecto, usa como máximo "
+        "{spotify_limit} caracteres. Las descripciones más largas se guardan localmente; "
+        "acórtalas antes de sincronizar los metadatos. La subida de portada es independiente."
+    ),
+    "News Bulletin Playlist attribution enabled": "Atribución a News Bulletin Playlist activada",
+    (
+        "The official app includes project attribution when Spotify metadata is explicitly "
+        "applied. Saving this form does not update Spotify; a failed metadata sync does not "
+        "mean it was applied."
+    ): (
+        "La aplicación oficial incluye la atribución al proyecto cuando se aplican los "
+        "metadatos de Spotify explícitamente. Guardar este formulario no actualiza Spotify; "
+        "un fallo de sincronización de metadatos no confirma que se hayan aplicado."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

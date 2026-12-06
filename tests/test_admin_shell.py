@@ -614,6 +614,13 @@ def test_spanish_draft_controls_keep_local_and_spotify_actions_separate(tmp_path
     assert_valid_admin_html(body)
     assert "Crear borrador de lista" in body
     assert "Guardar borrador local" in body
+    assert "Subir y seleccionar portada personalizada" in body
+    assert "Guarda la imagen personalizada localmente; no contacta con Spotify." in body
+    assert "Atribución a News Bulletin Playlist activada" in body
+    assert "Guardar este formulario no actualiza Spotify" in body
+    assert 'action="/admin/owner-covers/upload"' in body
+    assert 'name="image" accept="image/jpeg,image/png" required' in body
+    assert "Curated headlines" in body
     assert "Guardar cambios del borrador" in body
     assert "Eliminar borrador local" in body
     assert "Crear lista en Spotify a partir del borrador" in body
