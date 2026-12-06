@@ -658,6 +658,34 @@ _SPANISH = {
         "Revisa los valores guardados antes de crear una lista en Spotify."
     ),
     "Browse available templates ({count})": "Ver plantillas disponibles ({count})",
+    "Installation-owned templates": "Plantillas propias de la instalación",
+    (
+        "Edit saved defaults locally. IDs, assigned source order, inactive duration exceptions "
+        "and artwork references stay intact."
+    ): (
+        "Edita los valores guardados localmente. Se conservan los ID, el orden de las emisoras "
+        "asignadas, las excepciones de duración inactivas y las referencias de portadas."
+    ),
+    "Export owner inventory": "Exportar inventario propio",
+    (
+        "Includes all saved owner templates, sources and template artwork, including unused "
+        "records. Does not include playlists or operational history."
+    ): (
+        "Incluye todas las plantillas propias, emisoras y portadas guardadas, incluso los "
+        "registros sin utilizar. No incluye listas de reproducción ni historial operativo."
+    ),
+    "Manage saved owner templates": "Gestionar plantillas propias guardadas",
+    "Delete this unused installation-owned template": "Eliminar esta plantilla propia sin utilizar",
+    "Delete owner template": "Eliminar plantilla propia",
+    "Deletion is blocked while referenced or quarantined.": (
+        "La eliminación está bloqueada mientras existan referencias o esté en cuarentena."
+    ),
+    "Edit owner template": "Editar plantilla propia",
+    "sources": "emisoras",
+    "retained exceptions": "excepciones conservadas",
+    "Minimum duration (seconds)": "Duración mínima (segundos)",
+    "Maximum duration (seconds)": "Duración máxima (segundos)",
+    "Save owner template": "Guardar plantilla propia",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
