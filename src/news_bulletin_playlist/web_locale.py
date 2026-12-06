@@ -580,6 +580,48 @@ _SPANISH = {
     "incoming": "entrante",
     "local": "local",
     "Not available": "No disponible",
+    "Unsupported or conflicting source definitions require operator review": (
+        "Las definiciones de emisoras no compatibles o en conflicto requieren revisión del "
+        "operador."
+    ),
+    (
+        "ZIP v3 source reuse requires exact existing owner capability records and no pending "
+        "provisioning"
+    ): (
+        "La reutilización de emisoras en ZIP v3 exige registros de capacidades del propietario "
+        "idénticos y que no haya aprovisionamiento pendiente."
+    ),
+    "Portable identity already exists; do not overwrite a restored playlist": (
+        "La identidad portable ya existe; no se debe sobrescribir una lista restaurada."
+    ),
+    "Ready for confirmed offline owner-template and current-draft installation": (
+        "Todo listo para confirmar la instalación sin conexión de la plantilla del propietario y "
+        "el borrador actual."
+    ),
+    "Unsupported capabilities block the entire package": (
+        "Las capacidades no compatibles bloquean todo el paquete."
+    ),
+    "UUID is reserved by a quarantined draft; repair it before importing": (
+        "El UUID está reservado por un borrador en cuarentena; repáralo antes de importar."
+    ),
+    "UUID belongs to a managed playlist; no duplicate draft can be installed": (
+        "El UUID pertenece a una lista gestionada; no se puede instalar un borrador duplicado."
+    ),
+    "Standalone ZIP v3 UUID belongs to a linked owner-template draft": (
+        "El UUID del ZIP v3 independiente pertenece a un borrador vinculado a una plantilla del "
+        "propietario."
+    ),
+    "UUID exists with different effective configuration or artwork": (
+        "El UUID ya existe con una configuración efectiva o portada diferente."
+    ),
+    "Existing UUID and effective configuration are identical; no writes": (
+        "El UUID existente y la configuración efectiva son idénticos; no se realizará ninguna "
+        "escritura."
+    ),
+    "Create an editable local draft; a NEW Spotify destination needs explicit activation": (
+        "Crear un borrador local editable; un NUEVO destino de Spotify requiere activación "
+        "explícita."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
