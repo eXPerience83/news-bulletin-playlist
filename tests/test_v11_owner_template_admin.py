@@ -27,8 +27,9 @@ from news_bulletin_playlist.v11_operational_storage import (
 )
 
 
+@pytest.mark.parametrize("language", ["en", "es"])
 def test_owner_template_admin_edit_persists_without_spotify_or_lost_sources(
-    tmp_path: Path,
+    tmp_path: Path, language: str
 ) -> None:
     root, preview = _root(tmp_path, 10)
     legacy_before = (root / "managed-state.json").read_bytes()
@@ -40,11 +41,20 @@ def test_owner_template_admin_edit_persists_without_spotify_or_lost_sources(
         service.catalog = store.catalog
         original = store.catalog.playlists[0]
         digest = hashlib.sha256(OwnerTemplateSet((original,)).serialize()).hexdigest()
-        cookie = _login(server)
+        cookie = _login(server) + f"; news_playlist_language={language}"
         status, _, page = _request(server, "GET", "/admin/", cookie=cookie)
         assert status == 200
-        assert b"Installation-owned templates" in page
+        if language == "es":
+            assert "Plantillas propias de la instalación".encode() in page
+            assert b"Exportar inventario propio" in page
+            assert b"Guardar plantilla propia" in page
+            assert b'<label><span lang="es">Nombre</span>' in page
+        else:
+            assert b"Installation-owned templates" in page
+            assert b"Save owner template" in page
         assert b"/admin/playlists/templates/owner/update" in page
+        assert b"/admin/playlists/owner-inventory.json" in page
+        assert f'name="template_digest" value="{digest}"'.encode() in page
 
         form = {
             "csrf_token": _csrf(page),
@@ -146,8 +156,9 @@ def test_owner_template_delete_rejects_referenced_destination_without_writes(
         assert target.id in {t.id for t in open_managed_state_store(root).catalog.playlists}
 
 
+@pytest.mark.parametrize("language", ["en", "es"])
 def test_owner_template_delete_unused_is_durable_and_cas_guarded(
-    tmp_path: Path,
+    tmp_path: Path, language: str
 ) -> None:
     root, preview = _root(tmp_path, 10)
     before_legacy = (root / "managed-state.json").read_bytes()
@@ -169,11 +180,16 @@ def test_owner_template_delete_unused_is_durable_and_cas_guarded(
                 )
             )
         source_ids = tuple(source.id for source in store.catalog.sources)
-        cookie = _login(server)
+        cookie = _login(server) + f"; news_playlist_language={language}"
         status, _, page = _request(server, "GET", "/admin/", cookie=cookie)
         assert status == 200
         digest = hashlib.sha256(OwnerTemplateSet((chosen,)).serialize()).hexdigest()
         assert b"/admin/playlists/templates/owner/delete" in page
+        assert b'name="confirm_owner_delete" value="1" required' in page
+        if language == "es":
+            assert b"Eliminar plantilla propia" in page
+        else:
+            assert b"Delete owner template" in page
         original_v11 = (root / V11_OPERATIONAL_FILENAME).read_bytes()
         status, _, _ = _request(
             server,

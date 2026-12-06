@@ -130,15 +130,23 @@ def render_managed_admin_page(
         sources=sources,
         custom_source_ids=custom_sources,
     )
+    owner_defaults_note = tr(
+        "Edit saved defaults locally. IDs, assigned source order, "
+        "inactive duration exceptions and artwork references stay intact."
+    )
+    owner_inventory_note = tr(
+        "Includes all saved owner templates, sources and template artwork, "
+        "including unused records. Does not include playlists or operational history."
+    )
     owned_templates = (
-        '<section class="section admin-section"><h2>Installation-owned templates</h2>'
-        '<p class="muted">Edit saved defaults locally. IDs, assigned source order, '
-        "inactive duration exceptions and artwork references stay intact.</p>"
-        '<p><a class="button" href="/admin/playlists/owner-inventory.json">'
-        "Export owner inventory</a></p>"
-        '<p class="muted">Includes all saved owner templates, sources and template artwork, '
-        "including unused records. Does not include playlists or operational history.</p>"
-        '<details><summary>Manage saved owner templates</summary><div class="admin-grid">'
+        f'<section class="section admin-section"><h2{language}>'
+        f"{tr('Installation-owned templates')}</h2>"
+        f'<p class="muted"{language}>{html.escape(owner_defaults_note)}</p>'
+        f'<p><a class="button" href="/admin/playlists/owner-inventory.json"{language}>'
+        f"{tr('Export owner inventory')}</a></p>"
+        f'<p class="muted"{language}>{html.escape(owner_inventory_note)}</p>'
+        f"<details><summary{language}>{tr('Manage saved owner templates')}</summary>"
+        '<div class="admin-grid">'
         + "".join(
             _owner_template_edit_form(
                 template,
@@ -317,6 +325,7 @@ def _owner_template_edit_form(
     def esc(value: object) -> str:
         return html.escape(str(value), quote=True)
 
+    language = ' lang="es"' if current_language() == "es" else ""
     digest = hashlib.sha256(OwnerTemplateSet((template,)).serialize()).hexdigest()
     policy = template.duration_policy
     delete_control = (
@@ -325,48 +334,54 @@ def _owner_template_edit_form(
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("template_id", str(template.id))}
     {_hidden_input("template_digest", digest)}
-    <label><input type="checkbox" name="confirm_owner_delete" value="1" required>
-      Delete this unused installation-owned template</label>
-    <button class="button button-danger" type="submit">Delete owner template</button>
+    <label{language}><input type="checkbox" name="confirm_owner_delete" value="1" required>
+      {tr("Delete this unused installation-owned template")}</label>
+    <button class="button button-danger" type="submit"{language}>
+      {tr("Delete owner template")}</button>
   </form>
 """
         if can_delete
-        else '<p class="muted">Deletion is blocked while referenced or quarantined.</p>'
+        else (
+            f'<p class="muted"{language}>'
+            f"{tr('Deletion is blocked while referenced or quarantined.')}</p>"
+        )
     )
     return f"""
 <details class="card playlist-card">
-  <summary>Edit owner template: {html.escape(template.display_name)}</summary>
+  <summary><span{language}>{tr("Edit owner template")}:</span>
+    {html.escape(template.display_name)}</summary>
   <p class="muted">ID <code>{esc(template.id)}</code>;
-     sources {len(template.default_source_ids)};
-     retained exceptions {len(policy.exceptions)}.</p>
+     <span{language}>{tr("sources")}</span> {len(template.default_source_ids)};
+     <span{language}>{tr("retained exceptions")}</span> {len(policy.exceptions)}.</p>
   <form method="post" action="/admin/playlists/templates/owner/update">
     {_hidden_input("csrf_token", csrf_token)}
     {_hidden_input("template_id", str(template.id))}
     {_hidden_input("template_digest", digest)}
-    <label>Name
+    <label><span{language}>{tr("Name")}</span>
       <input name="display_name" required maxlength="4096"
              value="{esc(template.display_name)}">
     </label>
-    <label>Description
+    <label><span{language}>{tr("Description")}</span>
       <textarea name="description" rows="3">{html.escape(template.description)}</textarea>
     </label>
-    <label>Retention hours
+    <label><span{language}>{tr("Retention hours")}</span>
       <input name="retention_hours" type="number" min="1"
              value="{template.retention_hours}" required>
     </label>
-    <label>Maximum episodes
+    <label><span{language}>{tr("Maximum episodes")}</span>
       <input name="max_episodes" type="number" min="1"
              value="{template.max_episodes}" required>
     </label>
-    <label>Minimum duration (seconds)
+    <label><span{language}>{tr("Minimum duration (seconds)")}</span>
       <input name="min_duration_seconds" type="number" min="0"
              value="{policy.default_min_seconds}" required>
     </label>
-    <label>Maximum duration (seconds)
+    <label><span{language}>{tr("Maximum duration (seconds)")}</span>
       <input name="max_duration_seconds" type="number" min="1"
              value="{policy.default_max_seconds}" required>
     </label>
-    <button class="button button-primary" type="submit">Save owner template</button>
+    <button class="button button-primary" type="submit"{language}>
+      {tr("Save owner template")}</button>
   </form>
   {delete_control}
 </details>
