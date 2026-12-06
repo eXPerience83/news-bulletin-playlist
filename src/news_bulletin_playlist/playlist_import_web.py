@@ -182,59 +182,59 @@ def imported_draft_editor(draft: LocalPlaylistTemplate, csrf: str) -> str:
         "artwork. Imported origin observations and attribution remain recorded below."
     )
     return f'''<form method="post" action="/admin/playlists/imported/update">{fields}
-<label{language}>{tr("Name")}
+<label><span{language}>{tr("Name")}</span>
 <textarea name="display_name" maxlength="4096" required>
 {esc(draft.display_name)}</textarea></label>
-<label{language}>{tr("Description")}
+<label><span{language}>{tr("Description")}</span>
 <textarea
 name="description"
 maxlength="65536">
 {esc(draft.description)}</textarea>
 </label>
-<label{language}>{tr("Ordered source IDs · one per line")}
+<label><span{language}>{tr("Ordered source IDs · one per line")}</span>
 <textarea
 name="source_ids"
 required>{esc(chr(10).join(draft.default_source_ids))}</textarea>
 </label>
-<label{language}>{tr("Countries · comma separated")}
+<label><span{language}>{tr("Countries · comma separated")}</span>
 <input
 name="countries"
 value="{esc(",".join(draft.countries), quote=True)}">
 </label>
-<label{language}>{tr("Languages · comma separated")}
+<label><span{language}>{tr("Languages · comma separated")}</span>
 <input
 name="languages"
 value="{esc(",".join(draft.languages), quote=True)}">
 </label>
-<label{language}>{tr("Retention hours")}
+<label><span{language}>{tr("Retention hours")}</span>
 <input type="number"
 name="retention_hours" min="1"
 max="9223372036854775807"
 value="{draft.retention_hours}"
 required>
 </label>
-<label{language}>{tr("Maximum episodes")}
+<label><span{language}>{tr("Maximum episodes")}</span>
 <input type="number"
 name="max_episodes" min="1"
 max="9223372036854775807"
 value="{draft.max_episodes}"
 required>
 </label>
-<label{language}>{tr("Minimum seconds")}
+<label><span{language}>{tr("Minimum seconds")}</span>
 <input type="number"
 name="min_seconds" min="0"
 max="9223372036854775807"
 value="{draft.min_duration_seconds}"
 required>
 </label>
-<label{language}>{tr("Maximum seconds")}
+<label><span{language}>{tr("Maximum seconds")}</span>
 <input type="number"
 name="max_seconds" min="1"
 max="9223372036854775807"
 value="{draft.max_duration_seconds}"
 required>
 </label>
-<label{language}>{tr("Duration exceptions · strict JSON")}
+<label><span{language}>{tr("Duration exceptions · strict JSON")}</span>
 <textarea
 name="exceptions">{esc(exceptions)}</textarea>
 </label>

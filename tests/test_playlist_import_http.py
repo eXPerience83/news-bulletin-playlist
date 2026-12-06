@@ -478,6 +478,8 @@ def test_browser_textarea_roundtrip_preserves_original_text(tmp_path, descriptio
     assert "JSON estricto" in body
     assert "Se conservan los segundos exactos" in body
     assert "Guardar borrador importado" in body
+    assert '<label><span lang="es">Nombre</span>\n<textarea name="display_name"' in body
+    assert '<label><span lang="es">Descripción</span>\n<textarea\nname="description"' in body
     assert 'action="/admin/playlists/imported/update"' in body
     assert 'name="csrf_token" value="csrf"' in body
     parser = Textareas()
