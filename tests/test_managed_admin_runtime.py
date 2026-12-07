@@ -60,6 +60,7 @@ from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.client import SpotifyTransportError
 from news_bulletin_playlist.v11_managed_adapter import ForwardOnlyManagedStateStore
 from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
+from news_bulletin_playlist.web_ui import web_preferences
 
 NOW = datetime(2026, 8, 31, 8, 0, tzinfo=UTC)
 
@@ -398,9 +399,12 @@ def test_uncertain_provisioning_renders_only_recovery_actions(
     )
     cookie = handler.headers["Cookie"]
     handler.headers.replace_header("Cookie", f"{cookie}; news_playlist_language={language}")
-    handler.do_GET()
+    # This harness uses the base handler, without the production preference wrapper.
+    with web_preferences(handler.headers.get("Cookie")):
+        handler.do_GET()
 
     body = _response(handler).payload.decode()
+    assert f'<html lang="{language}">' in body
     if language == "es":
         assert "La creación de la lista requiere recuperación" in body
         assert "No crees otra lista hasta resolverlo." in body
