@@ -773,6 +773,22 @@ _SPANISH = {
     ),
     "Confirm this import": "Confirmar esta importación",
     "Review source import": "Revisar importación de emisoras",
+    "No sources were installed.": "No se ha instalado ninguna emisora.",
+    "No configuration was written.": "No se ha escrito ninguna configuración.",
+    "{count} source(s) installed.": "Emisoras instaladas: {count}.",
+    (
+        "The save reported a durability error. Readback confirms the complete configuration is "
+        "present; no second save was attempted. Verify storage health before restarting."
+    ): (
+        "El guardado notificó un error de durabilidad. La lectura posterior confirma que la "
+        "configuración completa está presente; no se ha intentado guardar por segunda vez. "
+        "Comprueba el estado del almacenamiento antes de reiniciar."
+    ),
+    "Source import complete": "Importación de emisoras completada",
+    "Existing sources and playlist assignments are preserved.": (
+        "Se conservan las emisoras existentes y las asignaciones a listas de reproducción."
+    ),
+    "Original ID": "ID original",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
