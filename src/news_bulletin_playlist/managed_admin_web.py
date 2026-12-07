@@ -653,6 +653,7 @@ def _template_card(
         enabled=None,
     )
     create_label = tr("Create Spotify playlist")
+    create_note = tr("Creates a Spotify playlist and uploads the bundled cover when permitted.")
     return f"""
 <article class="card playlist-card">
   <div class="card-head">
@@ -660,7 +661,7 @@ def _template_card(
     <div>
       <h3>{html.escape(template.display_name)}</h3>
       <p{language}>{status_badge(tr("Saved template"), tone="muted")}</p>
-      <p class="muted">Creates a Spotify playlist and uploads the bundled cover when permitted.</p>
+      <p class="muted"{language}>{html.escape(create_note)}</p>
     </div>
   </div>
   <form method="post" action="/admin/playlists/activate">

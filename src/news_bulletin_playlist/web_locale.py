@@ -725,6 +725,21 @@ _SPANISH = {
         "Spotify pendiente de adopción. Esto no modifica Spotify."
     ),
     "Clear uncertain activation": "Borrar activación incierta",
+    "Creates a Spotify playlist and uploads the bundled cover when permitted.": (
+        "Crea una lista en Spotify y sube la portada incluida cuando está permitido."
+    ),
+    "Import portable source definitions without contacting Spotify.": (
+        "Importa definiciones portables de emisoras sin contactar con Spotify."
+    ),
+    "Select an exported sources JSON v1 file (up to 256 KiB and 100 sources).": (
+        "Selecciona un archivo JSON v1 de emisoras exportadas (hasta 256 KiB y 100 emisoras)."
+    ),
+    "Preview does not install anything. Existing sources are never overwritten.": (
+        "La vista previa no instala nada. Nunca se sobrescriben las emisoras existentes."
+    ),
+    "Source JSON file": "Archivo JSON de emisoras",
+    "Preview import": "Previsualizar importación",
+    "Back to sources": "Volver a emisoras",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
