@@ -278,15 +278,31 @@ def test_keep_local_conflict_and_cancel_are_explicit_no_ops(installation, monkey
     assert _files(store.path.parent) == before
 
 
+@pytest.mark.parametrize("language", ["en", "es"])
 @pytest.mark.parametrize("version", [6, 7])
-def test_http_schema_upgrade_warning_and_acknowledgement(installation, monkeypatch, version):
+def test_http_schema_upgrade_warning_and_acknowledgement(
+    installation, monkeypatch, version, language
+):
     server, cookie, store, service, client, state, page = installation
+    cookie += f"; news_playlist_language={language}"
     state = ManagedState(schema_version=version)
     store.save(state)
     before = _files(store.path.parent)
     flags = _guard(monkeypatch, service, server)
     _, _, body = _post(server, cookie, _document(), _csrf(page))
-    assert b"Older images cannot" in body and b"complete production backup" in body
+    if language == "es":
+        assert "Las imágenes antiguas no pueden leer v8".encode() in body
+        assert b"copia de seguridad completa de producci" in body
+        assert "Confirmar esta importación".encode() in body
+        assert "Emisora importada".encode() in body
+        assert b"No se ha instalado nada." in body
+        assert b"ID del programa de Spotify determina la identidad" in body
+    else:
+        assert b"Older images cannot" in body and b"complete production backup" in body
+    assert b'name="ack_v8" value="1" required' in body
+    assert b'name="confirm" value="1" required' in body
+    assert_valid_admin_html(body.decode())
+    assert _files(store.path.parent) == before
     form = _form(body)
     form.pop("ack_v8")
     assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form)[0] == 409
@@ -310,14 +326,26 @@ def test_bad_or_oversized_upload_has_no_side_effects(installation, monkeypatch, 
     assert _files(store.path.parent) == before
 
 
-def test_unsupported_capability_is_visible_but_apply_is_rejected(installation, monkeypatch):
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_unsupported_capability_is_visible_but_apply_is_rejected(
+    installation, monkeypatch, language
+):
     server, cookie, store, service, client, state, page = installation
+    cookie += f"; news_playlist_language={language}"
     _guard(monkeypatch, service, server)
     payload = json.loads(_document())
     payload["sources"][0]["processing"]["parser"]["id"] = "private-error-sentinel"
     before = _files(store.path.parent)
     status, _, body = _post(server, cookie, json.dumps(payload).encode(), _csrf(page))
     assert status == 200 and b"unsupported" in body and b"Parser: Unknown capability" in body
+    if language == "es":
+        assert "La aplicación está bloqueada".encode() in body
+        assert b"1 emisoras no compatibles" in body
+        assert b"No se puede instalar ninguna emisora de este lote." in body
+        assert "Cancelar importación".encode() in body
+    else:
+        assert b"Apply is blocked" in body
+    assert b'name="ack_v8"' not in body and b'name="confirm"' not in body
     assert b"private-error-sentinel" not in body
     assert b'value="apply"' not in body
     assert_valid_admin_html(body.decode())

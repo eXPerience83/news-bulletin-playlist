@@ -740,6 +740,39 @@ _SPANISH = {
     "Source JSON file": "Archivo JSON de emisoras",
     "Preview import": "Previsualizar importación",
     "Back to sources": "Volver a emisoras",
+    "{count} source(s) to create. Nothing has been installed.": (
+        "Emisoras por crear: {count}. No se ha instalado nada."
+    ),
+    (
+        "Spotify show ID determines identity. Imported names, logical IDs and provenance never "
+        "authorize overwriting local configuration."
+    ): (
+        "El ID del programa de Spotify determina la identidad. Los nombres, ID lógicos y datos "
+        "de procedencia importados nunca autorizan sobrescribir la configuración local."
+    ),
+    (
+        "Creating these sources adopts schema v8. Older images cannot read v8; rollback may "
+        "require restoring a compatible pre-v8 backup. A portable JSON export is not a complete "
+        "production backup."
+    ): (
+        "La creación de estas emisoras adopta el esquema v8. Las imágenes antiguas no pueden "
+        "leer v8; volver a una versión anterior puede requerir restaurar una copia de seguridad "
+        "compatible anterior a v8. Una exportación JSON portable no es una copia de seguridad "
+        "completa de producción."
+    ),
+    "I understand the schema v8 compatibility and backup requirement.": (
+        "Entiendo los requisitos de compatibilidad y copia de seguridad del esquema v8."
+    ),
+    (
+        "Apply is blocked: this document contains {count} unsupported source(s). No sources from "
+        "this batch can be installed. Use a compatible document or cancel the import."
+    ): (
+        "La aplicación está bloqueada: este documento contiene {count} emisoras no compatibles. "
+        "No se puede instalar ninguna emisora de este lote. Usa un documento compatible o "
+        "cancela la importación."
+    ),
+    "Confirm this import": "Confirmar esta importación",
+    "Review source import": "Revisar importación de emisoras",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
