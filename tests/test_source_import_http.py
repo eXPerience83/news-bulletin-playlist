@@ -294,7 +294,7 @@ def test_http_schema_upgrade_warning_and_acknowledgement(
         assert "Las imágenes antiguas no pueden leer v8".encode() in body
         assert b"copia de seguridad completa de producci" in body
         assert "Confirmar esta importación".encode() in body
-        assert "Emisora importada".encode() in body
+        assert b"Emisora importada" in body
         assert b"No se ha instalado nada." in body
         assert b"ID del programa de Spotify determina la identidad" in body
     else:
