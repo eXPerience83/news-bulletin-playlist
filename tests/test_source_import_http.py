@@ -81,6 +81,21 @@ def test_sources_page_links_to_import_and_upload_form_is_private(installation):
     assert_valid_admin_html(page.decode())
     status, headers, page = _request(server, "GET", ROOT, cookie=cookie)
     assert status == 200 and headers["Cache-Control"] == "no-store"
+    assert b"Preview import" in page
+    status, headers, spanish = _request(
+        server, "GET", ROOT, cookie=f"{cookie}; news_playlist_language=es"
+    )
+    assert status == 200 and headers["Cache-Control"] == "no-store"
+    assert b'<html lang="es">' in spanish
+    assert b"Importar emisoras" in spanish
+    assert "Previsualizar importación".encode() in spanish
+    assert b"Nunca se sobrescriben las emisoras existentes." in spanish
+    assert b"256 KiB y 100 emisoras" in spanish
+    assert b'action="/admin/sources/import/preview"' in spanish
+    assert b'enctype="multipart/form-data"' in spanish
+    assert b'accept=".json,application/json" required' in spanish
+    assert b'name="csrf_token"' in spanish
+    assert_valid_admin_html(spanish.decode())
     _, _, page = _request(server, "GET", "/admin/sources", cookie=cookie)
     assert b'href="/admin/sources/import">Import sources</a>' in page
 

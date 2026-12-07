@@ -112,16 +112,20 @@ def _page(body: str, *, lan_mode: bool) -> bytes:
 
 
 def render_source_import_upload(*, csrf_token: str, lan_mode: bool) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
+    file_note = tr("Select an exported sources JSON v1 file (up to 256 KiB and 100 sources).")
+    preview_note = tr("Preview does not install anything. Existing sources are never overwritten.")
     return _page(
-        f'''<h2>Import sources</h2>
-<p>Select an exported sources JSON v1 file (up to 256 KiB and 100 sources).</p>
-<p>Preview does not install anything. Existing sources are never overwritten.</p>
+        f'''<h2{language}>{tr("Import sources")}</h2>
+<p{language}>{html.escape(file_note)}</p>
+<p{language}>{html.escape(preview_note)}</p>
 <form method="post" action="/admin/sources/import/preview" enctype="multipart/form-data">
 <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
-<label>Source JSON file <input type="file" name="document"
+<label{language}>{tr("Source JSON file")} <input type="file" name="document"
 accept=".json,application/json" required></label>
-<button class="button button-primary" type="submit">Preview import</button></form>
-<p><a href="/admin/sources">Back to sources</a></p>''',
+<button class="button button-primary" type="submit"{language}>
+{tr("Preview import")}</button></form>
+<p><a href="/admin/sources"{language}>{tr("Back to sources")}</a></p>''',
         lan_mode=lan_mode,
     )
 
