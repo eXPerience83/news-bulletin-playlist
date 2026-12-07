@@ -60,6 +60,7 @@ from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.client import SpotifyTransportError
 from news_bulletin_playlist.v11_managed_adapter import ForwardOnlyManagedStateStore
 from news_bulletin_playlist.v11_operational_storage import V11OperationalStore
+from news_bulletin_playlist.web_ui import web_preferences
 
 NOW = datetime(2026, 8, 31, 8, 0, tzinfo=UTC)
 
@@ -371,7 +372,10 @@ def test_clear_uncertain_provisioning_route_is_csrf_protected_and_local_only(
     assert lifecycle.reconcile_calls == [False]
 
 
-def test_uncertain_provisioning_renders_only_recovery_actions(tmp_path: Path) -> None:
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_uncertain_provisioning_renders_only_recovery_actions(
+    tmp_path: Path, language: str
+) -> None:
     service, _ = _service(tmp_path)
     template = BUILTIN_CATALOG.playlist("spain_spanish_news")
     ProvisioningJournal(tmp_path / "managed-playlist-provisioning.json").save(
@@ -393,10 +397,26 @@ def test_uncertain_provisioning_renders_only_recovery_actions(tmp_path: Path) ->
         lifecycle=_FakeLifecycle(),
         path="/admin/",
     )
-    handler.do_GET()
+    cookie = handler.headers["Cookie"]
+    handler.headers.replace_header("Cookie", f"{cookie}; news_playlist_language={language}")
+    # This harness uses the base handler, without the production preference wrapper.
+    with web_preferences(handler.headers.get("Cookie")):
+        handler.do_GET()
 
     body = _response(handler).payload.decode()
-    assert "Playlist creation needs recovery" in body
+    assert f'<html lang="{language}">' in body
+    if language == "es":
+        assert "La creación de la lista requiere recuperación" in body
+        assert "No crees otra lista hasta resolverlo." in body
+        assert "Adoptar lista existente" in body
+        assert "Borrar activación incierta" in body
+        assert "Esto no modifica Spotify." in body
+        assert "La lista debe existir y pertenecer al usuario autorizado de Spotify." in body
+        assert "Crear lista en Spotify" not in body
+    else:
+        assert "Playlist creation needs recovery" in body
+    assert 'name="destination_id" required minlength="22" maxlength="22"' in body
+    assert 'name="csrf_token"' in body
     assert "/admin/provisioning/adopt" in body
     assert "/admin/provisioning/clear" in body
     assert "Create Spotify playlist" not in body

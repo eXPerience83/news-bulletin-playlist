@@ -704,6 +704,27 @@ _SPANISH = {
     "Discard this local damaged draft (does not touch Spotify)": (
         "Descartar este borrador local dañado (no modifica Spotify)"
     ),
+    "Playlist creation needs recovery": "La creación de la lista requiere recuperación",
+    (
+        "A Spotify playlist creation may have succeeded before this installation saved its "
+        "destination. Do not create another playlist until this is resolved."
+    ): (
+        "Es posible que se haya creado una lista en Spotify antes de que esta instalación "
+        "guardara su destino. No crees otra lista hasta resolverlo."
+    ),
+    "Existing Spotify playlist ID": "ID de la lista existente en Spotify",
+    "The playlist must exist and be owned by the authorized Spotify user.": (
+        "La lista debe existir y pertenecer al usuario autorizado de Spotify."
+    ),
+    "Adopt existing playlist": "Adoptar lista existente",
+    (
+        "Clear only after verifying that no usable Spotify playlist needs adoption. This does "
+        "not change Spotify."
+    ): (
+        "Borra el registro solo después de comprobar que no hay ninguna lista utilizable de "
+        "Spotify pendiente de adopción. Esto no modifica Spotify."
+    ),
+    "Clear uncertain activation": "Borrar activación incierta",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
