@@ -243,10 +243,13 @@ def render_source_import_preview(
 
 
 def render_source_import_result(result: SourceImportResult | None, *, lan_mode: bool) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
+    back_link = f'<p><a href="/admin/sources"{language}>{tr("Back to sources")}</a></p>'
     if result is None:
         return _page(
-            "<h2>Import cancelled</h2><p>No sources were installed.</p>"
-            '<p><a href="/admin/sources">Back to sources</a></p>',
+            f'<h2{language}>{tr("Import cancelled")}</h2>'
+            f"<p{language}>{tr('No sources were installed.')}</p>"
+            + back_link,
             lan_mode=lan_mode,
         )
     result_rows = []
@@ -258,22 +261,27 @@ def render_source_import_result(result: SourceImportResult | None, *, lan_mode: 
         )
     rows = "".join(result_rows)
     outcome = (
-        "No configuration was written."
+        tr("No configuration was written.")
         if not result.created
-        else f"{result.created} source(s) installed."
+        else tr("{count} source(s) installed.").format(count=result.created)
+    )
+    warning_note = tr(
+        "The save reported a durability error. "
+        "Readback confirms the complete configuration is present; "
+        "no second save was attempted. Verify storage health before restarting."
     )
     warning = (
-        '<p class="notice">The save reported a durability error. '
-        "Readback confirms the complete configuration is present; "
-        "no second save was attempted. Verify storage health before restarting.</p>"
+        f'<p class="notice"{language}>{html.escape(warning_note)}</p>'
         if result.recovered
         else ""
     )
     return _page(
-        f"""<h2>Source import complete</h2><p>{outcome}</p>{warning}
-<p>Existing sources and playlist assignments are preserved.</p>
-<table><thead><tr><th scope="col">Original ID</th><th scope="col">Local ID</th>
-<th scope="col">Result</th></tr></thead><tbody>{rows}</tbody></table>
-<p><a href="/admin/sources">Back to sources</a></p>""",
+        f"""<h2{language}>{tr("Source import complete")}</h2>
+<p{language}>{html.escape(outcome)}</p>{warning}
+<p{language}>{tr("Existing sources and playlist assignments are preserved.")}</p>
+<table><thead><tr><th scope="col"{language}>{tr("Original ID")}</th>
+<th scope="col"{language}>{tr("Local ID")}</th>
+<th scope="col"{language}>{tr("Result")}</th></tr></thead><tbody>{rows}</tbody></table>
+{back_link}""",
         lan_mode=lan_mode,
     )

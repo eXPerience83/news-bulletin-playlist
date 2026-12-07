@@ -100,22 +100,35 @@ def test_sources_page_links_to_import_and_upload_form_is_private(installation):
     assert b'href="/admin/sources/import">Import sources</a>' in page
 
 
+@pytest.mark.parametrize("language", ["en", "es"])
 def test_preview_is_readonly_and_explicit_apply_preserves_all_other_files(
-    installation, monkeypatch
+    installation, monkeypatch, language
 ):
     server, cookie, store, service, client, state, page = installation
+    cookie += f"; news_playlist_language={language}"
     before = _files(store.path.parent)
     flags = _guard(monkeypatch, service, server)
     status, headers, body = _post(server, cookie, _document(), _csrf(page))
     assert status == 200
     assert headers["Cache-Control"] == "no-store"
     assert headers["X-Content-Type-Options"] == "nosniff"
-    assert b"create" in body and b"Nothing has been installed" in body
+    assert b"create" in body
+    if language == "es":
+        assert b"No se ha instalado nada." in body
+    else:
+        assert b"Nothing has been installed" in body
     assert_valid_admin_html(body.decode())
     assert _files(store.path.parent) == before
     flags["allow_save"] = True
     status, _, result = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))
-    assert status == 200 and b"1 source(s) installed" in result
+    assert status == 200
+    if language == "es":
+        assert b"Emisoras instaladas: 1." in result
+        assert "Importación de emisoras completada".encode() in result
+        assert b"ID original" in result and b"ID local" in result
+    else:
+        assert b"1 source(s) installed" in result
+    assert b"foreign_source" in result
     assert_valid_admin_html(result.decode())
     assert flags["saves"] == 1
     loaded = store.load_readonly()
@@ -133,7 +146,12 @@ def test_preview_is_readonly_and_explicit_apply_preserves_all_other_files(
     status, _, body = _post(server, cookie, _document(), _csrf(page))
     assert status == 200 and b"reuse" in body
     flags["allow_save"] = False
-    assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))[0] == 200
+    status, _, result = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))
+    assert status == 200
+    if language == "es":
+        assert "No se ha escrito ninguna configuración.".encode() in result
+    else:
+        assert b"No configuration was written." in result
     assert _files(store.path.parent) == after
 
 
@@ -274,7 +292,14 @@ def test_keep_local_conflict_and_cancel_are_explicit_no_ops(installation, monkey
     form = _form(body)
     form["action"] = "cancel"
     form.pop("confirm")
-    assert _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form)[0] == 200
+    status, _, result = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=form)
+    assert status == 200
+    if language == "es":
+        assert "Importación cancelada".encode() in result
+        assert b"No se ha instalado ninguna emisora." in result
+    else:
+        assert b"Import cancelled" in result
+        assert b"No sources were installed." in result
     assert _files(store.path.parent) == before
 
 
@@ -621,3 +646,32 @@ def test_unsupported_does_not_mask_invalid_uploaded_batch(installation, monkeypa
     status, _, body = _post(server, cookie, json.dumps(payload).encode(), _csrf(page))
     assert status == 400 and b'value="apply"' not in body
     assert _files(store.path.parent) == before
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+@pytest.mark.parametrize("recovered", [False, True])
+def test_source_import_result_durability_guidance(language, recovered):
+    from news_bulletin_playlist.source_import import SourceImportResult, SourceImportRow
+    from news_bulletin_playlist.source_import_web import render_source_import_result
+    from news_bulletin_playlist.web_locale import web_locale
+
+    source = BUILTIN_CATALOG.sources[0]
+    row = SourceImportRow(source, source.id, "create")
+    result = SourceImportResult((row,), 1, recovered=recovered)
+    with web_locale(language):
+        body = render_source_import_result(result, lan_mode=False).decode()
+    assert_valid_admin_html(body)
+    assert str(source.id) in body and ">create</td>" in body
+    note = (
+        "Comprueba el estado del almacenamiento antes de reiniciar."
+        if language == "es"
+        else "Verify storage health before restarting."
+    )
+    assert (note in body) is recovered
+    if recovered:
+        expected = (
+            "no se ha intentado guardar por segunda vez"
+            if language == "es"
+            else "no second save was attempted"
+        )
+        assert expected in body
