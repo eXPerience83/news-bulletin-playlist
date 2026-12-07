@@ -184,46 +184,59 @@ def render_source_import_preview(
     preview: SourceImportPreview, *, preview_id: str, csrf_token: str, lan_mode: bool
 ) -> bytes:
     esc = html.escape
+    language = ' lang="es"' if current_language() == "es" else ""
     rows = render_source_import_rows(preview)
+    count_note = tr("{count} source(s) to create. Nothing has been installed.").format(
+        count=preview.creates
+    )
+    identity_note = tr(
+        "Spotify show ID determines identity. Imported names, logical IDs and provenance "
+        "never authorize overwriting local configuration."
+    )
     acknowledgement = ""
     if not preview.unsupported and preview.creates and preview.schema_version < 8:
-        acknowledgement = """<p class="notice">Creating these sources adopts schema v8.
-Older images cannot
-read v8; rollback may require restoring a compatible pre-v8 backup. A portable JSON export is not
- a complete production backup.</p><label><input type="checkbox" name="ack_v8" value="1" required>
-I understand the schema v8 compatibility and backup requirement.</label>"""
-    if preview.unsupported:
-        confirmation = (
-            '<p class="notice">Apply is blocked: this document contains '
-            f"{preview.unsupported} unsupported source(s). "
-            "No sources from this batch can be installed. "
-            "Use a compatible document or cancel the import.</p>"
+        schema_note = tr(
+            "Creating these sources adopts schema v8. Older images cannot read v8; "
+            "rollback may require restoring a compatible pre-v8 backup. "
+            "A portable JSON export is not a complete production backup."
         )
+        acknowledgement = f"""<p class="notice"{language}>{esc(schema_note)}</p>
+<label{language}><input type="checkbox" name="ack_v8" value="1" required>
+{tr("I understand the schema v8 compatibility and backup requirement.")}</label>"""
+    if preview.unsupported:
+        blocked_note = tr(
+            "Apply is blocked: this document contains {count} unsupported source(s). "
+            "No sources from this batch can be installed. "
+            "Use a compatible document or cancel the import."
+        ).format(count=preview.unsupported)
+        confirmation = f'<p class="notice"{language}>{esc(blocked_note)}</p>'
     else:
         confirmation = (
             acknowledgement
-            + """<label>
-<input type="checkbox" name="confirm" value="1" required>Confirm this import</label>
-<p><button class="button button-primary" type="submit" name="action" value="apply">
-Apply import</button></p>"""
+            + f"""<label{language}>
+<input type="checkbox" name="confirm" value="1" required>{tr("Confirm this import")}</label>
+<p><button class="button button-primary" type="submit" name="action" value="apply"{language}>
+{tr("Apply import")}</button></p>"""
         )
     return _page(
-        f'''<h2>Review source import</h2>
-<p>{preview.creates} source(s) to create. Nothing has been installed.</p>
-<p>Spotify show ID determines identity. Imported names, logical IDs and provenance
-never authorize overwriting local configuration.</p>
+        f'''<h2{language}>{tr("Review source import")}</h2>
+<p{language}>{esc(count_note)}</p>
+<p{language}>{esc(identity_note)}</p>
 <form method="post" action="/admin/sources/import/apply">
 <input type="hidden" name="csrf_token" value="{esc(csrf_token, quote=True)}">
 <input type="hidden" name="preview_id" value="{esc(preview_id, quote=True)}">
-<div class="table-wrap"><table><thead><tr><th scope="col">Imported source</th>
-<th scope="col">Spotify show</th>
-<th scope="col">Comparison</th><th scope="col">Local ID</th></tr></thead>
+<div class="table-wrap"><table><thead><tr>
+<th scope="col"{language}>{tr("Imported source")}</th>
+<th scope="col"{language}>{tr("Spotify show")}</th>
+<th scope="col"{language}>{tr("Comparison")}</th>
+<th scope="col"{language}>{tr("Local ID")}</th></tr></thead>
 <tbody>{rows}</tbody></table></div>
 {confirmation}</form>
 <form method="post" action="/admin/sources/import/apply">
 <input type="hidden" name="csrf_token" value="{esc(csrf_token, quote=True)}">
 <input type="hidden" name="preview_id" value="{esc(preview_id, quote=True)}">
-<button class="button" type="submit" name="action" value="cancel">Cancel import</button>
+<button class="button" type="submit" name="action" value="cancel"{language}>
+{tr("Cancel import")}</button>
 </form>''',
         lan_mode=lan_mode,
     )
