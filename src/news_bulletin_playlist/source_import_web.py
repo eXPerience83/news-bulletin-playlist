@@ -247,9 +247,8 @@ def render_source_import_result(result: SourceImportResult | None, *, lan_mode: 
     back_link = f'<p><a href="/admin/sources"{language}>{tr("Back to sources")}</a></p>'
     if result is None:
         return _page(
-            f'<h2{language}>{tr("Import cancelled")}</h2>'
-            f"<p{language}>{tr('No sources were installed.')}</p>"
-            + back_link,
+            f"<h2{language}>{tr('Import cancelled')}</h2>"
+            f"<p{language}>{tr('No sources were installed.')}</p>" + back_link,
             lan_mode=lan_mode,
         )
     result_rows = []
@@ -271,9 +270,7 @@ def render_source_import_result(result: SourceImportResult | None, *, lan_mode: 
         "no second save was attempted. Verify storage health before restarting."
     )
     warning = (
-        f'<p class="notice"{language}>{html.escape(warning_note)}</p>'
-        if result.recovered
-        else ""
+        f'<p class="notice"{language}>{html.escape(warning_note)}</p>' if result.recovered else ""
     )
     return _page(
         f"""<h2{language}>{tr("Source import complete")}</h2>
