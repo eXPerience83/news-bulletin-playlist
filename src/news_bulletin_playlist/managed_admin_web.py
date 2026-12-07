@@ -1273,24 +1273,34 @@ def _provisioning_recovery(
 ) -> str:
     if intent is None or intent.state is not ProvisioningState.REQUEST_STARTED:
         return ""
+    language = ' lang="es"' if current_language() == "es" else ""
+    recovery_note = tr(
+        "A Spotify playlist creation may have succeeded before this installation saved its "
+        "destination. Do not create another playlist until this is resolved."
+    )
+    clear_note = tr(
+        "Clear only after verifying that no usable Spotify playlist needs adoption. "
+        "This does not change Spotify."
+    )
     return f"""
 <section class="warning" aria-labelledby="provisioning-recovery-heading">
-  <h2 id="provisioning-recovery-heading">Playlist creation needs recovery</h2>
-  <p>A Spotify playlist creation may have succeeded before this installation saved its
-     destination. Do not create another playlist until this is resolved.</p>
+  <h2 id="provisioning-recovery-heading"{language}>
+    {tr("Playlist creation needs recovery")}</h2>
+  <p{language}>{html.escape(recovery_note)}</p>
   <form method="post" action="/admin/provisioning/adopt">
     {_hidden_input("csrf_token", csrf_token)}
-    <label>Existing Spotify playlist ID
+    <label><span{language}>{tr("Existing Spotify playlist ID")}</span>
       <input type="text" name="destination_id" required minlength="22" maxlength="22">
     </label>
-    <p class="muted">The playlist must exist and be owned by the authorized Spotify user.</p>
-    <button class="button" type="submit">Adopt existing playlist</button>
+    <p class="muted"{language}>
+      {tr("The playlist must exist and be owned by the authorized Spotify user.")}</p>
+    <button class="button" type="submit"{language}>{tr("Adopt existing playlist")}</button>
   </form>
   <form method="post" action="/admin/provisioning/clear">
     {_hidden_input("csrf_token", csrf_token)}
-    <p class="muted">Clear only after verifying that no usable Spotify playlist needs adoption.
-       This does not change Spotify.</p>
-    <button class="button button-danger" type="submit">Clear uncertain activation</button>
+    <p class="muted"{language}>{html.escape(clear_note)}</p>
+    <button class="button button-danger" type="submit"{language}>
+      {tr("Clear uncertain activation")}</button>
   </form>
 </section>
 """
