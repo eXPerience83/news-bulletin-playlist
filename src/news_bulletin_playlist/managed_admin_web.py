@@ -432,32 +432,41 @@ def _quarantine_repair_controls(
     provisioning_intent: ProvisioningIntent | None,
 ) -> str:
     """Show a deliberate local-only operation without exposing damaged raw JSON."""
+    language = ' lang="es"' if current_language() == "es" else ""
     published_blocker = any(
         template_suspended_by_quarantine(catalog, state, playlist.template_id)
         for playlist in state.playlists
     )
     if published_blocker or provisioning_intent is not None:
-        return (
-            '<p class="muted">Repair is disabled while a published destination '
+        message = tr(
+            "Repair is disabled while a published destination "
             "or pending provisioning references unresolved custom state. "
-            "Preserve the backup and restore or repair the file with operator review.</p>"
+            "Preserve the backup and restore or repair the file with operator review."
         )
+        return f'<p class="muted"{language}>{html.escape(message)}</p>'
     rows = []
     for index, item in enumerate(state.quarantined_templates):
         fingerprint = hashlib.sha256(item.raw_json.encode("utf-8")).hexdigest()
-        label = item.template_id or f"unidentified record #{index + 1}"
+        if item.template_id:
+            label = f"<code>{html.escape(item.template_id[:80])}</code>"
+        else:
+            unidentified = tr("unidentified record #{number}").format(number=index + 1)
+            label = f"<code{language}>{html.escape(unidentified[:80])}</code>"
+        backup_note = tr(
+            "I have verified a local backup of /data/managed-state-v11.json and its associated data"
+        )
         rows.append(
             '<form method="post" action="/admin/playlists/templates/quarantine/discard">'
             + _hidden_input("csrf_token", csrf_token)
             + _hidden_input("quarantine_index", str(index))
             + _hidden_input("quarantine_fingerprint", fingerprint)
-            + f"<p>Record: <code>{html.escape(label[:80])}</code> "
+            + f"<p><span{language}>{tr('Record')}:</span> {label} "
             + f"({html.escape(item.reason)})</p>"
-            + '<label><input type="checkbox" name="backup_confirmed" value="1" required>'
-            + " I have verified a local backup of /data/managed-state-v11.json"
-            + " and its associated data</label>"
-            + '<button class="button button-danger" type="submit">'
-            + "Discard this local damaged draft (does not touch Spotify)</button>"
+            + f'<label{language}><input type="checkbox" name="backup_confirmed" value="1" required>'
+            + f" {html.escape(backup_note)}</label>"
+            + f'<button class="button button-danger" type="submit"{language}>'
+            + tr("Discard this local damaged draft (does not touch Spotify)")
+            + "</button>"
             + "</form>"
         )
     return "".join(rows)

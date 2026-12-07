@@ -34,6 +34,7 @@ from news_bulletin_playlist.v11_operational_storage import (
     V11_OPERATIONAL_FILENAME,
     V11OperationalStore,
 )
+from news_bulletin_playlist.web_locale import web_locale
 
 
 def _draft(id_value: str) -> LocalPlaylistTemplate:
@@ -132,6 +133,24 @@ def test_invalid_unreferenced_draft_does_not_stop_four_existing_destinations(
     assert "local backup of /data/managed-state-v11.json and its associated data" in page
     assert 'name="backup_confirmed" value="1" required' in page
     assert "DO-NOT-EXPOSE-IN-ADMIN" not in page
+    with web_locale("es"):
+        spanish = render_managed_admin_page(
+            snapshot=service.snapshot(readonly=True),
+            catalog=owner.catalog,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="token",
+            last_cycle=None,
+            lan_mode=False,
+            state=after,
+        ).decode()
+    assert "He verificado una copia de seguridad local de /data/managed-state-v11.json" in spanish
+    assert "Descartar este borrador local dañado (no modifica Spotify)" in spanish
+    assert 'name="backup_confirmed" value="1" required' in spanish
+    assert 'name="quarantine_index" value="0"' in spanish
+    digest = hashlib.sha256(after.quarantined_templates[0].raw_json.encode("utf-8")).hexdigest()
+    assert f'name="quarantine_fingerprint" value="{digest}"' in spanish
+    assert "DO-NOT-EXPOSE-IN-ADMIN" not in spanish
+    assert owner.load() == after
 
 
 def test_invalid_referenced_custom_draft_suspends_only_its_destination(tmp_path: Path) -> None:
@@ -171,6 +190,19 @@ def test_invalid_referenced_custom_draft_suspends_only_its_destination(tmp_path:
     assert "Suspended" in page
     assert "DO-NOT-EXPOSE-IN-ADMIN" not in page
     assert page.count('action="/admin/playlists/sync"') == 4
+    with web_locale("es"):
+        spanish = render_managed_admin_page(
+            snapshot=service.snapshot(),
+            catalog=BUILTIN_CATALOG,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="token",
+            last_cycle=None,
+            lan_mode=False,
+            state=owner.load(),
+        ).decode()
+    assert "La reparación está deshabilitada" in spanish
+    assert "/admin/playlists/templates/quarantine/discard" not in spanish
+    assert "DO-NOT-EXPOSE-IN-ADMIN" not in spanish
 
 
 def test_corrupt_pending_known_destination_is_retained_for_recovery(tmp_path: Path) -> None:
