@@ -29,14 +29,15 @@ reviews:
   suggested_reviewers: false
   in_progress_fortune: false
   poem: false
-  enable_prompt_for_ai_agents: false
+  enable_prompt_for_ai_agents: true
   abort_on_close: true
+  disable_cache: false
 
   auto_review:
     enabled: true
     drafts: false
     auto_incremental_review: true
-    auto_pause_after_reviewed_commits: 0
+    auto_pause_after_reviewed_commits: 5
     ignore_title_keywords:
       - "WIP"
       - "DO NOT MERGE"
@@ -51,6 +52,8 @@ reviews:
     docstrings:
       enabled: false
     unit_tests:
+      enabled: false
+    simplify:
       enabled: false
     autofix:
       enabled: false
