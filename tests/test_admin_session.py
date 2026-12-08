@@ -246,7 +246,8 @@ def test_lan_login_accepts_unicode_password_and_rejects_mismatch() -> None:
     assert accepted.status == HTTPStatus.SEE_OTHER
     assert accepted.extra_headers["Location"] == "/admin/"
     session_id = _session_id_from_set_cookie(accepted.extra_headers["Set-Cookie"])
-    assert admin_session_manager_for(security).resolve_session(_cookie_for(session_id)) == session_id
+    manager = admin_session_manager_for(security)
+    assert manager.resolve_session(_cookie_for(session_id)) == session_id
 
 
 def test_lan_login_sets_http_session_cookie_attributes() -> None:
