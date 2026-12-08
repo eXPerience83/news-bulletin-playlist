@@ -839,6 +839,55 @@ _SPANISH = {
     ),
     "Catalogue": "Catálogo",
     "Broadcasters and sources": "Radiodifusoras y emisoras",
+    "Origin": "Origen",
+    "Scope": "Ámbito",
+    "Health": "Salud",
+    "State": "Estado",
+    "Used by": "Usada por",
+    "Ownership": "Titularidad",
+    "Actions": "Acciones",
+    "Built-in": "Integrada",
+    "Custom": "Personalizada",
+    "Enabled": "Activa",
+    "Disabled": "Desactivada",
+    "Owner-managed": "Gestionada por el propietario",
+    "Image-owned": "Incluida en la imagen",
+    "Not used": "Sin asignar",
+    "Audit": "Auditar",
+    "Edit": "Editar",
+    "Delete": "Eliminar",
+    "Enable": "Activar",
+    "Disable": "Desactivar",
+    "Public release": "Publicación pública",
+    "Export source": "Exportar emisora",
+    "Edit metadata": "Editar metadatos",
+    "Edit public release time": "Editar hora de publicación pública",
+    "Connect Spotify to edit source settings.": (
+        "Conecta Spotify para editar la configuración de las emisoras."
+    ),
+    "Unassign before deletion.": "Quita las asignaciones antes de eliminar.",
+    "Healthy": "Correcto",
+    "Cannot disable": "No se puede desactivar",
+    "Disable impact": "Efectos de la desactivación",
+    (
+        "Cannot disable: {playlists} would have no enabled sources. Add another enabled source "
+        "or pause the active playlists first; resolve any pending activation."
+    ): (
+        "No se puede desactivar: {playlists} se quedaría sin emisoras activas. Añade otra "
+        "emisora activa o pausa primero las listas activas; resuelve cualquier activación "
+        "pendiente."
+    ),
+    (
+        "Disable affects: {playlists}. This source stops contributing episodes at the next "
+        "reconciliation; its episodes may be removed from Spotify. Playlists continue updating "
+        "with their remaining enabled sources. Assignments are kept and return automatically on "
+        "Enable."
+    ): (
+        "La desactivación afecta a: {playlists}. Esta emisora deja de aportar episodios en la "
+        "próxima reconciliación; sus episodios podrían eliminarse de Spotify. Las listas siguen "
+        "actualizándose con las emisoras activas restantes. Se conservan las asignaciones y se "
+        "recuperan automáticamente al activar."
+    ),
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",

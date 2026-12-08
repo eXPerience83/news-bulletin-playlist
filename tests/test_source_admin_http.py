@@ -389,7 +389,10 @@ def test_real_http_assignment_unassignment_and_guarded_delete(tmp_path: Path) ->
         assert _request(server, "GET", delete_path, cookie=cookie)[0] == 303
 
 
-def test_blocked_source_disable_has_one_contextual_disclosure(tmp_path: Path) -> None:
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_blocked_source_disable_has_one_contextual_disclosure(
+    tmp_path: Path, language: str
+) -> None:
     with _server(tmp_path) as (server, client, store):
         source = _configured_source(server, store)
         state = store.load()
@@ -397,7 +400,7 @@ def test_blocked_source_disable_has_one_contextual_disclosure(tmp_path: Path) ->
         store.save(
             replace(state, playlists=(replace(state.playlists[0], display_name=playlist_name),))
         )
-        cookie = _login(server)
+        cookie = f"{_login(server)}; news_playlist_language={language}"
         status, _, page = _request(server, "GET", "/admin/sources", cookie=cookie)
         assert status == 200
         row = next(
@@ -409,11 +412,19 @@ def test_blocked_source_disable_has_one_contextual_disclosure(tmp_path: Path) ->
             rb'<details class="source-action-disclosure">(.*?)</details>', row, flags=re.DOTALL
         )
         assert len(disclosures) == 1
-        assert b"<summary>Cannot disable</summary>" in disclosures[0]
         assert b"Operator &lt;news&gt; &amp; updates" in disclosures[0]
-        assert b"would have no enabled sources" in disclosures[0]
-        assert b"Add another enabled source or pause the active playlists first" in disclosures[0]
-        assert b"resolve any pending activation" in disclosures[0]
+        if language == "es":
+            assert b'<summary lang="es">No se puede desactivar</summary>' in disclosures[0]
+            assert "se quedaría sin emisoras activas".encode() in disclosures[0]
+            assert "resuelve cualquier activación pendiente".encode() in disclosures[0]
+            assert b">Desactivar</button>" not in row
+        else:
+            assert b"<summary>Cannot disable</summary>" in disclosures[0]
+            assert b"would have no enabled sources" in disclosures[0]
+            assert (
+                b"Add another enabled source or pause the active playlists first" in disclosures[0]
+            )
+            assert b"resolve any pending activation" in disclosures[0]
         assert b"Disable affects:" not in row
         assert b"Disable impact" not in row
         assert b">Disable</button>" not in row

@@ -237,6 +237,7 @@ def _sources_table(
     provider_available: bool = True,
     owner_catalog_editable: bool = False,
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     source_outcomes = (
         {} if last_cycle is None else {outcome.source_id: outcome for outcome in last_cycle.sources}
     )
@@ -248,7 +249,10 @@ def _sources_table(
             used_by.setdefault(source_id, []).append(playlist.display_name)
     rows = []
     for source in sources:
-        playlists = ", ".join(used_by.get(source.id, [])) or "Not used"
+        playlists = ", ".join(used_by.get(source.id, []))
+        playlists_html = (
+            html.escape(playlists) if playlists else f"<span{language}>{tr('Not used')}</span>"
+        )
         show_id = next(
             reference.external_id
             for reference in source.external_references
@@ -270,26 +274,38 @@ def _sources_table(
         safe_id = html.escape(str(source.id), quote=True)
         safe_csrf = html.escape(csrf_token, quote=True)
         export_query = html.escape(urllib.parse.urlencode({"source_id": source.id}), quote=True)
-        controls += f'<a href="/admin/sources/export.json?{export_query}">Export source</a>'
+        controls += (
+            f'<a href="/admin/sources/export.json?{export_query}"{language}>'
+            f"{tr('Export source')}</a>"
+        )
         if provider_available:
             controls += (
                 '<form method="post" action="/admin/sources/audit">'
                 f'<input type="hidden" name="csrf_token" value="{safe_csrf}">'
                 f'<input type="hidden" name="source_id" value="{safe_id}">'
-                '<button class="button" type="submit">Audit</button></form>'
+                f'<button class="button" type="submit"{language}>{tr("Audit")}</button></form>'
             )
         else:
-            controls += '<p class="muted">Connect Spotify to edit source settings.</p>'
+            edit_note = tr("Connect Spotify to edit source settings.")
+            controls += f'<p class="muted"{language}>{html.escape(edit_note)}</p>'
         if provider_available and source.id in built_in_ids:
             label = "Edit metadata" if owner_catalog_editable else "Edit public release time"
-            controls += f'<a href="/admin/sources/edit?source_id={safe_id}">{label}</a>'
+            controls += (
+                f'<a href="/admin/sources/edit?source_id={safe_id}"{language}>{tr(label)}</a>'
+            )
             if owner_catalog_editable:
-                controls += f'<a href="/admin/sources/delete?source_id={safe_id}">Delete</a>'
+                controls += (
+                    f'<a href="/admin/sources/delete?source_id={safe_id}"{language}>'
+                    f"{tr('Delete')}</a>"
+                )
         if provider_available and (owner_catalog_editable or source.id not in built_in_ids):
             next_enabled = not source.enabled
             verb = "Enable" if next_enabled else "Disable"
             if source.id not in built_in_ids:
-                controls += f'<a href="/admin/sources/edit?source_id={safe_id}">Edit</a>'
+                controls += (
+                    f'<a href="/admin/sources/edit?source_id={safe_id}"{language}>'
+                    f"{tr('Edit')}</a>"
+                )
             blocked = (
                 source_disable_blockers(
                     source.id,
@@ -301,31 +317,35 @@ def _sources_table(
                 else ()
             )
             if blocked:
+                blocked_note = tr(
+                    "Cannot disable: {playlists} would have no enabled sources. "
+                    "Add another enabled source or pause the active playlists first; "
+                    "resolve any pending activation."
+                ).format(playlists=", ".join(blocked))
                 controls += (
                     '<details class="source-action-disclosure">'
-                    "<summary>Cannot disable</summary><p>Cannot disable: "
-                    f"{html.escape(', '.join(blocked))} would have no enabled sources. "
-                    "Add another enabled source or pause the active playlists first; "
-                    "resolve any pending activation.</p></details>"
+                    f"<summary{language}>{tr('Cannot disable')}</summary>"
+                    f"<p{language}>{html.escape(blocked_note)}</p></details>"
                 )
             else:
                 if not next_enabled and used_by.get(source.id):
-                    controls += (
-                        '<details class="source-action-disclosure">'
-                        "<summary>Disable impact</summary><p>Disable affects: "
-                        f"{html.escape(', '.join(used_by[source.id]))}. "
-                        "This source stops contributing "
+                    impact_note = tr(
+                        "Disable affects: {playlists}. This source stops contributing "
                         "episodes at the next reconciliation; its episodes may be removed from "
                         "Spotify. Playlists continue updating with their remaining enabled "
-                        "sources. "
-                        "Assignments are kept and return automatically on Enable.</p></details>"
+                        "sources. Assignments are kept and return automatically on Enable."
+                    ).format(playlists=", ".join(used_by[source.id]))
+                    controls += (
+                        '<details class="source-action-disclosure">'
+                        f"<summary{language}>{tr('Disable impact')}</summary>"
+                        f"<p{language}>{html.escape(impact_note)}</p></details>"
                     )
                 controls += (
                     '<form method="post" action="/admin/sources/set-enabled">'
                     f'<input type="hidden" name="csrf_token" value="{safe_csrf}">'
                     f'<input type="hidden" name="source_id" value="{safe_id}">'
                     f'<input type="hidden" name="enabled" value="{int(next_enabled)}">'
-                    f'<button class="button" type="submit">{verb}</button></form>'
+                    f'<button class="button" type="submit"{language}>{tr(verb)}</button></form>'
                 )
             pending = (
                 snapshot.provisioning_intent is not None
@@ -333,9 +353,12 @@ def _sources_table(
             )
             if source.id not in built_in_ids:
                 if used_by.get(source.id) or pending:
-                    controls += '<p class="muted">Unassign before deletion.</p>'
+                    controls += f'<p class="muted"{language}>{tr("Unassign before deletion.")}</p>'
                 else:
-                    controls += f'<a href="/admin/sources/delete?source_id={safe_id}">Delete</a>'
+                    controls += (
+                        f'<a href="/admin/sources/delete?source_id={safe_id}"{language}>'
+                        f"{tr('Delete')}</a>"
+                    )
         rows.append(
             "<tr>"
             f"<td>{html.escape(source.display_name)} "
@@ -344,21 +367,34 @@ def _sources_table(
             f"<td>{html.escape(str(source.origin))}</td>"
             f"<td><code>{html.escape(source.editorial_scope.value)}</code></td>"
             f"<td>{html.escape(', '.join(str(value) for value in source.languages))}</td>"
-            f"<td>{health}</td>"
-            f"<td>{html.escape(state_label)}<br>{TEMPORAL_STRATEGY_LABELS[source.temporal_strategy]}"
-            f"<br>Public release: {source.public_release_mode.value}</td>"
-            f"<td>{html.escape(playlists)}</td>"
-            f"<td>{status_badge(ownership, tone='muted')}</td>"
+            f"<td{language}>{health}</td>"
+            f"<td><span{language}>{tr(state_label)}</span>"
+            f"<br>{TEMPORAL_STRATEGY_LABELS[source.temporal_strategy]}"
+            f"<br><span{language}>{tr('Public release')}:</span> {source.public_release_mode.value}"
+            "</td>"
+            f"<td>{playlists_html}</td>"
+            f"<td{language}>{status_badge(tr(ownership), tone='muted')}</td>"
             f'<td class="source-actions-cell"><div class="source-actions">{controls}</div></td>'
             "</tr>"
         )
     return (
         '<div class="card table-card"><div class="table-scroll">'
         "<table><thead><tr>"
-        '<th scope="col">Source</th><th scope="col">Origin</th>'
-        '<th scope="col">Scope</th><th scope="col">Language</th>'
-        '<th scope="col">Health</th><th scope="col">State</th><th scope="col">Used by</th>'
-        '<th scope="col">Ownership</th><th scope="col">Actions</th></tr></thead><tbody>'
+        + "".join(
+            f'<th scope="col"{language}>{tr(heading)}</th>'
+            for heading in (
+                "Source",
+                "Origin",
+                "Scope",
+                "Language",
+                "Health",
+                "State",
+                "Used by",
+                "Ownership",
+                "Actions",
+            )
+        )
+        + "</tr></thead><tbody>"
         + "".join(rows)
         + "</tbody></table></div></div>"
     )
@@ -489,12 +525,12 @@ def render_delete_source_page(
 
 def _source_health_badge(outcome: SourceCycleOutcome | None, *, enabled: bool = True) -> str:
     if not enabled:
-        return status_badge("Disabled", tone="muted")
+        return status_badge(tr("Disabled"), tone="muted")
     if outcome is None:
-        return status_badge("No cycle data", tone="muted")
+        return status_badge(tr("No cycle data"), tone="muted")
     if outcome.ok:
-        return status_badge("Healthy", tone="success")
-    return status_badge("Failed", tone="danger")
+        return status_badge(tr("Healthy"), tone="success")
+    return status_badge(tr("Failed"), tone="danger")
 
 
 def render_builtin_public_release_page(

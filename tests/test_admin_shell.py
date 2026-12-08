@@ -577,6 +577,10 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
             assert "Crea una lista en Spotify y sube la portada incluida" in body
         if path == "/admin/sources":
             assert "Radiodifusoras y emisoras" in body
+            assert '<th scope="col" lang="es">Origen</th>' in body
+            assert '<th scope="col" lang="es">Acciones</th>' in body
+            assert "Exportar emisora" in body
+            assert "Sin datos del ciclo" in body
             assert "Añadir emisora" in body
             assert "Exportar todas las emisoras" in body
             assert "Exportar todas las auditorías" in body
