@@ -31,6 +31,7 @@ from news_bulletin_playlist.temporal_strategy_web import (
     TEMPORAL_STRATEGY_LABELS,
     temporal_strategy_selector,
 )
+from news_bulletin_playlist.web_locale import current_language, tr
 from news_bulletin_playlist.web_ui import status_badge
 
 RETIRED_SOURCE_PAGE_SIZE = 25
@@ -52,6 +53,7 @@ def render_sources_page(
     retired_page: int = 1,
 ) -> bytes:
     """Show installed sources separately from downloadable, uninstalled examples."""
+    language = ' lang="es"' if current_language() == "es" else ""
     editing_enabled = provider_available and not inspection_hold
     current = effective_sources(catalog, state)
     installed_shows = {
@@ -70,40 +72,52 @@ def render_sources_page(
         + html.escape(source.display_name)
         + ' — <a href="/admin/sources/preset.json?source_id='
         + urllib.parse.quote(str(source.id), safe="")
-        + '">Download source preset (JSON)</a></li>'
+        + f'"{language}>{tr("Download source preset (JSON)")}</a></li>'
         for source in examples
+    )
+    examples_note = tr(
+        "These examples are not installed or queried automatically. "
+        "Download a source preset, then use Import sources to preview and "
+        "explicitly install it. No Spotify authorization is required."
     )
     examples_section = (
         '<section class="section admin-section" aria-labelledby="source-examples-heading">'
-        '<h2 id="source-examples-heading">Available source examples</h2>'
-        '<p class="muted">These examples are not installed or queried automatically. '
-        "Download a source preset, then use Import sources to preview and "
-        "explicitly install it. No Spotify authorization is required.</p>"
+        f'<h2 id="source-examples-heading"{language}>{tr("Available source examples")}</h2>'
+        f'<p class="muted"{language}>{html.escape(examples_note)}</p>'
         + (
             f"<ul>{examples_html}</ul>"
             if examples
-            else '<p class="muted">All examples already installed.</p>'
+            else f'<p class="muted"{language}>{tr("All examples already installed.")}</p>'
         )
         + "</section>"
     )
     safe_csrf = html.escape(csrf_token, quote=True)
+    export_note = tr(
+        "Download portable source configuration, including disabled sources. "
+        "This download does not contact Spotify."
+    )
+    empty_export_note = tr("No sources are available to export. Add a source first.")
     export_control = (
-        '<a class="button" href="/admin/sources/export.json">Export all sources</a>'
-        '<p class="muted">Download portable source configuration, including disabled sources. '
-        "This download does not contact Spotify.</p>"
+        f'<a class="button" href="/admin/sources/export.json"{language}>'
+        f"{tr('Export all sources')}</a>"
+        f'<p class="muted"{language}>{html.escape(export_note)}</p>'
         if catalog.sources or state.sources
-        else '<p class="muted">No sources are available to export. Add a source first.</p>'
+        else f'<p class="muted"{language}>{html.escape(empty_export_note)}</p>'
     )
     add_source = (
-        '<p><a class="button button-primary" href="/admin/sources/new">Add source</a></p>'
+        f'<p><a class="button button-primary" href="/admin/sources/new"{language}>'
+        f"{tr('Add source')}</a></p>"
         if editing_enabled
         else ""
+    )
+    audit_note = tr("Audits can inspect up to {count} sources.").format(
+        count=MAX_SOURCE_AUDIT_BATCH_SOURCES
     )
     audits = (
         '<form method="post" action="/admin/sources/audits/export">'
         f'<input type="hidden" name="csrf_token" value="{safe_csrf}">'
-        '<button class="button" type="submit">Export all audits</button></form>'
-        f'<p class="muted">Audits can inspect up to {MAX_SOURCE_AUDIT_BATCH_SOURCES} sources.</p>'
+        f'<button class="button" type="submit"{language}>{tr("Export all audits")}</button></form>'
+        f'<p class="muted"{language}>{html.escape(audit_note)}</p>'
         if editing_enabled
         else ""
     )
@@ -116,7 +130,11 @@ def render_sources_page(
         provider_available=editing_enabled,
         owner_catalog_editable=owner_catalog_editable,
     )
-    source_kind = "owner" if owner_catalog_editable else "built-in"
+    source_counts = tr(
+        "{catalog_count} owner, {custom_count} custom"
+        if owner_catalog_editable
+        else "{catalog_count} built-in, {custom_count} custom"
+    ).format(catalog_count=len(catalog.sources), custom_count=len(state.sources))
     retired_section = ""
     if retired_source_ids and owner_catalog_editable:
         total_pages = (len(retired_source_ids) + RETIRED_SOURCE_PAGE_SIZE - 1) // (
@@ -160,13 +178,19 @@ def render_sources_page(
             f"<ul>{rows}</ul>"
             "</section>"
         )
+    hold_note = tr(
+        "Startup inspection hold is active. Source edits, imports, enable/disable controls "
+        "and audits are locked. Spotify writes are disabled."
+    )
+    classification_note = tr(
+        "Provider origin, editorial scope and language are separate; an institutional "
+        "origin need not be a country."
+    )
     body = "".join(
         (
             render_lan_warning() if lan_mode else "",
             (
-                '<div class="notice" role="status">Startup inspection hold is active. '
-                "Source edits, imports, enable/disable controls and audits are locked. "
-                "Spotify writes are disabled.</div>"
+                f'<div class="notice" role="status"{language}>{html.escape(hold_note)}</div>'
                 if inspection_hold
                 else ""
             ),
@@ -175,17 +199,16 @@ def render_sources_page(
 <section class="section admin-section" aria-labelledby="source-catalog-heading">
   <div class="section-head">
     <div>
-      <p class="eyebrow">Catalogue</p>
-      <h2 id="source-catalog-heading">Broadcasters and sources</h2>
+      <p class="eyebrow"{language}>{tr("Catalogue")}</p>
+      <h2 id="source-catalog-heading"{language}>{tr("Broadcasters and sources")}</h2>
     </div>
-    <p class="section-note">{len(catalog.sources)} {source_kind}, {len(state.sources)} custom</p>
+    <p class="section-note"{language}>{html.escape(source_counts)}</p>
   </div>
   {add_source}
-  <p><a class="button" href="/admin/sources/import">Import sources</a></p>
+  <p><a class="button" href="/admin/sources/import"{language}>{tr("Import sources")}</a></p>
   {export_control}
   {audits}
-  <p class="muted">Provider origin, editorial scope and language are separate; an institutional
-     origin need not be a country.</p>
+  <p class="muted"{language}>{html.escape(classification_note)}</p>
   {table}
 </section>
 {retired_section}

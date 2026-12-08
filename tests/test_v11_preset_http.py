@@ -40,6 +40,19 @@ def test_empty_fresh_root_shows_downloadable_examples_without_oauth(
         assert b"Download source preset (JSON)" in page
         assert b"Import sources" in page
         assert b"Add source</a>" not in page
+        status, _, spanish = _request(
+            server, "GET", "/admin/sources", cookie=f"{cookie}; news_playlist_language=es"
+        )
+        assert status == 200
+        assert_valid_admin_html(spanish.decode())
+        assert b"Ejemplos de emisoras disponibles" in spanish
+        assert b"Descargar preajuste de emisora (JSON)" in spanish
+        assert b"Importar emisoras" in spanish
+        assert b"No hay emisoras disponibles para exportar." in spanish
+        assert b'href="/admin/sources/new"' not in spanish
+        assert b'href="/admin/sources/export.json"' not in spanish
+        assert b'action="/admin/sources/audits/export"' not in spanish
+        assert PRESET.encode() in spanish
         status, headers, payload = _request(server, "GET", PRESET, cookie=cookie)
         assert status == 200
         assert headers["Content-Type"] == "application/json"

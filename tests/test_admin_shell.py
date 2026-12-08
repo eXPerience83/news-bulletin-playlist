@@ -575,6 +575,13 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
             assert "Ver ejemplos opcionales (" in body
             assert "Ver plantillas disponibles (" in body
             assert "Crea una lista en Spotify y sube la portada incluida" in body
+        if path == "/admin/sources":
+            assert "Radiodifusoras y emisoras" in body
+            assert "Añadir emisora" in body
+            assert "Exportar todas las emisoras" in body
+            assert "Exportar todas las auditorías" in body
+            assert 'action="/admin/sources/audits/export"' in body
+            assert 'href="/admin/sources/import"' in body
         assert_valid_admin_html(body)
 
     login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)

@@ -789,6 +789,56 @@ _SPANISH = {
         "Se conservan las emisoras existentes y las asignaciones a listas de reproducción."
     ),
     "Original ID": "ID original",
+    "Available source examples": "Ejemplos de emisoras disponibles",
+    (
+        "These examples are not installed or queried automatically. Download a source preset, "
+        "then use Import sources to preview and explicitly install it. No Spotify authorization "
+        "is required."
+    ): (
+        "Estos ejemplos no se instalan ni se consultan automáticamente. Descarga un preajuste de "
+        "emisora y usa Importar emisoras para previsualizarlo e instalarlo explícitamente. No se "
+        "requiere autorización de Spotify."
+    ),
+    "All examples already installed.": "Todos los ejemplos están instalados.",
+    (
+        "Download portable source configuration, including disabled sources. This download does "
+        "not contact Spotify."
+    ): (
+        "Descarga la configuración portable de emisoras, incluidas las desactivadas. Esta "
+        "descarga no contacta con Spotify."
+    ),
+    "No sources are available to export. Add a source first.": (
+        "No hay emisoras disponibles para exportar. Añade una emisora primero."
+    ),
+    "Export all sources": "Exportar todas las emisoras",
+    "Add source": "Añadir emisora",
+    "Audits can inspect up to {count} sources.": (
+        "Las auditorías pueden inspeccionar hasta {count} emisoras."
+    ),
+    "Export all audits": "Exportar todas las auditorías",
+    "{catalog_count} owner, {custom_count} custom": (
+        "Propias: {catalog_count}, personalizadas: {custom_count}"
+    ),
+    "{catalog_count} built-in, {custom_count} custom": (
+        "Integradas: {catalog_count}, personalizadas: {custom_count}"
+    ),
+    (
+        "Startup inspection hold is active. Source edits, imports, enable/disable controls and "
+        "audits are locked. Spotify writes are disabled."
+    ): (
+        "La inspección de inicio está activa. La edición, importación, activación y "
+        "desactivación de emisoras y las auditorías están bloqueadas. Las escrituras en Spotify "
+        "están deshabilitadas."
+    ),
+    (
+        "Provider origin, editorial scope and language are separate; an institutional origin "
+        "need not be a country."
+    ): (
+        "El origen del proveedor, el ámbito editorial y el idioma son independientes; un origen "
+        "institucional no tiene por qué ser un país."
+    ),
+    "Catalogue": "Catálogo",
+    "Broadcasters and sources": "Radiodifusoras y emisoras",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
