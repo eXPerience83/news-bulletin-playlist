@@ -168,6 +168,14 @@ def test_admin_security_rejects_blank_password() -> None:
         AdminSecurity(" " * 16)
 
 
+@pytest.mark.parametrize("configured", ["long-enough-admin-password", "contraseña-larga-ñ-123"])
+def test_admin_security_accepts_unicode_credentials(configured: str) -> None:
+    security = AdminSecurity(configured)
+    assert security.is_authorized(_basic_header(configured))
+    assert not security.is_authorized(_basic_header(configured + "ñ"))
+    assert not security.is_authorized(_basic_header("incorrect-password"))
+
+
 def test_runtime_spotify_auth_requires_complete_secure_configuration(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="must be configured together"):
         build_runtime_auth(tmp_path, environ={"SPOTIFY_CLIENT_ID": "client-id"})

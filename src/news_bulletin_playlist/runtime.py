@@ -108,7 +108,7 @@ class AdminSecurity:
         username, separator, password = decoded.partition(":")
         if separator != ":" or username != "admin":
             return False
-        return hmac.compare_digest(password, self._password)
+        return hmac.compare_digest(password.encode("utf-8"), self._password.encode("utf-8"))
 
     def issue_csrf_token(self, *, now: datetime | None = None) -> str:
         observed_at = _as_utc(now or datetime.now(UTC))
