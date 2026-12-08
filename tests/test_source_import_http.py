@@ -362,14 +362,17 @@ def test_unsupported_capability_is_visible_but_apply_is_rejected(
     payload["sources"][0]["processing"]["parser"]["id"] = "private-error-sentinel"
     before = _files(store.path.parent)
     status, _, body = _post(server, cookie, json.dumps(payload).encode(), _csrf(page))
-    assert status == 200 and b"unsupported" in body and b"Parser: Unknown capability" in body
+    assert status == 200 and b"unsupported" in body
     if language == "es":
         assert "La aplicación está bloqueada".encode() in body
-        assert b"1 emisoras no compatibles" in body
+        assert b"Emisoras no compatibles en el documento: 1." in body
+        assert b'<span lang="es">Analizador</span>' in body
+        assert b'<span lang="es">Capacidad desconocida</span>' in body
         assert b"No se puede instalar ninguna emisora de este lote." in body
         assert "Cancelar importación".encode() in body
     else:
         assert b"Apply is blocked" in body
+        assert b"Parser: Unknown capability" in body
     assert b'name="ack_v8"' not in body and b'name="confirm"' not in body
     assert b"private-error-sentinel" not in body
     assert b'value="apply"' not in body
@@ -377,6 +380,12 @@ def test_unsupported_capability_is_visible_but_apply_is_rejected(
     # A forged confirmation cannot bypass the strict installation decoder.
     status, _, response = _request(server, "POST", ROOT + "/apply", cookie=cookie, form=_form(body))
     assert status == 422 and b"private-error-sentinel" not in response
+    expected = (
+        "La capacidad de la emisora no es compatible. No se ha importado nada."
+        if language == "es"
+        else "Source capability is unsupported. Nothing was imported."
+    )
+    assert expected.encode() == response
     assert _files(store.path.parent) == before
 
 

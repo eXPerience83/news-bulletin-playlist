@@ -37,7 +37,7 @@ from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists_web import portable_controls
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.authorization_display import authorization_state_label
-from news_bulletin_playlist.web_locale import current_language, tr
+from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 from news_bulletin_playlist.web_ui import status_badge
 
 
@@ -1357,4 +1357,4 @@ def _hidden_input(name: str, value: str) -> str:
 
 
 def _message(kind: str, value: str | None) -> str:
-    return "" if value is None else f'<p class="{kind}">{html.escape(value)}</p>'
+    return "" if value is None else f'<p class="{kind}">{tr_html(value)}</p>'

@@ -586,6 +586,13 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
             assert "Exportar todas las auditorías" in body
             assert 'action="/admin/sources/audits/export"' in body
             assert 'href="/admin/sources/import"' in body
+        if path == "/admin/diagnostics":
+            assert "Eventos estructurados" in body
+            assert "Aplicar filtros" in body
+            assert "Las métricas de peticiones a Spotify no están disponibles." in body
+            assert 'name="severity"' in body
+            assert 'value="WARNING">WARNING</option>' in body
+            assert 'href="/admin/diagnostics/export.zip?' in body
         assert_valid_admin_html(body)
 
     login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)

@@ -2068,3 +2068,28 @@ def test_real_startup_recovers_supported_legacy_dormant_state_and_allows_admin_r
         thread.join(timeout=5)
         assert not thread.is_alive()
     assert outcomes == [0]
+
+
+def test_spanish_source_edit_and_guarded_delete_preserve_local_state(tmp_path: Path) -> None:
+    with _server(tmp_path) as (server, client, store):
+        source = _configured_source(server, store)
+        before = store.load()
+        cookie = f"{_login(server)}; news_playlist_language=es"
+        status, _, edit = _request(
+            server, "GET", f"/admin/sources/edit?source_id={source.id}", cookie=cookie
+        )
+        assert status == 200
+        assert_valid_admin_html(edit.decode())
+        assert b"Editar emisora de la instalaci" in edit
+        assert b"Guardar emisora" in edit
+        assert b'name="display_name"' in edit and b'name="source_id"' in edit
+        assert b'action="/admin/sources/update"' in edit
+        status, _, delete = _request(
+            server, "GET", f"/admin/sources/delete?source_id={source.id}", cookie=cookie
+        )
+        assert status == 200
+        assert_valid_admin_html(delete.decode())
+        assert b"Eliminar emisora personalizada" in delete
+        assert b"Quita esta emisora de todas las listas" in delete
+        assert b'action="/admin/sources/delete"' not in delete
+        assert store.load() == before and not client.calls

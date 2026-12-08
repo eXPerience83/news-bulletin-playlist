@@ -122,6 +122,7 @@ from news_bulletin_playlist.v11_managed_adapter import (
     ForwardOnlyManagedStateStore,
     open_managed_state_store,
 )
+from news_bulletin_playlist.web_locale import current_language, tr
 
 _INTERVAL_SECONDS_ENV = "NEWS_PLAYLIST_INTERVAL_SECONDS"
 _SPOTIFY_INACTIVITY_HOURS_ENV = "NEWS_PLAYLIST_SPOTIFY_INACTIVITY_HOURS"
@@ -660,9 +661,11 @@ class OperationalHealthHandler(LanAdminHandler):
     def _inspection_locked(self) -> None:
         self._reply(
             HTTPStatus.LOCKED,
-            b"Spotify reconciliation inspection is active. "
-            b"All administration writes are blocked until the separately confirmed "
-            b"inspection release and a normal restart.",
+            tr(
+                "Spotify reconciliation inspection is active. "
+                "All administration writes are blocked until the separately confirmed "
+                "inspection release and a normal restart."
+            ).encode("utf-8"),
             content_type="text/plain; charset=utf-8",
         )
 
@@ -691,7 +694,7 @@ class OperationalHealthHandler(LanAdminHandler):
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
-            self._reply(HTTPStatus.BAD_REQUEST, b"Invalid request")
+            self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid request").encode("utf-8"))
             return
         if parsed.path == "/admin/owner-covers/upload":
             self._handle_owner_cover_upload()
@@ -717,7 +720,7 @@ class OperationalHealthHandler(LanAdminHandler):
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
-            self._reply(HTTPStatus.BAD_REQUEST, b"Invalid request")
+            self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid request").encode("utf-8"))
             return
 
         if self.inspection_hold and parsed.path == "/healthz":
@@ -788,7 +791,7 @@ class OperationalHealthHandler(LanAdminHandler):
         if service is None:
             self._reply(
                 HTTPStatus.NOT_FOUND,
-                b"Not found",
+                tr("Not found").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -811,7 +814,7 @@ class OperationalHealthHandler(LanAdminHandler):
         except ManagedStateError, OSError:
             self._reply(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                b"Managed playlist state could not be loaded safely",
+                tr("Managed playlist state could not be loaded safely").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -841,7 +844,7 @@ class OperationalHealthHandler(LanAdminHandler):
         if not filename.endswith(".jpg") or "/" in filename or "\\" in filename:
             self._reply(
                 HTTPStatus.NOT_FOUND,
-                b"Not found",
+                tr("Not found").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -853,14 +856,16 @@ class OperationalHealthHandler(LanAdminHandler):
         if cover_id not in allowed:
             self._reply(
                 HTTPStatus.NOT_FOUND,
-                b"Not found",
+                tr("Not found").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
         try:
             owned = MigratedCoverAssets(self.data_dir).load(cover_id)
         except MigratedCoverError:
-            self._reply(HTTPStatus.INTERNAL_SERVER_ERROR, b"Persisted cover is invalid")
+            self._reply(
+                HTTPStatus.INTERNAL_SERVER_ERROR, tr("Persisted cover is invalid").encode("utf-8")
+            )
             return
         if owned is not None:
             self._reply(HTTPStatus.OK, owned[0], content_type="image/jpeg")
@@ -869,7 +874,7 @@ class OperationalHealthHandler(LanAdminHandler):
         if cover_path is None:
             self._reply(
                 HTTPStatus.NOT_FOUND,
-                b"Not found",
+                tr("Not found").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -878,7 +883,7 @@ class OperationalHealthHandler(LanAdminHandler):
         except OSError:
             self._reply(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                b"Cover could not be read",
+                tr("Cover could not be read").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -890,16 +895,16 @@ class OperationalHealthHandler(LanAdminHandler):
         prefix = "/admin/owner-covers/"
         filename = urllib.parse.unquote(path[len(prefix) :])
         if not filename.endswith(".jpg"):
-            self._reply(HTTPStatus.NOT_FOUND, b"Not found")
+            self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode("utf-8"))
             return
         cover_id = filename[:-4]
         if not is_uploaded_cover_id(cover_id):
-            self._reply(HTTPStatus.NOT_FOUND, b"Not found")
+            self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode("utf-8"))
             return
         try:
             jpeg = CustomCoverAssetStore(self.data_dir / "custom-covers").load(cover_id)
         except CustomCoverAssetError:
-            self._reply(HTTPStatus.NOT_FOUND, b"Custom cover unavailable")
+            self._reply(HTTPStatus.NOT_FOUND, tr("Custom cover unavailable").encode("utf-8"))
             return
         self._reply(
             HTTPStatus.OK,
@@ -918,7 +923,9 @@ class OperationalHealthHandler(LanAdminHandler):
         service = self.managed_admin_service
         synchronization = self.configuration_synchronization
         if service is None or synchronization is None:
-            self._reply(HTTPStatus.SERVICE_UNAVAILABLE, b"Cover upload unavailable")
+            self._reply(
+                HTTPStatus.SERVICE_UNAVAILABLE, tr("Cover upload unavailable").encode("utf-8")
+            )
             return
         try:
             if self.headers.get("Transfer-Encoding") is not None:
@@ -937,10 +944,12 @@ class OperationalHealthHandler(LanAdminHandler):
                 content_type, raw_body
             )
         except CoverUploadRequestError as exc:
-            self._reply(HTTPStatus.BAD_REQUEST, str(exc).encode("utf-8"))
+            self._reply(HTTPStatus.BAD_REQUEST, tr(str(exc)).encode("utf-8"))
             return
         if not security.consume_csrf_token(token):
-            self._reply(HTTPStatus.FORBIDDEN, b"Administration form validation failed")
+            self._reply(
+                HTTPStatus.FORBIDDEN, tr("Administration form validation failed").encode("utf-8")
+            )
             return
         try:
             with synchronization.hold():
@@ -952,7 +961,7 @@ class OperationalHealthHandler(LanAdminHandler):
                     cover_id=new_cover_id,
                 )
         except CustomCoverAssetError as exc:
-            self._reply(HTTPStatus.BAD_REQUEST, str(exc).encode("utf-8"))
+            self._reply(HTTPStatus.BAD_REQUEST, tr(str(exc)).encode("utf-8"))
             return
         except ManagedAdminError as exc:
             self._managed_error(HTTPStatus.CONFLICT, str(exc))
@@ -993,7 +1002,7 @@ class OperationalHealthHandler(LanAdminHandler):
         ):
             self._reply(
                 HTTPStatus.SERVICE_UNAVAILABLE,
-                b"Managed playlist administration is not available",
+                tr("Managed playlist administration is not available").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -1002,7 +1011,7 @@ class OperationalHealthHandler(LanAdminHandler):
         except ValueError as exc:
             self._reply(
                 HTTPStatus.BAD_REQUEST,
-                str(exc).encode("utf-8"),
+                tr(str(exc)).encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -1010,7 +1019,7 @@ class OperationalHealthHandler(LanAdminHandler):
         if len(csrf_values) != 1 or not security.consume_csrf_token(csrf_values[0]):
             self._reply(
                 HTTPStatus.FORBIDDEN,
-                b"Administration form validation failed",
+                tr("Administration form validation failed").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -1474,8 +1483,10 @@ class OperationalHealthHandler(LanAdminHandler):
 
     def _managed_error(self, status: HTTPStatus, message: str) -> None:
         payload = (
-            "<!doctype html><meta charset='utf-8'><title>Administration error</title>"
-            f"<p>{html.escape(message)}</p><p><a href='/admin/'>Return to administration</a></p>"
+            f"<!doctype html><html lang='{current_language()}'><meta charset='utf-8'>"
+            f"<title>{tr('Administration error')}</title>"
+            f"<p>{html.escape(tr(message))}</p>"
+            f"<p><a href='/admin/'>{tr('Return to administration')}</a></p></html>"
         ).encode()
         self._reply(status, payload)
 

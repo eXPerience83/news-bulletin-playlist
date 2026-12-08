@@ -15,7 +15,7 @@ from news_bulletin_playlist.portable_sources import (
     UnsupportedPortableSource,
 )
 from news_bulletin_playlist.source_import import SourceImportPreview, SourceImportResult
-from news_bulletin_playlist.web_locale import current_language, tr
+from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 
 MAX_SOURCE_IMPORT_MULTIPART_BYTES = MAX_SOURCE_DOCUMENT_BYTES + 8192
 
@@ -138,7 +138,8 @@ def render_source_import_rows(preview: SourceImportPreview) -> str:
         source = row.incoming
         if isinstance(source, UnsupportedPortableSource):
             issues = "".join(
-                f"<li>{esc(issue.category)}: {esc(issue.reason)}</li>" for issue in source.issues
+                f"<li>{tr_html(issue.category)}: {tr_html(issue.reason)}</li>"
+                for issue in source.issues
             )
             details = f"<ul>{issues}</ul>"
         else:
