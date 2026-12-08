@@ -140,9 +140,7 @@ def render_diagnostics_page(
         "configuration and Spotify writes remain locked."
     )
     inspection_notice = (
-        f'<div class="notice" role="status">{hold_note}</div>'
-        if inspection_hold
-        else ""
+        f'<div class="notice" role="status">{hold_note}</div>' if inspection_hold else ""
     )
     privacy_note = tr_html(
         "UI limit={limit}; ZIP export uses a separate bounded capacity. Raw SQLite, OAuth "
@@ -397,9 +395,7 @@ def _spotify_metrics_section(snapshot: SpotifyRequestMetricsSnapshot | None) -> 
     def quota_reason(metric: SpotifyRequestMetric) -> str:
         return "—" if metric.quota_reason is None else metric.quota_reason.value
 
-    empty_note = tr_html(
-        "No recorded Spotify HTTP attempts in this window."
-    )
+    empty_note = tr_html("No recorded Spotify HTTP attempts in this window.")
     rows = (
         "".join(
             "<tr>"

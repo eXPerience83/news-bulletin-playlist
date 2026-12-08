@@ -1459,7 +1459,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         details = (
             f'<p><a class="button button-primary" '
             f'href="/admin/sources/audits/download?job={job_id}">'
-            f'{tr_html("Download sanitized ZIP")}</a></p>'
+            f"{tr_html('Download sanitized ZIP')}</a></p>"
             if job.status == "succeeded"
             else f"<p>{tr_html(job.error or 'Awaiting next source result')}</p>"
         )
@@ -1469,7 +1469,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             f'<input type="hidden" name="csrf_token" value="{csrf}">'
             f'<input type="hidden" name="job" value="{job_id}">'
             '<button class="button" type="submit">'
-            f'{tr_html("Cancel after current source")}</button></form>'
+            f"{tr_html('Cancel after current source')}</button></form>"
             if not finished
             else ""
         )

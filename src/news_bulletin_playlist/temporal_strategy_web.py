@@ -25,7 +25,7 @@ def temporal_strategy_selector(selected: TemporalStrategy = TemporalStrategy.AUT
         "Proven title time always takes priority."
     )
     return (
-        f'<label>{tr_html("Title time detection")} '
+        f"<label>{tr_html('Title time detection')} "
         f'<select name="temporal_strategy"{language}>{options}</select></label>'
         f"<p>{note}</p>"
     )

@@ -14,7 +14,7 @@ def public_release_selector(selected: PublicReleaseMode = PublicReleaseMode.INST
     language = ' lang="es"' if current_language() == "es" else ""
     options = "".join(
         f'<option value="{mode.value}"'
-        f'{" selected" if mode is selected else ""}>{tr(label)}</option>'
+        f"{' selected' if mode is selected else ''}>{tr(label)}</option>"
         for mode, label in PUBLIC_RELEASE_MODE_LABELS.items()
     )
     note = tr_html(
@@ -23,7 +23,7 @@ def public_release_selector(selected: PublicReleaseMode = PublicReleaseMode.INST
         "use Spotify public release time for exact chronology."
     )
     return (
-        f'<label>{tr_html("Spotify public release time")} '
+        f"<label>{tr_html('Spotify public release time')} "
         f'<select name="public_release_mode"{language}>{options}</select></label>'
         f"<p>{note}</p>"
     )

@@ -1256,8 +1256,7 @@ _SPANISH = {
         "JSON portable de emisoras no válido. No se ha importado nada."
     ),
     "Source configuration is unavailable. No import was confirmed.": (
-        "La configuración de emisoras no está disponible. No se ha confirmado ninguna "
-        "importación."
+        "La configuración de emisoras no está disponible. No se ha confirmado ninguna importación."
     ),
     "Invalid source import request": "Solicitud de importación de emisoras no válida",
     "Invalid source preset": "Preajuste de emisora no válido",
@@ -1312,8 +1311,7 @@ _SPANISH = {
     "Custom source disabled successfully.": "Emisora personalizada desactivada correctamente.",
     "Custom source deleted successfully.": "Emisora personalizada eliminada correctamente.",
     "Configuration or pending activation changed. Upload a new preview.": (
-        "La configuración o activación pendiente ha cambiado. Carga una nueva vista "
-        "previa."
+        "La configuración o activación pendiente ha cambiado. Carga una nueva vista previa."
     ),
     "Every conflict requires an explicit keep-local decision, or cancel.": (
         "Cada conflicto requiere decidir explícitamente conservar la configuración local "
@@ -1323,12 +1321,10 @@ _SPANISH = {
         "Se requiere aceptar explícitamente la compatibilidad con el esquema v8."
     ),
     "Import durability is uncertain; inspect v11 before retrying.": (
-        "La durabilidad de la importación es incierta; inspecciona v11 antes de "
-        "reintentar."
+        "La durabilidad de la importación es incierta; inspecciona v11 antes de reintentar."
     ),
     "Import not committed; request a fresh preview to retry.": (
-        "La importación no se ha confirmado; solicita una nueva vista previa para "
-        "reintentar."
+        "La importación no se ha confirmado; solicita una nueva vista previa para reintentar."
     ),
     "Owner import outcome is ambiguous; inspect v11 before retrying.": (
         "El resultado de la importación del propietario es ambiguo; inspecciona v11 antes "
@@ -1365,8 +1361,7 @@ _SPANISH = {
         "Resultado de importación ZIP v3 incierto; inspecciona v11 antes de reintentar"
     ),
     "ZIP v3 configuration not committed; uploaded artwork can be reused": (
-        "La configuración ZIP v3 no se ha confirmado; las portadas cargadas se pueden "
-        "reutilizar"
+        "La configuración ZIP v3 no se ha confirmado; las portadas cargadas se pueden reutilizar"
     ),
     "ZIP v3 outcome is ambiguous; inspect v11 authority": (
         "El resultado de ZIP v3 es ambiguo; inspecciona el estado autoritativo v11"
@@ -1441,8 +1436,7 @@ _SPANISH = {
         "Las asignaciones de la lista superan los límites de emisoras portables"
     ),
     "Complete owner template source closure exceeds ZIP v3 limits": (
-        "El conjunto completo de emisoras de la plantilla del propietario supera los "
-        "límites ZIP v3"
+        "El conjunto completo de emisoras de la plantilla del propietario supera los límites ZIP v3"
     ),
     "An assigned or template source is unavailable": (
         "Una emisora asignada o de la plantilla no está disponible"
@@ -1509,8 +1503,7 @@ _SPANISH = {
     "Awaiting next source result": "Esperando el resultado de la siguiente emisora",
     "Cancel after current source": "Cancelar tras la emisora actual",
     "Completed {completed} of {total} sources. The rest of Admin remains available.": (
-        "Completadas {completed} de {total} emisoras. El resto de Administración sigue "
-        "disponible."
+        "Completadas {completed} de {total} emisoras. El resto de Administración sigue disponible."
     ),
     "Playlist activated successfully.": "Lista activada correctamente.",
     (
@@ -1551,8 +1544,7 @@ _SPANISH = {
         "Borrador de lista personalizada eliminado localmente."
     ),
     "Owner template updated locally; Spotify was not contacted.": (
-        "Plantilla del propietario actualizada localmente; no se ha contactado con "
-        "Spotify."
+        "Plantilla del propietario actualizada localmente; no se ha contactado con Spotify."
     ),
     "Owner template deleted locally; Spotify was not contacted.": (
         "Plantilla del propietario eliminada localmente; no se ha contactado con Spotify."
@@ -1581,12 +1573,10 @@ _SPANISH = {
         "ninguna petición"
     ),
     "Spotify authorization is unavailable; reconnect Spotify and retry": (
-        "La autorización de Spotify no está disponible; vuelve a conectar Spotify y "
-        "reintenta"
+        "La autorización de Spotify no está disponible; vuelve a conectar Spotify y reintenta"
     ),
     "Spotify could not apply the playlist change; local state was preserved": (
-        "Spotify no ha podido aplicar el cambio de lista; se ha conservado el estado "
-        "local"
+        "Spotify no ha podido aplicar el cambio de lista; se ha conservado el estado local"
     ),
     "Administration error": "Error de administración",
     "Return to administration": "Volver a administración",
@@ -1617,8 +1607,7 @@ _SPANISH = {
     ),
     "Spotify authorization": "Autorización de Spotify",
     "Spotify uses Authorization Code + PKCE. Only the refresh credential is persisted under": (
-        "Spotify usa Authorization Code + PKCE. Solo se guarda la credencial de "
-        "renovación en"
+        "Spotify usa Authorization Code + PKCE. Solo se guarda la credencial de renovación en"
     ),
     "access tokens remain memory-only.": "los tokens de acceso se mantienen solo en memoria.",
     "Return to status": "Volver al estado",

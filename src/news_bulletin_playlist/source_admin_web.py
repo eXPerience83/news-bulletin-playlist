@@ -26,8 +26,7 @@ def _timezone_options() -> str:
 
 def render_new_source_page(*, csrf_token: str, lan_mode: bool) -> bytes:
     intake_note = tr_html(
-        "Enter a Spotify show ID, URI or canonical URL. Inspection does not save a "
-        "source."
+        "Enter a Spotify show ID, URI or canonical URL. Inspection does not save a source."
     )
     body = (
         (render_lan_warning() if lan_mode else "")
@@ -65,7 +64,7 @@ def render_source_review_page(
         f"<td>{tr_html('Unknown') if item.duration_seconds is None else item.duration_seconds}</td>"
         f"<td>{esc(item.collection_filter_outcome)}</td>"
         f"<td>{esc(item.parser_outcome)}"
-        f" <small>{tr_html("Public release")}: {esc(item.public_release_outcome.value)}</small>"
+        f" <small>{tr_html('Public release')}: {esc(item.public_release_outcome.value)}</small>"
         f" <small>{esc(item.temporal_evidence or '')}"
         + (
             f" ({item.temporal_supporting_rows} {tr_html('supporting titles')})"
@@ -98,8 +97,7 @@ def render_source_review_page(
         for kind in SourceOriginKind
     )
     classification_note = tr_html(
-        "Confirm these fields explicitly. Spotify hints do not set origin, scope or "
-        "timezone."
+        "Confirm these fields explicitly. Spotify hints do not set origin, scope or timezone."
     )
     timezone_note = tr_html(
         "Type to find a timezone or enter its IANA name (for example Europe/Madrid, "
@@ -143,14 +141,14 @@ def render_source_review_page(
     detected = tr_html("yes" if report.temporal_supporting_rows else "no")
     coverage = report.temporal_supporting_rows / max(1, report.observed_episodes)
     audit_intro = (
-        f"<p>{tr_html("Read-only audit of")} {esc(report.ownership)} "
-        f"{tr_html("source")} <code>{esc(report.source_id)}</code>. "
+        f"<p>{tr_html('Read-only audit of')} {esc(report.ownership)} "
+        f"{tr_html('source')} <code>{esc(report.source_id)}</code>. "
         f"{audit_note}</p>"
         f"<p>{tr_html('Evaluated timezone')}: {esc(report.timezone)}; "
         f"{tr_html('parser')}: {esc(report.parser_id)}; "
         f"{tr_html('filter')}: {esc(report.collection_filter_id or 'none')}.</p>"
-        f"<p>{tr_html("Spotify public release mode")}: {esc(report.public_release_mode.value)}.</p>"
-        f"<p>{tr_html("Temporal strategy")}: {esc(report.temporal_strategy)}; "
+        f"<p>{tr_html('Spotify public release mode')}: {esc(report.public_release_mode.value)}.</p>"
+        f"<p>{tr_html('Temporal strategy')}: {esc(report.temporal_strategy)}; "
         f"{tr_html('structure detected')}: {detected}; "
         f"{tr_html('supporting rows')}: {report.temporal_supporting_rows}; "
         f"{tr_html('coverage')}: {coverage:.0%}; "
@@ -163,15 +161,13 @@ def render_source_review_page(
         shown=min(len(report.episodes), _PREVIEW_LIMIT),
         total=len(report.episodes),
     )
-    publisher_hint = (
-        esc(report.publisher_hint) if report.publisher_hint else tr_html("Unavailable")
-    )
+    publisher_hint = esc(report.publisher_hint) if report.publisher_hint else tr_html("Unavailable")
     language_hints = (
         esc(", ".join(report.language_hints)) if report.language_hints else tr_html("Unavailable")
     )
     public = report.public_observation
     public_evidence = (
-        f"<p>{tr_html("Latest public episode")}: <code>{esc(public.episode_id)}</code>; "
+        f"<p>{tr_html('Latest public episode')}: <code>{esc(public.episode_id)}</code>; "
         f"{tr_html('title')}: {esc(public.title)}; "
         f"{tr_html('release-date shape')}: {esc(public.release_date_shape)}; "
         f"{tr_html('release date')}: {esc(public.release_date or 'Unavailable')}.</p>"

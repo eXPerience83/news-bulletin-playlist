@@ -144,7 +144,7 @@ def render_sources_page(
         shown = retired_source_ids[start : start + RETIRED_SOURCE_PAGE_SIZE]
         navigation = (
             f'<a href="/admin/sources?retired_page={retired_page - 1}">'
-            f'{tr_html("Previous IDs")}</a> '
+            f"{tr_html('Previous IDs')}</a> "
             if retired_page > 1
             else ""
         )
@@ -152,7 +152,7 @@ def render_sources_page(
         if retired_page < total_pages:
             navigation += (
                 f'<a href="/admin/sources?retired_page={retired_page + 1}">'
-                f'{tr_html("Next IDs")}</a>'
+                f"{tr_html('Next IDs')}</a>"
             )
         cleanup_note = tr_html("Cleanup locked during inspection hold")
         rows = "".join(
@@ -183,7 +183,7 @@ def render_sources_page(
             '<section class="section admin-section" aria-labelledby="retired-source-heading">'
             f'<h2 id="retired-source-heading">{tr_html("Retired source maintenance")}</h2>'
             f"<p>{retired_note}</p>"
-            f'<nav aria-label="{tr('Retired source pages')}"{language}>{navigation}</nav>'
+            f'<nav aria-label="{tr("Retired source pages")}"{language}>{navigation}</nav>'
             f"<ul>{rows}</ul>"
             "</section>"
         )
@@ -502,8 +502,7 @@ def render_delete_source_page(
     pending_text = tr_html("Pending playlist activation" if pending else "None")
     blocked = bool(used_by) or pending
     blocked_note = tr_html(
-        "Unassign this source from every playlist and resolve pending activation before "
-        "deletion."
+        "Unassign this source from every playlist and resolve pending activation before deletion."
     )
     action = (
         f'<p class="warning">{blocked_note}</p>'

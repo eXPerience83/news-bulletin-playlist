@@ -177,7 +177,7 @@ def _lan_admin_page(*, spotify_state: AuthorizationState | None, csrf_token: str
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{tr('LAN administration')} · News Bulletin Playlists</title>
+  <title>{tr("LAN administration")} · News Bulletin Playlists</title>
   <style>
     body {{ font-family: system-ui, sans-serif; max-width: 48rem; margin: 4rem auto;
            padding: 0 1.25rem; line-height: 1.5; }}
@@ -192,9 +192,9 @@ def _lan_admin_page(*, spotify_state: AuthorizationState | None, csrf_token: str
     <strong>{tr("LAN development mode.")}</strong>
     {lan_warning}
   </div>
-  <p>{tr('Spotify authorization')}: <strong>{spotify}</strong></p>
-  <p>{tr('Spotify uses Authorization Code + PKCE. Only the refresh credential is persisted under')}
-     <code>/data</code>; {tr('access tokens remain memory-only.')}</p>
+  <p>{tr("Spotify authorization")}: <strong>{spotify}</strong></p>
+  <p>{tr("Spotify uses Authorization Code + PKCE. Only the refresh credential is persisted under")}
+     <code>/data</code>; {tr("access tokens remain memory-only.")}</p>
   <form method="post" action="/admin/spotify/connect">
     <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
     <button type="submit">{html.escape(tr(action))}</button>
@@ -218,7 +218,7 @@ def _lan_authorization_page(*, authorize_url: str, csrf_token: str) -> bytes:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{tr('Connect Spotify')} · News Bulletin Playlists</title>
+  <title>{tr("Connect Spotify")} · News Bulletin Playlists</title>
   <style>
     body {{ font-family: system-ui, sans-serif; max-width: 48rem; margin: 4rem auto;
            padding: 0 1.25rem; line-height: 1.5; }}
@@ -230,14 +230,14 @@ def _lan_authorization_page(*, authorize_url: str, csrf_token: str) -> bytes:
 <body>
   <h1>{tr("Connect Spotify")}</h1>
   <div class="warning">
-    <strong>{tr("LAN development flow.")}</strong> {tr('Keep this administration tab open.')}
+    <strong>{tr("LAN development flow.")}</strong> {tr("Keep this administration tab open.")}
   </div>
   <p><a class="button" href="{safe_url}" target="_blank" rel="noopener noreferrer">
-     {tr('Open Spotify authorization')}</a></p>
+     {tr("Open Spotify authorization")}</a></p>
   <ol>
     <li>{tr("Approve access in the new Spotify tab.")}</li>
-    <li>{tr('The browser will try to open')} <code>127.0.0.1:8787</code>
-        {tr('and may show an error.')}</li>
+    <li>{tr("The browser will try to open")} <code>127.0.0.1:8787</code>
+        {tr("and may show an error.")}</li>
     <li>{tr("Copy the complete URL from that tab's address bar and paste it below.")}</li>
   </ol>
   <form method="post" action="/admin/spotify/manual-callback">
