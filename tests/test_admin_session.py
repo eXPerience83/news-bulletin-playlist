@@ -222,6 +222,33 @@ def test_successful_login_prevents_fixation_and_session_is_shared_across_admin_r
         assert captured_response(handler).status == HTTPStatus.OK
 
 
+def test_lan_login_accepts_unicode_password_and_rejects_mismatch() -> None:
+    password = "contraseña-larga-ñ-123"
+    security = LanAdminSecurity(password)
+    invalid = _Handler(
+        security=security,
+        path="/admin/login",
+        form={"username": ["admin"], "password": [password + "ñ"]},
+    )
+    invalid.do_POST()
+    rejected = captured_response(invalid)
+    assert rejected.status == HTTPStatus.UNAUTHORIZED
+    assert "Set-Cookie" not in rejected.extra_headers
+    assert password not in rejected.payload.decode()
+
+    valid = _Handler(
+        security=security,
+        path="/admin/login",
+        form={"username": ["admin"], "password": [password]},
+    )
+    valid.do_POST()
+    accepted = captured_response(valid)
+    assert accepted.status == HTTPStatus.SEE_OTHER
+    assert accepted.extra_headers["Location"] == "/admin/"
+    session_id = _session_id_from_set_cookie(accepted.extra_headers["Set-Cookie"])
+    assert admin_session_manager_for(security).resolve_session(_cookie_for(session_id)) == session_id
+
+
 def test_lan_login_sets_http_session_cookie_attributes() -> None:
     login = _Handler(
         security=LanAdminSecurity(_PASSWORD),

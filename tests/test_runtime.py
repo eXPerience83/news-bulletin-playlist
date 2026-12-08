@@ -168,12 +168,21 @@ def test_admin_security_rejects_blank_password() -> None:
         AdminSecurity(" " * 16)
 
 
+@pytest.mark.parametrize("character", ["a", "ñ"])
+def test_admin_security_password_length_boundary(character: str) -> None:
+    with pytest.raises(RuntimeError, match="at least 16 characters"):
+        AdminSecurity(character * 15)
+    security = AdminSecurity(character * 16)
+    assert security.is_authorized(_basic_header(character * 16))
+
+
 @pytest.mark.parametrize("configured", ["long-enough-admin-password", "contraseña-larga-ñ-123"])
 def test_admin_security_accepts_unicode_credentials(configured: str) -> None:
     security = AdminSecurity(configured)
     assert security.is_authorized(_basic_header(configured))
     assert not security.is_authorized(_basic_header(configured + "ñ"))
     assert not security.is_authorized(_basic_header("incorrect-password"))
+    assert security.is_authorized(_basic_header(configured))
 
 
 def test_runtime_spotify_auth_requires_complete_secure_configuration(tmp_path: Path) -> None:
