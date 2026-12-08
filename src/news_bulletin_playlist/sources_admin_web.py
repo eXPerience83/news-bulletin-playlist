@@ -303,8 +303,7 @@ def _sources_table(
             verb = "Enable" if next_enabled else "Disable"
             if source.id not in built_in_ids:
                 controls += (
-                    f'<a href="/admin/sources/edit?source_id={safe_id}"{language}>'
-                    f"{tr('Edit')}</a>"
+                    f'<a href="/admin/sources/edit?source_id={safe_id}"{language}>{tr("Edit")}</a>'
                 )
             blocked = (
                 source_disable_blockers(
