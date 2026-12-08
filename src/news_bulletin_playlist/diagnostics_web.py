@@ -26,6 +26,7 @@ from news_bulletin_playlist.spotify_metrics import (
     SpotifyRequestMetric,
     SpotifyRequestMetricsSnapshot,
 )
+from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 
 MAX_DIAGNOSTIC_FILTER_HOURS = 30 * 24
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_.:-]+$")
@@ -126,51 +127,56 @@ def render_diagnostics_page(
 
     rows = "".join(_event_row(event, display_timezone=display_timezone) for event in events)
     if not rows:
-        rows = '<tr><td colspan="8">No diagnostic events match these filters.</td></tr>'
+        empty_note = tr_html("No diagnostic events match these filters.")
+        rows = f'<tr><td colspan="8">{empty_note}</td></tr>'
     export_href = "/admin/diagnostics/export.zip?" + filters.query_string(include_limit=False)
     severity_value = "" if filters.severity is None else filters.severity.value
     source_value = "" if filters.source_id is None else filters.source_id
     playlist_value = "" if filters.playlist_id is None else filters.playlist_id
     hours_value = "all" if filters.hours is None else str(filters.hours)
     metrics = _spotify_metrics_section(spotify_metrics)
+    hold_note = tr_html(
+        "Startup inspection hold is active. This installation is not production-ready; "
+        "configuration and Spotify writes remain locked."
+    )
     inspection_notice = (
-        '<div class="notice" role="status">Startup inspection hold is active. '
-        "This installation is not production-ready; configuration and Spotify writes "
-        "remain locked.</div>"
-        if inspection_hold
-        else ""
+        f'<div class="notice" role="status">{hold_note}</div>' if inspection_hold else ""
+    )
+    privacy_note = tr_html(
+        "UI limit={limit}; ZIP export uses a separate bounded capacity. Raw SQLite, OAuth "
+        "material, authenticated provider response bodies and environment variables are "
+        "never exposed here. A bounded response from an unauthenticated public Spotify "
+        "schema failure may be retained only as a separate file in the authenticated ZIP.",
+        limit=MAX_DIAGNOSTIC_QUERY_LIMIT,
     )
     body = f"""
 {inspection_notice}
 <section class="section card admin-panel" aria-labelledby="diagnostic-filters-heading">
-  <h2 id="diagnostic-filters-heading">Filters</h2>
+  <h2 id="diagnostic-filters-heading">{tr_html("Filters")}</h2>
   <form class="filter-form" method="get" action="/admin/diagnostics">
-    <label>Severity
+    <label>{tr_html("Severity")}
       <select name="severity">{_severity_options(severity_value)}</select>
     </label>
-    <label>Source
+    <label>{tr_html("Source")}
       <input type="text" name="source" value="{html.escape(source_value, quote=True)}"
              placeholder="rne">
     </label>
-    <label>Playlist
+    <label>{tr_html("Playlist")}
       <input type="text" name="playlist" value="{html.escape(playlist_value, quote=True)}"
              placeholder="spain_spanish_news">
     </label>
-    <label>Window
+    <label>{tr_html("Window")}
       <select name="hours">{_hours_options(hours_value)}</select>
     </label>
-    <label>Rows
+    <label>{tr_html("Rows")}
       <input type="number" name="limit" min="1" max="{MAX_DIAGNOSTIC_QUERY_LIMIT}"
              value="{filters.limit}">
     </label>
-    <button class="button" type="submit">Apply filters</button>
+    <button class="button" type="submit">{tr_html("Apply filters")}</button>
   </form>
-  <p class="muted">UI limit={MAX_DIAGNOSTIC_QUERY_LIMIT}; ZIP export uses a separate bounded
-     capacity. Raw SQLite, OAuth material, authenticated provider response bodies and environment
-     variables are never exposed here. A bounded response from an unauthenticated public Spotify
-     schema failure may be retained only as a separate file in the authenticated ZIP.</p>
-  <p><a class="button" href="{html.escape(export_href, quote=True)}">Download sanitized
-     diagnostics ZIP</a></p>
+  <p class="muted">{privacy_note}</p>
+  <p><a class="button" href="{html.escape(export_href, quote=True)}">
+     {tr_html("Download sanitized diagnostics ZIP")}</a></p>
 </section>
 <section class="section card admin-panel" aria-labelledby="spotify-request-metrics-heading">
   {metrics}
@@ -178,18 +184,22 @@ def render_diagnostics_page(
 <section class="section admin-section" aria-labelledby="diagnostic-events-heading">
   <div class="section-head">
     <div>
-      <p class="eyebrow">History</p>
-      <h2 id="diagnostic-events-heading">Structured events</h2>
+      <p class="eyebrow">{tr_html("History")}</p>
+      <h2 id="diagnostic-events-heading">{tr_html("Structured events")}</h2>
     </div>
-    <p class="section-note">Times shown in {html.escape(timezone_label)}</p>
+    <p class="section-note">{tr_html("Times shown in")} {html.escape(timezone_label)}</p>
   </div>
   <div class="card table-card"><div class="table-scroll">
     <table>
       <thead><tr>
-        <th scope="col">Time ({html.escape(timezone_label)})</th>
-        <th scope="col">Level</th><th scope="col">Component</th><th scope="col">Event</th>
-        <th scope="col">Cycle</th><th scope="col">Source</th><th scope="col">Playlist</th>
-        <th scope="col">Details</th>
+        <th scope="col">{tr_html("Time")} ({html.escape(timezone_label)})</th>
+        <th scope="col">{tr_html("Level")}</th>
+        <th scope="col">{tr_html("Component")}</th>
+        <th scope="col">{tr_html("Event")}</th>
+        <th scope="col">{tr_html("Cycle")}</th>
+        <th scope="col">{tr_html("Source")}</th>
+        <th scope="col">{tr_html("Playlist")}</th>
+        <th scope="col">{tr_html("Details")}</th>
       </tr></thead>
       <tbody>{rows}</tbody>
     </table>
@@ -377,13 +387,15 @@ def _spotify_metrics_document(
 
 def _spotify_metrics_section(snapshot: SpotifyRequestMetricsSnapshot | None) -> str:
     heading_id = "spotify-request-metrics-heading"
-    heading = f'<h2 id="{heading_id}">Spotify request metrics (last 24 hours)</h2>'
+    heading = f'<h2 id="{heading_id}">{tr_html("Spotify request metrics (last 24 hours)")}</h2>'
     if snapshot is None:
-        return heading + '<p class="muted">Spotify request metrics are unavailable.</p>'
+        unavailable = tr_html("Spotify request metrics are unavailable.")
+        return heading + f'<p class="muted">{unavailable}</p>'
 
     def quota_reason(metric: SpotifyRequestMetric) -> str:
         return "—" if metric.quota_reason is None else metric.quota_reason.value
 
+    empty_note = tr_html("No recorded Spotify HTTP attempts in this window.")
     rows = (
         "".join(
             "<tr>"
@@ -396,29 +408,36 @@ def _spotify_metrics_section(snapshot: SpotifyRequestMetricsSnapshot | None) -> 
             "</tr>"
             for metric in snapshot.metrics
         )
-        or '<tr><td colspan="6">No recorded Spotify HTTP attempts in this window.</td></tr>'
+        or f'<tr><td colspan="6">{empty_note}</td></tr>'
     )
     summary = (
-        "Coverage: complete. "
-        f"Public Spotify requests (no OAuth): {snapshot.public_requests}. "
-        f"Spotify Web API requests (authenticated): {snapshot.web_api_requests}. "
-        f"OAuth token requests: {snapshot.oauth_requests}. "
-        f"HTTP 429s: {snapshot.http_rate_limits}. "
-        f"QUOTA_EXCEEDED: {snapshot.quota_exceeded}."
+        tr_html(
+            "Coverage: complete. Public Spotify requests (no OAuth): {public}. Spotify Web "
+            "API requests (authenticated): {api}. OAuth token requests: {oauth}. HTTP 429s: "
+            "{limits}. QUOTA_EXCEEDED: {quota}.",
+            public=snapshot.public_requests,
+            api=snapshot.web_api_requests,
+            oauth=snapshot.oauth_requests,
+            limits=snapshot.http_rate_limits,
+            quota=snapshot.quota_exceeded,
+        )
         if snapshot.coverage_complete
-        else (
+        else tr_html(
             "Coverage: incomplete. Totals are unavailable; "
             "the rows below show only recorded attempts."
         )
     )
     return f"""
   {heading}
-  <p class="muted">{summary} These are local aggregates, not account quota.</p>
+  <p class="muted">{summary} {tr_html("These are local aggregates, not account quota.")}</p>
   <div class="table-scroll">
     <table><thead><tr>
-      <th scope="col">Surface</th><th scope="col">Operation</th>
-      <th scope="col">Outcome</th><th scope="col">HTTP</th>
-      <th scope="col">Quota reason</th><th scope="col">Requests</th>
+      <th scope="col">{tr_html("Surface")}</th>
+        <th scope="col">{tr_html("Operation")}</th>
+      <th scope="col">{tr_html("Outcome")}</th>
+        <th scope="col">HTTP</th>
+      <th scope="col">{tr_html("Quota reason")}</th>
+        <th scope="col">{tr_html("Requests")}</th>
     </tr></thead><tbody>{rows}</tbody></table>
   </div>
 """
@@ -547,7 +566,9 @@ def _hours_options(selected: str) -> str:
 def _option(value: str, label: str, selected: str) -> str:
     marker = " selected" if value == selected else ""
     escaped = html.escape(value, quote=True)
-    return f'<option value="{escaped}"{marker}>{html.escape(label)}</option>'
+    translated = tr(label)
+    language = ' lang="es"' if current_language() == "es" and translated != label else ""
+    return f'<option value="{escaped}"{marker}{language}>{html.escape(translated)}</option>'
 
 
 def _single(values: dict[str, list[str]], key: str) -> str:

@@ -36,6 +36,7 @@ from news_bulletin_playlist.spotify.auth import (
     SpotifyCredentialStore,
 )
 from news_bulletin_playlist.spotify.authorization_display import authorization_state_label
+from news_bulletin_playlist.web_locale import current_language, tr
 
 LAN_ADMIN_MODE_ENV = "NEWS_PLAYLIST_ADMIN_MODE"
 LAN_ADMIN_MODE = "lan"
@@ -162,16 +163,21 @@ class _SessionBoundSecurity(AdminSecurity):
 
 
 def _lan_admin_page(*, spotify_state: AuthorizationState | None, csrf_token: str) -> bytes:
-    spotify = html.escape(authorization_state_label(spotify_state))
+    lan_warning = tr(
+        "This authenticated session uses local HTTP without TLS. Keep port 8788 on a "
+        "trusted private network only; never expose it to the Internet or an untrusted "
+        "network."
+    )
+    spotify = html.escape(tr(authorization_state_label(spotify_state)))
     action = (
         "Reconnect Spotify" if spotify_state is AuthorizationState.CONNECTED else "Connect Spotify"
     )
     document = f"""<!doctype html>
-<html lang="en">
+<html lang="{current_language()}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LAN administration · News Bulletin Playlists</title>
+  <title>{tr("LAN administration")} · News Bulletin Playlists</title>
   <style>
     body {{ font-family: system-ui, sans-serif; max-width: 48rem; margin: 4rem auto;
            padding: 0 1.25rem; line-height: 1.5; }}
@@ -181,24 +187,23 @@ def _lan_admin_page(*, spotify_state: AuthorizationState | None, csrf_token: str
   </style>
 </head>
 <body>
-  <h1>Administration</h1>
+  <h1>{tr("Administration")}</h1>
   <div class="warning">
-    <strong>LAN development mode.</strong>
-    This authenticated session uses local HTTP without TLS. Keep port 8788 on a trusted private
-    network only; never expose it to the Internet or an untrusted network.
+    <strong>{tr("LAN development mode.")}</strong>
+    {lan_warning}
   </div>
-  <p>Spotify authorization: <strong>{spotify}</strong></p>
-  <p>Spotify uses Authorization Code + PKCE. Only the refresh credential is persisted under
-     <code>/data</code>; access tokens remain memory-only.</p>
+  <p>{tr("Spotify authorization")}: <strong>{spotify}</strong></p>
+  <p>{tr("Spotify uses Authorization Code + PKCE. Only the refresh credential is persisted under")}
+     <code>/data</code>; {tr("access tokens remain memory-only.")}</p>
   <form method="post" action="/admin/spotify/connect">
     <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
-    <button type="submit">{html.escape(action)}</button>
+    <button type="submit">{html.escape(tr(action))}</button>
   </form>
   <form method="post" action="/admin/logout">
     <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
-    <button type="submit">Logout</button>
+    <button type="submit">{tr("Logout")}</button>
   </form>
-  <p><a href="/">Return to status</a></p>
+  <p><a href="/">{tr("Return to status")}</a></p>
 </body>
 </html>
 """
@@ -209,11 +214,11 @@ def _lan_authorization_page(*, authorize_url: str, csrf_token: str) -> bytes:
     safe_url = html.escape(authorize_url, quote=True)
     safe_csrf = html.escape(csrf_token, quote=True)
     document = f"""<!doctype html>
-<html lang="en">
+<html lang="{current_language()}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connect Spotify · News Bulletin Playlists</title>
+  <title>{tr("Connect Spotify")} · News Bulletin Playlists</title>
   <style>
     body {{ font-family: system-ui, sans-serif; max-width: 48rem; margin: 4rem auto;
            padding: 0 1.25rem; line-height: 1.5; }}
@@ -223,25 +228,26 @@ def _lan_authorization_page(*, authorize_url: str, csrf_token: str) -> bytes:
   </style>
 </head>
 <body>
-  <h1>Connect Spotify</h1>
+  <h1>{tr("Connect Spotify")}</h1>
   <div class="warning">
-    <strong>LAN development flow.</strong> Keep this administration tab open.
+    <strong>{tr("LAN development flow.")}</strong> {tr("Keep this administration tab open.")}
   </div>
   <p><a class="button" href="{safe_url}" target="_blank" rel="noopener noreferrer">
-     Open Spotify authorization</a></p>
+     {tr("Open Spotify authorization")}</a></p>
   <ol>
-    <li>Approve access in the new Spotify tab.</li>
-    <li>The browser will try to open <code>127.0.0.1:8787</code> and may show an error.</li>
-    <li>Copy the complete URL from that tab's address bar and paste it below.</li>
+    <li>{tr("Approve access in the new Spotify tab.")}</li>
+    <li>{tr("The browser will try to open")} <code>127.0.0.1:8787</code>
+        {tr("and may show an error.")}</li>
+    <li>{tr("Copy the complete URL from that tab's address bar and paste it below.")}</li>
   </ol>
   <form method="post" action="/admin/spotify/manual-callback">
     <input type="hidden" name="csrf_token" value="{safe_csrf}">
-    <label for="callback_url">Complete callback URL</label>
+    <label for="callback_url">{tr("Complete callback URL")}</label>
     <input id="callback_url" name="callback_url" type="url" required
            placeholder="http://127.0.0.1:8787/admin/spotify/callback?...">
-    <p><button type="submit">Complete Spotify connection</button></p>
+    <p><button type="submit">{tr("Complete Spotify connection")}</button></p>
   </form>
-  <p><a href="/admin/">Cancel and return to administration</a></p>
+  <p><a href="/admin/">{tr("Cancel and return to administration")}</a></p>
 </body>
 </html>
 """
@@ -302,7 +308,7 @@ class LanAdminHandler(HealthHandler):
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
-            self._reply(HTTPStatus.BAD_REQUEST, b"Invalid request")
+            self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid request").encode("utf-8"))
             return
         lan_mode = self._is_lan_admin_mode()
 
@@ -313,7 +319,7 @@ class LanAdminHandler(HealthHandler):
         if lan_mode and parsed.path == "/admin/spotify/callback":
             self._reply(
                 HTTPStatus.NOT_FOUND,
-                b"Not found",
+                tr("Not found").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -340,7 +346,7 @@ class LanAdminHandler(HealthHandler):
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
-            self._reply(HTTPStatus.BAD_REQUEST, b"Invalid request")
+            self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid request").encode("utf-8"))
             return
 
         if parsed.path == _ADMIN_LOGIN_PATH:
@@ -364,7 +370,7 @@ class LanAdminHandler(HealthHandler):
         if auth_service is None:
             self._reply(
                 HTTPStatus.SERVICE_UNAVAILABLE,
-                b"Spotify authorization is not configured",
+                tr("Spotify authorization is not configured").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -381,7 +387,7 @@ class LanAdminHandler(HealthHandler):
         if len(csrf_values) != 1 or not security.consume_csrf_token(csrf_values[0]):
             self._reply(
                 HTTPStatus.FORBIDDEN,
-                b"Administration form validation failed",
+                tr("Administration form validation failed").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -399,7 +405,7 @@ class LanAdminHandler(HealthHandler):
         if len(callback_values) != 1:
             self._reply(
                 HTTPStatus.BAD_REQUEST,
-                b"Exactly one Spotify callback URL is required",
+                tr("Exactly one Spotify callback URL is required").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -445,7 +451,7 @@ class LanAdminHandler(HealthHandler):
         except ValueError:
             self._reply(
                 HTTPStatus.BAD_REQUEST,
-                b"Invalid login request",
+                tr("Invalid login request").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -498,7 +504,7 @@ class LanAdminHandler(HealthHandler):
         except ValueError:
             self._reply(
                 HTTPStatus.BAD_REQUEST,
-                b"Invalid logout request",
+                tr("Invalid logout request").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -506,7 +512,7 @@ class LanAdminHandler(HealthHandler):
         if len(csrf_values) != 1 or not security.consume_csrf_token(csrf_values[0]):
             self._reply(
                 HTTPStatus.FORBIDDEN,
-                b"Administration form validation failed",
+                tr("Administration form validation failed").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return

@@ -8,6 +8,8 @@ from functools import cache
 
 from babel import Locale, localedata
 
+from news_bulletin_playlist.web_locale import current_language, tr_html
+
 _LANGUAGE_TAG = re.compile(r"[a-z]{2,3}(?:_(?:[A-Z]{2}|[0-9]{3}))?")
 
 
@@ -20,11 +22,12 @@ def _options(labels: dict[str, str]) -> str:
 
 
 @cache
-def source_classification_datalists() -> str:
+def _source_classification_options(locale: str) -> str:
     """Offer suggestions only; server-side validation and submitted values are unchanged."""
     english = Locale("en")
+    display = Locale(locale)
     origins = {
-        code: label
+        code: str(display.territories.get(code, label))
         for code, label in english.territories.items()
         if isinstance(code, str)
         and re.fullmatch(r"[A-Z]{2}", code)
@@ -32,7 +35,7 @@ def source_classification_datalists() -> str:
         and isinstance(label, str)
     }
     languages = {
-        code.replace("_", "-"): label
+        code.replace("_", "-"): str(display.languages.get(code, label))
         for code, label in english.languages.items()
         if isinstance(code, str) and _LANGUAGE_TAG.fullmatch(code) and isinstance(label, str)
     }
@@ -43,11 +46,21 @@ def source_classification_datalists() -> str:
         language_name = languages.get(language)
         territory_name = english.territories.get(territory)
         if language_name is not None and isinstance(territory_name, str):
-            languages.setdefault(f"{language}-{territory}", f"{language_name} ({territory_name})")
+            display_territory = display.territories.get(territory, territory_name)
+            languages.setdefault(
+                f"{language}-{territory}", f"{language_name} ({display_territory})"
+            )
     return (
         f'<datalist id="source-origin-codes">{_options(origins)}</datalist>'
         f'<datalist id="source-language-tags">{_options(languages)}</datalist>'
-        '<p class="muted">Choose origin kind explicitly, then search country or territory names '
-        "or enter an institution code. Language suggestions use language and optional region "
-        "tags; you can also type a valid tag. Neither field sets the timezone.</p>"
     )
+
+
+def source_classification_datalists() -> str:
+    """Keep cached suggestion codes independent of the current UI language."""
+    note = tr_html(
+        "Choose origin kind explicitly, then search country or territory names "
+        "or enter an institution code. Language suggestions use language and optional region "
+        "tags; you can also type a valid tag. Neither field sets the timezone."
+    )
+    return _source_classification_options(current_language()) + f'<p class="muted">{note}</p>'

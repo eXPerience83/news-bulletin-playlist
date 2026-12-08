@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -767,7 +768,7 @@ _SPANISH = {
         "Apply is blocked: this document contains {count} unsupported source(s). No sources from "
         "this batch can be installed. Use a compatible document or cancel the import."
     ): (
-        "La aplicación está bloqueada: este documento contiene {count} emisoras no compatibles. "
+        "La aplicación está bloqueada. Emisoras no compatibles en el documento: {count}. "
         "No se puede instalar ninguna emisora de este lote. Usa un documento compatible o "
         "cancela la importación."
     ),
@@ -839,6 +840,789 @@ _SPANISH = {
     ),
     "Catalogue": "Catálogo",
     "Broadcasters and sources": "Radiodifusoras y emisoras",
+    "Origin": "Origen",
+    "Scope": "Ámbito",
+    "Health": "Salud",
+    "State": "Estado",
+    "Used by": "Usada por",
+    "Ownership": "Titularidad",
+    "Actions": "Acciones",
+    "Built-in": "Integrada",
+    "Custom": "Personalizada",
+    "Enabled": "Activa",
+    "Disabled": "Desactivada",
+    "Owner-managed": "Gestionada por el propietario",
+    "Image-owned": "Incluida en la imagen",
+    "Not used": "Sin asignar",
+    "Audit": "Auditar",
+    "Edit": "Editar",
+    "Delete": "Eliminar",
+    "Enable": "Activar",
+    "Disable": "Desactivar",
+    "Public release": "Publicación pública",
+    "Export source": "Exportar emisora",
+    "Edit metadata": "Editar metadatos",
+    "Edit public release time": "Editar hora de publicación pública",
+    "Connect Spotify to edit source settings.": (
+        "Conecta Spotify para editar la configuración de las emisoras."
+    ),
+    "Unassign before deletion.": "Quita las asignaciones antes de eliminar.",
+    "Healthy": "Correcto",
+    "Cannot disable": "No se puede desactivar",
+    "Disable impact": "Efectos de la desactivación",
+    (
+        "Cannot disable: {playlists} would have no enabled sources. Add another enabled source "
+        "or pause the active playlists first; resolve any pending activation."
+    ): (
+        "No se puede desactivar: {playlists} se quedaría sin emisoras activas. Añade otra "
+        "emisora activa o pausa primero las listas activas; resuelve cualquier activación "
+        "pendiente."
+    ),
+    (
+        "Disable affects: {playlists}. This source stops contributing episodes at the next "
+        "reconciliation; its episodes may be removed from Spotify. Playlists continue updating "
+        "with their remaining enabled sources. Assignments are kept and return automatically on "
+        "Enable."
+    ): (
+        "La desactivación afecta a: {playlists}. Esta emisora deja de aportar episodios en la "
+        "próxima reconciliación; sus episodios podrían eliminarse de Spotify. Las listas siguen "
+        "actualizándose con las emisoras activas restantes. Se conservan las asignaciones y se "
+        "recuperan automáticamente al activar."
+    ),
+    "Previous IDs": "IDs anteriores",
+    "Next IDs": "IDs siguientes",
+    "Page {page} of {total}.": "Página {page} de {total}.",
+    "Retry local cleanup": "Reintentar limpieza local",
+    "Cleanup locked during inspection hold": "Limpieza bloqueada durante la inspección de inicio",
+    (
+        "{count} permanently reserved source IDs. After an interrupted deletion, retry "
+        "clearing their local SQLite episode/detector journals. This does not contact "
+        "Spotify or reuse IDs. Cleanup is idempotent; completed IDs remain listed."
+    ): (
+        "{count} IDs de emisora reservados permanentemente. Tras una eliminación "
+        "interrumpida, reintenta limpiar sus registros locales SQLite de episodios y "
+        "detectores. Esto no contacta con Spotify ni reutiliza IDs. La limpieza es "
+        "idempotente; los IDs ya procesados siguen en la lista."
+    ),
+    "Retired source maintenance": "Mantenimiento de emisoras retiradas",
+    "Retired source pages": "Páginas de emisoras retiradas",
+    "Additional languages: {languages}; countries: {countries}. These are preserved when saving.": (
+        "Idiomas adicionales: {languages}; países: {countries}. Se conservan al guardar."
+    ),
+    "none": "ninguno",
+    "Edit installation source": "Editar emisora de la instalación",
+    "Show identity and timezone cannot be changed here.": (
+        "La identidad del programa y la zona horaria no se pueden cambiar aquí."
+    ),
+    "Save source": "Guardar emisora",
+    "Display name": "Nombre visible",
+    "Origin kind": "Tipo de origen",
+    "Origin code": "Código de origen",
+    "Primary language": "Idioma principal",
+    "Editorial scope": "Ámbito editorial",
+    "Source ID": "ID de emisora",
+    "Spotify show ID": "ID del programa de Spotify",
+    "Timezone": "Zona horaria",
+    "parser": "analizador",
+    "filter": "filtro",
+    "state": "estado",
+    (
+        "Temporal changes apply at the next normal catalogue refresh. Saving does not "
+        "force a Spotify request."
+    ): (
+        "Los cambios temporales se aplican en la próxima actualización normal del "
+        "catálogo. Guardar no fuerza una petición a Spotify."
+    ),
+    "Edit source": "Editar emisora",
+    "Edit installation-owned source metadata.": (
+        "Edita los metadatos de una emisora de la instalación."
+    ),
+    "Pending playlist activation": "Activación de lista pendiente",
+    "None": "Ninguna",
+    "Unassign this source from every playlist and resolve pending activation before deletion.": (
+        "Quita esta emisora de todas las listas y resuelve las activaciones pendientes "
+        "antes de eliminarla."
+    ),
+    "Delete custom source": "Eliminar emisora personalizada",
+    "Open Spotify show": "Abrir programa de Spotify",
+    "Pending activation": "Activación pendiente",
+    (
+        "This removes the installation-owned custom definition, current accepted "
+        "catalogue, source refresh state and public detector state. It does not delete "
+        "the Spotify show, Spotify playlists, playlist definitions, 30-day "
+        "accepted-episode research history, diagnostic history or authorization."
+    ): (
+        "Esto elimina la definición personalizada de la instalación, el catálogo aceptado "
+        "actual, el estado de actualización de la emisora y del detector público. No "
+        "elimina el programa de Spotify, las listas de Spotify, las definiciones de "
+        "listas, el historial de investigación de episodios aceptados de 30 días, el "
+        "historial de diagnósticos ni la autorización."
+    ),
+    "Delete source": "Eliminar emisora",
+    "Confirm local source deletion.": "Confirma la eliminación local de la emisora.",
+    "Spotify public release time": "Hora de publicación pública de Spotify",
+    "timezone": "zona horaria",
+    "Title time detection (read-only)": "Detección horaria del título (solo lectura)",
+    (
+        "Changes apply at the next normal catalogue refresh. Saving makes no Spotify "
+        "requests. Already accepted public instants are retained in history; Disabled "
+        "suspends their use."
+    ): (
+        "Los cambios se aplican en la próxima actualización normal del catálogo. Guardar "
+        "no realiza peticiones a Spotify. Los instantes públicos ya aceptados se "
+        "conservan en el historial; Desactivada suspende su uso."
+    ),
+    "Configure public release interpretation for this built-in source.": (
+        "Configura la interpretación de la publicación pública de esta emisora integrada."
+    ),
+    "Auto only (recommended)": "Solo automático (recomendado)",
+    "Auto + full date/editorial clock fallback": (
+        "Automático + respaldo con fecha completa y hora editorial"
+    ),
+    "Auto + editorial clock/catalogue day fallback": (
+        "Automático + respaldo con hora editorial y día del catálogo"
+    ),
+    "Auto + partial date/clock/catalogue day fallback": (
+        "Automático + respaldo con fecha parcial, hora y día del catálogo"
+    ),
+    "Auto + explicit UTC/GMT fallback": "Automático + respaldo UTC/GMT explícito",
+    "Disable semantic title detection": "Desactivar detección semántica del título",
+    "Title time detection": "Detección horaria del título",
+    (
+        "Title time detection and Spotify public release time are independent policies. "
+        "Proven title time always takes priority."
+    ): (
+        "La detección horaria del título y la hora de publicación pública de Spotify son "
+        "políticas independientes. La hora demostrada por el título siempre tiene "
+        "prioridad."
+    ),
+    "Instant (recommended)": "Instante (recomendado)",
+    "Wall time in source timezone": "Hora local en la zona horaria de la emisora",
+    (
+        "Instant: Use the timezone/offset encoded by Spotify. Wall time: Treat Spotify's "
+        "written date and clock as local time in this source's timezone. Disabled: Do not "
+        "use Spotify public release time for exact chronology."
+    ): (
+        "Instante: usa la zona horaria o el desfase codificado por Spotify. Hora local: "
+        "interpreta la fecha y hora escritas por Spotify como hora local de esta emisora. "
+        "Desactivada: no uses la hora de publicación pública de Spotify para la "
+        "cronología exacta."
+    ),
+    (
+        "Choose origin kind explicitly, then search country or territory names or enter "
+        "an institution code. Language suggestions use language and optional region tags; "
+        "you can also type a valid tag. Neither field sets the timezone."
+    ): (
+        "Elige explícitamente el tipo de origen y busca el país o territorio, o introduce "
+        "un código de institución. Las sugerencias de idioma usan etiquetas de idioma y "
+        "región opcional; también puedes introducir una etiqueta válida. Ninguno de los "
+        "campos establece la zona horaria."
+    ),
+    "Add Spotify source": "Añadir emisora de Spotify",
+    "Spotify show ID, URI or URL": "ID, URI o URL del programa de Spotify",
+    "Inspect source": "Inspeccionar emisora",
+    "Operator classification": "Clasificación por el operador",
+    "Validate again and add source": "Validar de nuevo y añadir emisora",
+    "Provider-derived evidence": "Evidencia del proveedor",
+    "Accepted duration profile": "Perfil de duración aceptada",
+    "Observed duration profile": "Perfil de duración observada",
+    "Download inspection report": "Descargar informe de inspección",
+    "Back to Sources": "Volver a emisoras",
+    "IANA timezone": "Zona horaria IANA",
+    "Enter a Spotify show ID, URI or canonical URL. Inspection does not save a source.": (
+        "Introduce un ID, URI o URL canónica de un programa de Spotify. La inspección no "
+        "guarda ninguna emisora."
+    ),
+    "Confirm these fields explicitly. Spotify hints do not set origin, scope or timezone.": (
+        "Confirma estos campos explícitamente. Las sugerencias de Spotify no establecen "
+        "origen, ámbito ni zona horaria."
+    ),
+    (
+        "Type to find a timezone or enter its IANA name (for example Europe/Madrid, "
+        "Atlantic/Canary or UTC). Select independently of origin and language."
+    ): (
+        "Busca una zona horaria o introduce su nombre IANA (por ejemplo Europe/Madrid, "
+        "Atlantic/Canary o UTC). Selecciónala independientemente del origen y el idioma."
+    ),
+    "Warnings are evidence, not an ordering guarantee.": (
+        "Los avisos son evidencia, no una garantía de ordenación."
+    ),
+    "Publisher hint": "Editor sugerido",
+    "Language hints": "Idiomas sugeridos",
+    "Canonical ID": "ID canónico",
+    "Catalogue complete": "Catálogo completo",
+    "unknown null slots": "posiciones nulas desconocidas",
+    "coverage proven": "cobertura demostrada",
+    "observed": "observados",
+    "accepted": "aceptados",
+    "filter-rejected": "rechazados por filtro",
+    "parser fallback": "respaldo del analizador",
+    "Duration known": "Duración conocida",
+    "missing": "sin duración",
+    "min": "mín.",
+    "max": "máx.",
+    "Public observation": "Observación pública",
+    "Observed items without duration": "Elementos observados sin duración",
+    "Evaluated timezone": "Zona horaria evaluada",
+    "Spotify public release mode": "Modo de publicación pública de Spotify",
+    "Temporal strategy": "Estrategia temporal",
+    "Latest public episode": "Último episodio público",
+    "release-date shape": "formato de fecha de publicación",
+    "Open canonical Spotify show": "Abrir programa canónico de Spotify",
+    "Showing {shown} of {total} evidence rows.": (
+        "Se muestran {shown} de {total} filas de evidencia."
+    ),
+    "Position": "Posición",
+    "Title": "Título",
+    "Release": "Publicación",
+    "Seconds": "Segundos",
+    "Filter": "Filtro",
+    "Parser": "Analizador",
+    "Edition": "Edición",
+    "Provenance": "Procedencia",
+    "Ordering": "Ordenación",
+    "Warnings": "Avisos",
+    "Read-only audit of": "Auditoría de solo lectura de",
+    "source": "emisora",
+    "This report does not modify the source or its playlists.": (
+        "Este informe no modifica la emisora ni sus listas."
+    ),
+    "Inspect a Spotify show before creating it.": (
+        "Inspecciona un programa de Spotify antes de crearlo."
+    ),
+    "Source audit": "Auditoría de emisora",
+    "Review source": "Revisar emisora",
+    "Read-only configured source inspection.": (
+        "Inspección de solo lectura de una emisora configurada."
+    ),
+    "Review bounded evidence and classify this source.": (
+        "Revisa la evidencia acotada y clasifica esta emisora."
+    ),
+    "Unknown": "Desconocido",
+    "Unset": "Sin establecer",
+    "yes": "sí",
+    "no": "no",
+    "seconds": "segundos",
+    "No diagnostic events match these filters.": (
+        "No hay eventos de diagnóstico que coincidan con estos filtros."
+    ),
+    (
+        "Startup inspection hold is active. This installation is not production-ready; "
+        "configuration and Spotify writes remain locked."
+    ): (
+        "La inspección de inicio está activa. Esta instalación no está lista para "
+        "producción; la configuración y las escrituras en Spotify siguen bloqueadas."
+    ),
+    "Filters": "Filtros",
+    "Structured events": "Eventos estructurados",
+    "Apply filters": "Aplicar filtros",
+    "History": "Historial",
+    "Level": "Nivel",
+    "Component": "Componente",
+    "Event": "Evento",
+    "Cycle": "Ciclo",
+    "Details": "Detalles",
+    "Severity": "Gravedad",
+    "Window": "Periodo",
+    "Rows": "Filas",
+    "Times shown in": "Horas mostradas en",
+    "Time": "Hora",
+    (
+        "UI limit={limit}; ZIP export uses a separate bounded capacity. Raw SQLite, OAuth "
+        "material, authenticated provider response bodies and environment variables are "
+        "never exposed here. A bounded response from an unauthenticated public Spotify "
+        "schema failure may be retained only as a separate file in the authenticated ZIP."
+    ): (
+        "Límite de interfaz={limit}; la exportación ZIP usa una capacidad limitada "
+        "independiente. Nunca se muestran aquí SQLite sin procesar, material OAuth, "
+        "cuerpos de respuestas autenticadas del proveedor ni variables de entorno. Una "
+        "respuesta limitada de un fallo de esquema público de Spotify sin autenticar solo "
+        "puede conservarse como archivo separado en el ZIP autenticado."
+    ),
+    "Download sanitized diagnostics ZIP": "Descargar ZIP de diagnósticos depurados",
+    "Spotify request metrics (last 24 hours)": (
+        "Métricas de peticiones a Spotify (últimas 24 horas)"
+    ),
+    "Surface": "Superficie",
+    "Operation": "Operación",
+    "Outcome": "Resultado",
+    "Quota reason": "Motivo de cuota",
+    "Requests": "Peticiones",
+    "Spotify request metrics are unavailable.": (
+        "Las métricas de peticiones a Spotify no están disponibles."
+    ),
+    "No recorded Spotify HTTP attempts in this window.": (
+        "No hay intentos HTTP de Spotify registrados en este periodo."
+    ),
+    (
+        "Coverage: complete. Public Spotify requests (no OAuth): {public}. Spotify Web "
+        "API requests (authenticated): {api}. OAuth token requests: {oauth}. HTTP 429s: "
+        "{limits}. QUOTA_EXCEEDED: {quota}."
+    ): (
+        "Cobertura: completa. Peticiones públicas a Spotify (sin OAuth): {public}. "
+        "Peticiones a Spotify Web API (autenticadas): {api}. Peticiones de token OAuth: "
+        "{oauth}. HTTP 429: {limits}. QUOTA_EXCEEDED: {quota}."
+    ),
+    "Coverage: incomplete. Totals are unavailable; the rows below show only recorded attempts.": (
+        "Cobertura: incompleta. Los totales no están disponibles; las filas siguientes "
+        "muestran únicamente los intentos registrados."
+    ),
+    "These are local aggregates, not account quota.": (
+        "Son agregados locales, no la cuota de la cuenta."
+    ),
+    "All": "Todos",
+    "1 hour": "1 hora",
+    "6 hours": "6 horas",
+    "24 hours": "24 horas",
+    "7 days": "7 días",
+    "30 days": "30 días",
+    "All retained": "Todo lo conservado",
+    "Country": "País",
+    "Institution": "Institución",
+    "supporting titles": "títulos de respaldo",
+    "structure detected": "estructura detectada",
+    "supporting rows": "filas de respaldo",
+    "coverage": "cobertura",
+    "conflicts": "conflictos",
+    "title": "título",
+    "release date": "fecha de publicación",
+    "Public release policy": "Política de publicación pública",
+    "Collection filter": "Filtro de recopilación",
+    "Unknown capability": "Capacidad desconocida",
+    "Unsupported version": "Versión no compatible",
+    "Unsupported parameters": "Parámetros no compatibles",
+    "Capability not installed": "Capacidad no instalada",
+    "Imported draft is unavailable or selection is invalid": (
+        "El borrador importado no está disponible o la selección no es válida"
+    ),
+    "Invalid playlist import request": "Solicitud de importación de lista no válida",
+    "Invalid import request": "Solicitud de importación no válida",
+    "Invalid request": "Solicitud no válida",
+    "Legacy playlist ZIP v1/v2 is retired; use ZIP v3": (
+        "El ZIP v1/v2 de listas está retirado; usa ZIP v3"
+    ),
+    "Playlist import request exceeds limits": (
+        "La solicitud de importación de lista supera los límites"
+    ),
+    "Administration form validation failed": (
+        "Ha fallado la validación del formulario de administración"
+    ),
+    "Unsupported capabilities block the entire playlist": (
+        "Las capacidades incompatibles bloquean toda la lista"
+    ),
+    "Playlist candidate is incompatible with local references or policy": (
+        "La lista candidata es incompatible con las referencias o la política local"
+    ),
+    "Playlist configuration or artwork persistence is unavailable; inspect state before retrying": (
+        "La persistencia de configuración o portadas no está disponible; inspecciona el "
+        "estado antes de reintentar"
+    ),
+    "Too many import previews; cancel one or retry later": (
+        "Demasiadas vistas previas de importación; cancela una o reintenta más tarde"
+    ),
+    "Playlist ZIP exceeds version size limit": (
+        "El ZIP de la lista supera el límite de tamaño de la versión"
+    ),
+    "Invalid playlist import or draft fields": (
+        "Importación de lista o campos de borrador no válidos"
+    ),
+    "Invalid configuration export request": "Solicitud de exportación de configuración no válida",
+    "Configuration export is unavailable": "La exportación de configuración no está disponible",
+    "Invalid owner inventory export request": (
+        "Solicitud de exportación de inventario del propietario no válida"
+    ),
+    "Owner export is unavailable": "La exportación del propietario no está disponible",
+    "Only playlist ZIP v3 is supported": "Solo se admite ZIP v3 de listas",
+    "Persisted artwork storage is unavailable": (
+        "El almacenamiento de portadas persistentes no está disponible"
+    ),
+    "Playlist configuration or selected cover is unavailable": (
+        "La configuración de la lista o portada seleccionada no está disponible"
+    ),
+    "Invalid playlist export selection": "Selección de exportación de lista no válida",
+    "Playlist identity preparation is unavailable": "No se puede preparar la identidad de la lista",
+    "Invalid identity confirmation": "Confirmación de identidad no válida",
+    "Source import is unavailable": "La importación de emisoras no está disponible",
+    "Source import request is too large": (
+        "La solicitud de importación de emisoras es demasiado grande"
+    ),
+    "Preview expired or unavailable. Upload a new preview.": (
+        "Vista previa caducada o no disponible. Carga una nueva vista previa."
+    ),
+    "Source capability is unsupported. Nothing was imported.": (
+        "La capacidad de la emisora no es compatible. No se ha importado nada."
+    ),
+    "Invalid portable source JSON. Nothing was imported.": (
+        "JSON portable de emisoras no válido. No se ha importado nada."
+    ),
+    "Source configuration is unavailable. No import was confirmed.": (
+        "La configuración de emisoras no está disponible. No se ha confirmado ninguna importación."
+    ),
+    "Invalid source import request": "Solicitud de importación de emisoras no válida",
+    "Invalid source preset": "Preajuste de emisora no válido",
+    "Source export is unavailable": "La exportación de emisoras no está disponible",
+    "Invalid source export selection": "Selección de exportación de emisora no válida",
+    "Configured source not found": "No se encuentra la emisora configurada",
+    "No sources are available to export": "No hay emisoras disponibles para exportar",
+    "Not found": "No encontrado",
+    "Invalid source ID": "ID de emisora no válido",
+    "Custom source not found": "No se encuentra la emisora personalizada",
+    "Managed source state is unavailable": (
+        "El estado de las emisoras gestionadas no está disponible"
+    ),
+    "Source state is unavailable": "El estado de la emisora no está disponible",
+    "Source deletion is unavailable": "La eliminación de emisoras no está disponible",
+    "Invalid source form": "Formulario de emisora no válido",
+    "Engine cycle is active; retry shortly": "Hay un ciclo del motor activo; reintenta en breve",
+    "Unassign source before deletion": "Quita las asignaciones de la emisora antes de eliminarla",
+    "Custom source is unavailable": "La emisora personalizada no está disponible",
+    "Source cleanup is unavailable": "La limpieza de emisoras no está disponible",
+    "Source ID is not retired": "El ID de emisora no está retirado",
+    "Retired source cleanup failed": "Ha fallado la limpieza de la emisora retirada",
+    "Invalid source cleanup request": "Solicitud de limpieza de emisora no válida",
+    "Source administration is unavailable": "La administración de emisoras no está disponible",
+    "Custom source is unavailable or not editable": (
+        "La emisora personalizada no está disponible o no se puede editar"
+    ),
+    "Invalid source metadata or form": "Metadatos o formulario de emisora no válidos",
+    "No active inspection report": "No hay informe de inspección activo",
+    "Audit job not found or expired": "Auditoría no encontrada o caducada",
+    "Audit ZIP is not ready": "El ZIP de auditoría no está listo",
+    "Invalid audit cancellation form": "Formulario de cancelación de auditoría no válido",
+    "Audit job not found": "Auditoría no encontrada",
+    "Source audit is unavailable": "La auditoría de emisoras no está disponible",
+    "Invalid source audit export form": "Formulario de exportación de auditoría no válido",
+    "A source audit is already running": "Ya hay una auditoría de emisoras en ejecución",
+    "Invalid source classification or review": "Clasificación o revisión de emisora no válida",
+    "Invalid source page selection": "Selección de página de emisoras no válida",
+    "Retired source page is unavailable": "La página de emisoras retiradas no está disponible",
+    "Invalid diagnostics filters": "Filtros de diagnóstico no válidos",
+    "Diagnostic history is unavailable": "El historial de diagnósticos no está disponible",
+    "Managed playlist state could not be loaded safely": (
+        "No se ha podido cargar de forma segura el estado de las listas gestionadas"
+    ),
+    "Retired source journals were cleaned locally. The source ID remains permanently reserved.": (
+        "Se han limpiado localmente los registros de la emisora retirada. El ID sigue "
+        "reservado permanentemente."
+    ),
+    "Custom source added successfully.": "Emisora personalizada añadida correctamente.",
+    "Custom source updated successfully.": "Emisora personalizada actualizada correctamente.",
+    "Custom source enabled successfully.": "Emisora personalizada activada correctamente.",
+    "Custom source disabled successfully.": "Emisora personalizada desactivada correctamente.",
+    "Custom source deleted successfully.": "Emisora personalizada eliminada correctamente.",
+    "Configuration or pending activation changed. Upload a new preview.": (
+        "La configuración o activación pendiente ha cambiado. Carga una nueva vista previa."
+    ),
+    "Every conflict requires an explicit keep-local decision, or cancel.": (
+        "Cada conflicto requiere decidir explícitamente conservar la configuración local "
+        "o cancelar."
+    ),
+    "Explicit schema v8 compatibility acknowledgement is required.": (
+        "Se requiere aceptar explícitamente la compatibilidad con el esquema v8."
+    ),
+    "Import durability is uncertain; inspect v11 before retrying.": (
+        "La durabilidad de la importación es incierta; inspecciona v11 antes de reintentar."
+    ),
+    "Import not committed; request a fresh preview to retry.": (
+        "La importación no se ha confirmado; solicita una nueva vista previa para reintentar."
+    ),
+    "Owner import outcome is ambiguous; inspect v11 before retrying.": (
+        "El resultado de la importación del propietario es ambiguo; inspecciona v11 antes "
+        "de reintentar."
+    ),
+    "Import durability is uncertain. Readback failed; upload a new preview before retrying.": (
+        "La durabilidad de la importación es incierta. Ha fallado la lectura posterior; "
+        "carga una nueva vista previa antes de reintentar."
+    ),
+    "Import was not saved; the previous configuration is intact. Upload a new preview to retry.": (
+        "La importación no se ha guardado; la configuración anterior está intacta. Carga "
+        "una nueva vista previa para reintentar."
+    ),
+    "Import outcome is uncertain. Configuration changed; upload a new preview before retrying.": (
+        "El resultado de la importación es incierto. La configuración ha cambiado; carga "
+        "una nueva vista previa antes de reintentar."
+    ),
+    "Pending activation references are not valid. Resolve activation before importing.": (
+        "Las referencias de activación pendiente no son válidas. Resuelve la activación "
+        "antes de importar."
+    ),
+    "ZIP v3 requires a v11 owner installation": (
+        "ZIP v3 requiere una instalación v11 del propietario"
+    ),
+    "Linked owner state changed; request a fresh preview": (
+        "El estado vinculado del propietario ha cambiado; solicita una nueva vista previa"
+    ),
+    "Incomplete ZIP v3 source mapping": "Correspondencia incompleta de emisoras del ZIP v3",
+    "Linked draft ID conflicts with an existing draft": (
+        "El ID del borrador vinculado entra en conflicto con un borrador existente"
+    ),
+    "Conflicting template cover attribution": "Atribución de portada de plantilla en conflicto",
+    "ZIP v3 import outcome uncertain; inspect v11 before retrying": (
+        "Resultado de importación ZIP v3 incierto; inspecciona v11 antes de reintentar"
+    ),
+    "ZIP v3 configuration not committed; uploaded artwork can be reused": (
+        "La configuración ZIP v3 no se ha confirmado; las portadas cargadas se pueden reutilizar"
+    ),
+    "ZIP v3 outcome is ambiguous; inspect v11 authority": (
+        "El resultado de ZIP v3 es ambiguo; inspecciona el estado autoritativo v11"
+    ),
+    "Configuration or pending provisioning changed; upload a new preview": (
+        "La configuración o el aprovisionamiento pendiente ha cambiado; carga una nueva "
+        "vista previa"
+    ),
+    "Every source conflict requires an explicit keep-local decision or cancel": (
+        "Cada conflicto de emisora requiere decidir explícitamente conservar la "
+        "configuración local o cancelar"
+    ),
+    "Import outcome is uncertain; inspect v11 before retrying": (
+        "El resultado de la importación es incierto; inspecciona v11 antes de reintentar"
+    ),
+    (
+        "Import was not committed; previous configuration is intact. Prepared artwork can "
+        "be safely reused"
+    ): (
+        "La importación no se ha confirmado; la configuración anterior está intacta. Las "
+        "portadas preparadas se pueden reutilizar de forma segura"
+    ),
+    "Import outcome is uncertain; readback failed. Do not retry blindly": (
+        "El resultado de la importación es incierto; ha fallado la lectura posterior. No "
+        "reintentes a ciegas"
+    ),
+    "Import outcome is uncertain; inspect configuration before retrying": (
+        "El resultado de la importación es incierto; inspecciona la configuración antes "
+        "de reintentar"
+    ),
+    "Expected a linked ZIP v3 owner template": (
+        "Se esperaba una plantilla vinculada del propietario en ZIP v3"
+    ),
+    "Expected a standalone ZIP v3 draft": "Se esperaba un borrador independiente ZIP v3",
+    "A logical identifier cannot be represented portably": (
+        "Un identificador lógico no se puede representar en formato portable"
+    ),
+    "A policy value exceeds the portable format limits": (
+        "Un valor de política supera los límites del formato portable"
+    ),
+    "Playlist text exceeds the portable format limits": (
+        "El texto de la lista supera los límites del formato portable"
+    ),
+    "Playlist regions or languages cannot be represented portably": (
+        "Las regiones o idiomas de la lista no se pueden representar en formato portable"
+    ),
+    "Selected cover is not a supported local asset": (
+        "La portada seleccionada no es un recurso local compatible"
+    ),
+    "Selected cover cannot be decoded safely": (
+        "La portada seleccionada no se puede decodificar de forma segura"
+    ),
+    "Selected cover is not a regular file": "La portada seleccionada no es un archivo normal",
+    "Selected bundled cover is missing": "Falta la portada incluida seleccionada",
+    "Prepare a portable identity before downloading this playlist": (
+        "Prepara una identidad portable antes de descargar esta lista"
+    ),
+    "The playlist template is unavailable": "La plantilla de lista no está disponible",
+    "Recovered owner template is missing": "Falta la plantilla recuperada del propietario",
+    (
+        "Current duration edits differ from the recovered owner template; ZIP v3 cannot "
+        "represent both without loss"
+    ): (
+        "Los cambios de duración actuales difieren de la plantilla recuperada; ZIP v3 no "
+        "puede representar ambos sin pérdida"
+    ),
+    "ZIP v3 draft has no linked owner template closure": (
+        "El borrador ZIP v3 no contiene el conjunto completo de la plantilla vinculada "
+        "del propietario"
+    ),
+    "Playlist assignments exceed portable source limits": (
+        "Las asignaciones de la lista superan los límites de emisoras portables"
+    ),
+    "Complete owner template source closure exceeds ZIP v3 limits": (
+        "El conjunto completo de emisoras de la plantilla del propietario supera los límites ZIP v3"
+    ),
+    "An assigned or template source is unavailable": (
+        "Una emisora asignada o de la plantilla no está disponible"
+    ),
+    "Too many duration exceptions": "Demasiadas excepciones de duración",
+    "Invalid playlist duration range": "Intervalo de duración de lista no válido",
+    "Same cover digest produced different JPEG bytes": (
+        "La misma huella de portada ha producido bytes JPEG distintos"
+    ),
+    "Playlist manifest exceeds the portable size limit": (
+        "El manifiesto de lista supera el límite de tamaño portable"
+    ),
+    "Playlist ZIP exceeds the portable size limit": (
+        "El ZIP de lista supera el límite de tamaño portable"
+    ),
+    "Invalid playlist selection": "Selección de lista no válida",
+    "Playlist not found": "Lista no encontrada",
+    "Repair the quarantined template before exporting": (
+        "Repara la plantilla en cuarentena antes de exportar"
+    ),
+    "Repair quarantined drafts before bulk export": (
+        "Repara los borradores en cuarentena antes de exportar en lote"
+    ),
+    "Configuration changed; open a new identity confirmation": (
+        "La configuración ha cambiado; abre una nueva confirmación de identidad"
+    ),
+    "Explicit schema v9 compatibility acknowledgement is required": (
+        "Se requiere aceptar explícitamente la compatibilidad con el esquema v9"
+    ),
+    "Identity save outcome is uncertain; inspect state before retrying": (
+        "El resultado del guardado de identidad es incierto; inspecciona el estado antes "
+        "de reintentar"
+    ),
+    "Identity was not saved; previous configuration is unchanged": (
+        "La identidad no se ha guardado; la configuración anterior no ha cambiado"
+    ),
+    "Spotify authorization is not configured": "La autorización de Spotify no está configurada",
+    "Exactly one Spotify callback URL is required": (
+        "Se requiere exactamente una URL de retorno de Spotify"
+    ),
+    "Invalid login request": "Solicitud de inicio de sesión no válida",
+    "Invalid logout request": "Solicitud de cierre de sesión no válida",
+    "Draft saved": "Borrador guardado",
+    "Local configuration saved; Spotify is unchanged.": (
+        "Configuración local guardada; Spotify no ha cambiado."
+    ),
+    "Edit imported draft": "Editar borrador importado",
+    (
+        "Local portable draft. NEW Spotify creation requires confirmation; EXISTING "
+        "destination relinking requires ownership verification."
+    ): (
+        "Borrador portable local. Crear una lista NUEVA en Spotify requiere confirmación; "
+        "vincular un destino EXISTENTE requiere verificar la titularidad."
+    ),
+    "Startup inspection hold is active. Imported draft edits and Spotify writes are locked.": (
+        "La inspección de inicio está activa. La edición de borradores importados y las "
+        "escrituras en Spotify están bloqueadas."
+    ),
+    "Source audit export": "Exportación de auditoría de emisoras",
+    "Read-only background source inspection.": (
+        "Inspección de emisoras en segundo plano y de solo lectura."
+    ),
+    "Download sanitized ZIP": "Descargar ZIP depurado",
+    "Awaiting next source result": "Esperando el resultado de la siguiente emisora",
+    "Cancel after current source": "Cancelar tras la emisora actual",
+    "Completed {completed} of {total} sources. The rest of Admin remains available.": (
+        "Completadas {completed} de {total} emisoras. El resto de Administración sigue disponible."
+    ),
+    "Playlist activated successfully.": "Lista activada correctamente.",
+    (
+        "Spotify playlist created with initial project attribution, but its cover could "
+        "not be applied. Use Apply Spotify metadata & cover to retry."
+    ): (
+        "Lista de Spotify creada con atribución inicial del proyecto, pero no se pudo "
+        "aplicar su portada. Usa Aplicar metadatos y portada en Spotify para reintentar."
+    ),
+    "Playlist settings saved successfully.": "Configuración de lista guardada correctamente.",
+    "Playback order saved locally.": "Orden de reproducción guardado localmente.",
+    "Spotify metadata and cover applied successfully.": (
+        "Metadatos y portada de Spotify aplicados correctamente."
+    ),
+    "Playlist is no longer managed.": "La lista ya no se gestiona.",
+    "Existing Spotify playlist adopted successfully.": (
+        "Lista existente de Spotify adoptada correctamente."
+    ),
+    (
+        "Existing Spotify playlist linked to the imported draft in PAUSED mode. No "
+        "Spotify data was changed. Resume it explicitly after reviewing the settings."
+    ): (
+        "Lista existente de Spotify vinculada al borrador importado en modo EN PAUSA. No "
+        "se han modificado datos de Spotify. Reanúdala explícitamente tras revisar la "
+        "configuración."
+    ),
+    "Uncertain playlist creation state cleared successfully.": (
+        "Estado incierto de creación de lista borrado correctamente."
+    ),
+    "Custom playlist draft saved locally.": "Borrador de lista personalizada guardado localmente.",
+    "Playlist example saved as a local draft; Spotify was not contacted.": (
+        "Ejemplo de lista guardado como borrador local; no se ha contactado con Spotify."
+    ),
+    "Custom playlist draft updated locally.": (
+        "Borrador de lista personalizada actualizado localmente."
+    ),
+    "Custom playlist draft deleted locally.": (
+        "Borrador de lista personalizada eliminado localmente."
+    ),
+    "Owner template updated locally; Spotify was not contacted.": (
+        "Plantilla del propietario actualizada localmente; no se ha contactado con Spotify."
+    ),
+    "Owner template deleted locally; Spotify was not contacted.": (
+        "Plantilla del propietario eliminada localmente; no se ha contactado con Spotify."
+    ),
+    (
+        "Custom cover saved locally. For an existing Spotify playlist, use Apply Spotify "
+        "metadata & cover to publish this change."
+    ): (
+        "Portada personalizada guardada localmente. Para una lista existente de Spotify, "
+        "usa Aplicar metadatos y portada en Spotify para publicar este cambio."
+    ),
+    "Damaged draft discarded locally after backup confirmation.": (
+        "Borrador dañado descartado localmente tras confirmar la copia de seguridad."
+    ),
+    "Could not persist the selected custom cover": (
+        "No se ha podido guardar la portada personalizada seleccionada"
+    ),
+    "Managed playlist state could not be changed safely": (
+        "No se ha podido cambiar de forma segura el estado de la lista gestionada"
+    ),
+    "Spotify Web API cooldown is active; retry after the displayed deadline": (
+        "La pausa de Spotify Web API está activa; reintenta tras el plazo indicado"
+    ),
+    "Spotify Web API cooldown state is unavailable; no request was sent": (
+        "El estado de pausa de Spotify Web API no está disponible; no se ha enviado "
+        "ninguna petición"
+    ),
+    "Spotify authorization is unavailable; reconnect Spotify and retry": (
+        "La autorización de Spotify no está disponible; vuelve a conectar Spotify y reintenta"
+    ),
+    "Spotify could not apply the playlist change; local state was preserved": (
+        "Spotify no ha podido aplicar el cambio de lista; se ha conservado el estado local"
+    ),
+    "Administration error": "Error de administración",
+    "Return to administration": "Volver a administración",
+    "Persisted cover is invalid": "La portada persistente no es válida",
+    "Cover could not be read": "No se ha podido leer la portada",
+    "Custom cover unavailable": "Portada personalizada no disponible",
+    "Cover upload unavailable": "Carga de portada no disponible",
+    "Managed playlist administration is not available": (
+        "La administración de listas gestionadas no está disponible"
+    ),
+    (
+        "Spotify reconciliation inspection is active. All administration writes are "
+        "blocked until the separately confirmed inspection release and a normal restart."
+    ): (
+        "La inspección de reconciliación de Spotify está activa. Todas las escrituras de "
+        "administración están bloqueadas hasta confirmar por separado la liberación de la "
+        "inspección y reiniciar normalmente."
+    ),
+    "LAN administration": "Administración en red local",
+    (
+        "This authenticated session uses local HTTP without TLS. Keep port 8788 on a "
+        "trusted private network only; never expose it to the Internet or an untrusted "
+        "network."
+    ): (
+        "Esta sesión autenticada usa HTTP local sin TLS. Mantén el puerto 8788 solo en "
+        "una red privada de confianza; nunca lo expongas a Internet ni a una red no "
+        "confiable."
+    ),
+    "Spotify authorization": "Autorización de Spotify",
+    "Spotify uses Authorization Code + PKCE. Only the refresh credential is persisted under": (
+        "Spotify usa Authorization Code + PKCE. Solo se guarda la credencial de renovación en"
+    ),
+    "access tokens remain memory-only.": "los tokens de acceso se mantienen solo en memoria.",
+    "Return to status": "Volver al estado",
+    "LAN development flow.": "Flujo de desarrollo en red local.",
+    "Keep this administration tab open.": "Mantén abierta esta pestaña de administración.",
+    "Open Spotify authorization": "Abrir autorización de Spotify",
+    "Approve access in the new Spotify tab.": "Aprueba el acceso en la nueva pestaña de Spotify.",
+    "The browser will try to open": "El navegador intentará abrir",
+    "and may show an error.": "y puede mostrar un error.",
+    "Copy the complete URL from that tab's address bar and paste it below.": (
+        "Copia la URL completa de la barra de direcciones de esa pestaña y pégala abajo."
+    ),
+    "Complete callback URL": "URL de retorno completa",
+    "Complete Spotify connection": "Completar conexión con Spotify",
+    "Cancel and return to administration": "Cancelar y volver a administración",
     "Sign in": "Iniciar sesión",
     "Username": "Usuario",
     "Password": "Contraseña",
@@ -979,3 +1763,13 @@ def tr(message: str) -> str:
     if current_language() == "es":
         return _SPANISH.get(message, message)
     return message
+
+
+def tr_html(message: str, **values: object) -> str:
+    """Escape first-party UI text and mark translated spans in mixed-language pages."""
+    translated = tr(message)
+    rendered = translated.format(**values) if values else translated
+    escaped = html.escape(rendered)
+    if translated != message:
+        return f'<span lang="{current_language()}">{escaped}</span>'
+    return escaped

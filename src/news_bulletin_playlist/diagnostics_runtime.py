@@ -143,7 +143,7 @@ from news_bulletin_playlist.v11_managed_adapter import (
     open_managed_state_store_readonly,
 )
 from news_bulletin_playlist.v11_operational_codec import parse_v11_operational
-from news_bulletin_playlist.web_locale import current_language, tr
+from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 from news_bulletin_playlist.web_ui import (
     BadgeTone,
     appearance_selection,
@@ -171,7 +171,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         try:
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
-            self._reply(HTTPStatus.BAD_REQUEST, b"Invalid request")
+            self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid request").encode("utf-8"))
             return
 
         if parsed.path == "/appearance":
@@ -222,10 +222,12 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                         )
                         if draft is None or draft.portable_metadata is None:
                             raise ValueError
-                        hold_notice = (
-                            '<div class="notice" role="status">'
+                        hold_text = tr_html(
                             "Startup inspection hold is active. "
-                            "Imported draft edits and Spotify writes are locked.</div>"
+                            "Imported draft edits and Spotify writes are locked."
+                        )
+                        hold_notice = (
+                            f'<div class="notice" role="status">{hold_text}</div>'
                             if self.inspection_hold
                             else ""
                         )
@@ -467,7 +469,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                         title="Draft saved",
                         active_tab="playlists",
                         intro="Local configuration saved; Spotify is unchanged.",
-                        body_html='<p><a href="/admin/">Back to playlists</a></p>',
+                        body_html=f'<p><a href="/admin/">{tr_html("Back to playlists")}</a></p>',
                     ),
                 )
                 return
@@ -844,7 +846,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             self._source_error(HTTPStatus.BAD_REQUEST, "Invalid identity confirmation")
 
     def _source_error(self, status: HTTPStatus, message: str) -> None:
-        self._reply(status, message.encode("utf-8"), content_type="text/plain; charset=utf-8")
+        self._reply(status, tr(message).encode("utf-8"), content_type="text/plain; charset=utf-8")
 
     def _source_import_service(self, *, readonly: bool = False) -> SourceImportService:
         synchronization = self.configuration_synchronization
@@ -1448,29 +1450,36 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             )
             return
         state = html.escape(job.status)
+        progress = tr_html(
+            "Completed {completed} of {total} sources. The rest of Admin remains available.",
+            completed=job.completed,
+            total=job.total,
+        )
         finished = job.status != "running"
         details = (
             f'<p><a class="button button-primary" '
-            f'href="/admin/sources/audits/download?job={job_id}">Download sanitized ZIP</a></p>'
+            f'href="/admin/sources/audits/download?job={job_id}">'
+            f"{tr_html('Download sanitized ZIP')}</a></p>"
             if job.status == "succeeded"
-            else f"<p>{html.escape(job.error or 'Awaiting next source result')}</p>"
+            else f"<p>{tr_html(job.error or 'Awaiting next source result')}</p>"
         )
         csrf = html.escape(security.issue_csrf_token(), quote=True)
         cancel = (
             f'<form method="post" action="/admin/sources/audits/cancel">'
             f'<input type="hidden" name="csrf_token" value="{csrf}">'
             f'<input type="hidden" name="job" value="{job_id}">'
-            '<button class="button" type="submit">Cancel after current source</button></form>'
+            '<button class="button" type="submit">'
+            f"{tr_html('Cancel after current source')}</button></form>"
             if not finished
             else ""
         )
         body = (
-            '<section class="section admin-section"><h2>Source audit export</h2>'
-            f"<p>Status: <strong>{state}</strong>. Completed {job.completed} of "
-            f"{job.total} sources. The rest of Admin remains available.</p>"
+            '<section class="section admin-section">'
+            f"<h2>{tr_html('Source audit export')}</h2>"
+            f"<p>{tr_html('Status')}: <strong>{state}</strong>. {progress}</p>"
             + details
             + cancel
-            + '<p><a href="/admin/sources">Back to sources</a></p></section>'
+            + f'<p><a href="/admin/sources">{tr_html("Back to sources")}</a></p></section>'
         )
         self._reply(
             HTTPStatus.OK,
@@ -1878,7 +1887,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         except ManagedStateError, OSError, ValueError:
             self._reply(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                b"Managed playlist state could not be loaded safely",
+                tr("Managed playlist state could not be loaded safely").encode("utf-8"),
                 content_type="text/plain; charset=utf-8",
             )
             return
@@ -2039,14 +2048,14 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
     def _invalid_diagnostic_filters(self) -> None:
         self._reply(
             HTTPStatus.BAD_REQUEST,
-            b"Invalid diagnostics filters",
+            tr("Invalid diagnostics filters").encode("utf-8"),
             content_type="text/plain; charset=utf-8",
         )
 
     def _diagnostic_history_unavailable(self) -> None:
         self._reply(
             HTTPStatus.SERVICE_UNAVAILABLE,
-            b"Diagnostic history is unavailable",
+            tr("Diagnostic history is unavailable").encode("utf-8"),
             content_type="text/plain; charset=utf-8",
         )
 

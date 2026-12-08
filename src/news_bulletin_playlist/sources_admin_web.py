@@ -31,7 +31,7 @@ from news_bulletin_playlist.temporal_strategy_web import (
     TEMPORAL_STRATEGY_LABELS,
     temporal_strategy_selector,
 )
-from news_bulletin_playlist.web_locale import current_language, tr
+from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 from news_bulletin_playlist.web_ui import status_badge
 
 RETIRED_SOURCE_PAGE_SIZE = 25
@@ -143,13 +143,18 @@ def render_sources_page(
         start = (retired_page - 1) * RETIRED_SOURCE_PAGE_SIZE
         shown = retired_source_ids[start : start + RETIRED_SOURCE_PAGE_SIZE]
         navigation = (
-            f'<a href="/admin/sources?retired_page={retired_page - 1}">Previous IDs</a> '
+            f'<a href="/admin/sources?retired_page={retired_page - 1}">'
+            f"{tr_html('Previous IDs')}</a> "
             if retired_page > 1
             else ""
         )
-        navigation += f"Page {retired_page} of {total_pages}. "
+        navigation += tr_html("Page {page} of {total}.", page=retired_page, total=total_pages) + " "
         if retired_page < total_pages:
-            navigation += f'<a href="/admin/sources?retired_page={retired_page + 1}">Next IDs</a>'
+            navigation += (
+                f'<a href="/admin/sources?retired_page={retired_page + 1}">'
+                f"{tr_html('Next IDs')}</a>"
+            )
+        cleanup_note = tr_html("Cleanup locked during inspection hold")
         rows = "".join(
             "<li><code>"
             + html.escape(str(source_id))
@@ -160,21 +165,25 @@ def render_sources_page(
                 f'<input type="hidden" name="source_id" '
                 f'value="{html.escape(str(source_id), quote=True)}">'
                 f'<input type="hidden" name="retired_page" value="{retired_page}">'
-                '<button class="button" type="submit">Retry local cleanup</button></form>'
+                f'<button class="button" type="submit">{tr_html("Retry local cleanup")}</button>'
+                "</form>"
                 if not inspection_hold
-                else '<span class="muted">Cleanup locked during inspection hold</span>'
+                else f'<span class="muted">{cleanup_note}</span>'
             )
             + "</li>"
             for source_id in shown
         )
+        retired_note = tr_html(
+            "{count} permanently reserved source IDs. After an interrupted deletion, retry "
+            "clearing their local SQLite episode/detector journals. This does not contact "
+            "Spotify or reuse IDs. Cleanup is idempotent; completed IDs remain listed.",
+            count=len(retired_source_ids),
+        )
         retired_section = (
             '<section class="section admin-section" aria-labelledby="retired-source-heading">'
-            '<h2 id="retired-source-heading">Retired source maintenance</h2>'
-            f"<p>{len(retired_source_ids)} permanently reserved source IDs. "
-            "After an interrupted deletion, retry clearing their local SQLite "
-            "episode/detector journals. This does not contact Spotify or reuse IDs. "
-            "Cleanup is idempotent; completed IDs remain listed.</p>"
-            f'<nav aria-label="Retired source pages">{navigation}</nav>'
+            f'<h2 id="retired-source-heading">{tr_html("Retired source maintenance")}</h2>'
+            f"<p>{retired_note}</p>"
+            f'<nav aria-label="{tr("Retired source pages")}"{language}>{navigation}</nav>'
             f"<ul>{rows}</ul>"
             "</section>"
         )
@@ -194,7 +203,7 @@ def render_sources_page(
                 if inspection_hold
                 else ""
             ),
-            f'<div class="notice">{html.escape(notice)}</div>' if notice else "",
+            f'<div class="notice">{tr_html(notice)}</div>' if notice else "",
             f"""
 <section class="section admin-section" aria-labelledby="source-catalog-heading">
   <div class="section-head">
@@ -237,6 +246,7 @@ def _sources_table(
     provider_available: bool = True,
     owner_catalog_editable: bool = False,
 ) -> str:
+    language = ' lang="es"' if current_language() == "es" else ""
     source_outcomes = (
         {} if last_cycle is None else {outcome.source_id: outcome for outcome in last_cycle.sources}
     )
@@ -248,7 +258,10 @@ def _sources_table(
             used_by.setdefault(source_id, []).append(playlist.display_name)
     rows = []
     for source in sources:
-        playlists = ", ".join(used_by.get(source.id, [])) or "Not used"
+        playlists = ", ".join(used_by.get(source.id, []))
+        playlists_html = (
+            html.escape(playlists) if playlists else f"<span{language}>{tr('Not used')}</span>"
+        )
         show_id = next(
             reference.external_id
             for reference in source.external_references
@@ -270,26 +283,37 @@ def _sources_table(
         safe_id = html.escape(str(source.id), quote=True)
         safe_csrf = html.escape(csrf_token, quote=True)
         export_query = html.escape(urllib.parse.urlencode({"source_id": source.id}), quote=True)
-        controls += f'<a href="/admin/sources/export.json?{export_query}">Export source</a>'
+        controls += (
+            f'<a href="/admin/sources/export.json?{export_query}"{language}>'
+            f"{tr('Export source')}</a>"
+        )
         if provider_available:
             controls += (
                 '<form method="post" action="/admin/sources/audit">'
                 f'<input type="hidden" name="csrf_token" value="{safe_csrf}">'
                 f'<input type="hidden" name="source_id" value="{safe_id}">'
-                '<button class="button" type="submit">Audit</button></form>'
+                f'<button class="button" type="submit"{language}>{tr("Audit")}</button></form>'
             )
         else:
-            controls += '<p class="muted">Connect Spotify to edit source settings.</p>'
+            edit_note = tr("Connect Spotify to edit source settings.")
+            controls += f'<p class="muted"{language}>{html.escape(edit_note)}</p>'
         if provider_available and source.id in built_in_ids:
             label = "Edit metadata" if owner_catalog_editable else "Edit public release time"
-            controls += f'<a href="/admin/sources/edit?source_id={safe_id}">{label}</a>'
+            controls += (
+                f'<a href="/admin/sources/edit?source_id={safe_id}"{language}>{tr(label)}</a>'
+            )
             if owner_catalog_editable:
-                controls += f'<a href="/admin/sources/delete?source_id={safe_id}">Delete</a>'
+                controls += (
+                    f'<a href="/admin/sources/delete?source_id={safe_id}"{language}>'
+                    f"{tr('Delete')}</a>"
+                )
         if provider_available and (owner_catalog_editable or source.id not in built_in_ids):
             next_enabled = not source.enabled
             verb = "Enable" if next_enabled else "Disable"
             if source.id not in built_in_ids:
-                controls += f'<a href="/admin/sources/edit?source_id={safe_id}">Edit</a>'
+                controls += (
+                    f'<a href="/admin/sources/edit?source_id={safe_id}"{language}>{tr("Edit")}</a>'
+                )
             blocked = (
                 source_disable_blockers(
                     source.id,
@@ -301,31 +325,35 @@ def _sources_table(
                 else ()
             )
             if blocked:
+                blocked_note = tr(
+                    "Cannot disable: {playlists} would have no enabled sources. "
+                    "Add another enabled source or pause the active playlists first; "
+                    "resolve any pending activation."
+                ).format(playlists=", ".join(blocked))
                 controls += (
                     '<details class="source-action-disclosure">'
-                    "<summary>Cannot disable</summary><p>Cannot disable: "
-                    f"{html.escape(', '.join(blocked))} would have no enabled sources. "
-                    "Add another enabled source or pause the active playlists first; "
-                    "resolve any pending activation.</p></details>"
+                    f"<summary{language}>{tr('Cannot disable')}</summary>"
+                    f"<p{language}>{html.escape(blocked_note)}</p></details>"
                 )
             else:
                 if not next_enabled and used_by.get(source.id):
-                    controls += (
-                        '<details class="source-action-disclosure">'
-                        "<summary>Disable impact</summary><p>Disable affects: "
-                        f"{html.escape(', '.join(used_by[source.id]))}. "
-                        "This source stops contributing "
+                    impact_note = tr(
+                        "Disable affects: {playlists}. This source stops contributing "
                         "episodes at the next reconciliation; its episodes may be removed from "
                         "Spotify. Playlists continue updating with their remaining enabled "
-                        "sources. "
-                        "Assignments are kept and return automatically on Enable.</p></details>"
+                        "sources. Assignments are kept and return automatically on Enable."
+                    ).format(playlists=", ".join(used_by[source.id]))
+                    controls += (
+                        '<details class="source-action-disclosure">'
+                        f"<summary{language}>{tr('Disable impact')}</summary>"
+                        f"<p{language}>{html.escape(impact_note)}</p></details>"
                     )
                 controls += (
                     '<form method="post" action="/admin/sources/set-enabled">'
                     f'<input type="hidden" name="csrf_token" value="{safe_csrf}">'
                     f'<input type="hidden" name="source_id" value="{safe_id}">'
                     f'<input type="hidden" name="enabled" value="{int(next_enabled)}">'
-                    f'<button class="button" type="submit">{verb}</button></form>'
+                    f'<button class="button" type="submit"{language}>{tr(verb)}</button></form>'
                 )
             pending = (
                 snapshot.provisioning_intent is not None
@@ -333,9 +361,12 @@ def _sources_table(
             )
             if source.id not in built_in_ids:
                 if used_by.get(source.id) or pending:
-                    controls += '<p class="muted">Unassign before deletion.</p>'
+                    controls += f'<p class="muted"{language}>{tr("Unassign before deletion.")}</p>'
                 else:
-                    controls += f'<a href="/admin/sources/delete?source_id={safe_id}">Delete</a>'
+                    controls += (
+                        f'<a href="/admin/sources/delete?source_id={safe_id}"{language}>'
+                        f"{tr('Delete')}</a>"
+                    )
         rows.append(
             "<tr>"
             f"<td>{html.escape(source.display_name)} "
@@ -344,21 +375,34 @@ def _sources_table(
             f"<td>{html.escape(str(source.origin))}</td>"
             f"<td><code>{html.escape(source.editorial_scope.value)}</code></td>"
             f"<td>{html.escape(', '.join(str(value) for value in source.languages))}</td>"
-            f"<td>{health}</td>"
-            f"<td>{html.escape(state_label)}<br>{TEMPORAL_STRATEGY_LABELS[source.temporal_strategy]}"
-            f"<br>Public release: {source.public_release_mode.value}</td>"
-            f"<td>{html.escape(playlists)}</td>"
-            f"<td>{status_badge(ownership, tone='muted')}</td>"
+            f"<td{language}>{health}</td>"
+            f"<td><span{language}>{tr(state_label)}</span>"
+            f"<br>{tr_html(TEMPORAL_STRATEGY_LABELS[source.temporal_strategy])}"
+            f"<br><span{language}>{tr('Public release')}:</span> {source.public_release_mode.value}"
+            "</td>"
+            f"<td>{playlists_html}</td>"
+            f"<td{language}>{status_badge(tr(ownership), tone='muted')}</td>"
             f'<td class="source-actions-cell"><div class="source-actions">{controls}</div></td>'
             "</tr>"
         )
     return (
         '<div class="card table-card"><div class="table-scroll">'
         "<table><thead><tr>"
-        '<th scope="col">Source</th><th scope="col">Origin</th>'
-        '<th scope="col">Scope</th><th scope="col">Language</th>'
-        '<th scope="col">Health</th><th scope="col">State</th><th scope="col">Used by</th>'
-        '<th scope="col">Ownership</th><th scope="col">Actions</th></tr></thead><tbody>'
+        + "".join(
+            f'<th scope="col"{language}>{tr(heading)}</th>'
+            for heading in (
+                "Source",
+                "Origin",
+                "Scope",
+                "Language",
+                "Health",
+                "State",
+                "Used by",
+                "Ownership",
+                "Actions",
+            )
+        )
+        + "</tr></thead><tbody>"
         + "".join(rows)
         + "</tbody></table></div></div>"
     )
@@ -376,16 +420,18 @@ def render_edit_source_page(
 
     classifications_note = ""
     if isinstance(source, InstalledSource):
-        classifications_note = (
-            '<p class="muted">Additional languages: '
-            + esc(", ".join(source.languages[1:]) or "none")
-            + "; countries: "
-            + esc(", ".join(source.countries) or "none")
-            + ". These are preserved when saving.</p>"
+        classification_summary = tr_html(
+            "Additional languages: {languages}; countries: {countries}. "
+            "These are preserved when saving.",
+            languages=", ".join(source.languages[1:]) or tr("none"),
+            countries=", ".join(source.countries) or tr("none"),
         )
+        classifications_note = f'<p class="muted">{classification_summary}</p>'
+    language = ' lang="es"' if current_language() == "es" else ""
     origins = "".join(
         f'<option value="{kind.value}"'
-        f"{' selected' if kind is source.origin.kind else ''}>{kind.value.title()}</option>"
+        f"{' selected' if kind is source.origin.kind else ''}{language}>"
+        f"{tr(kind.value.title())}</option>"
         for kind in SourceOriginKind
     )
     scopes = "".join(
@@ -393,38 +439,41 @@ def render_edit_source_page(
         f"{' selected' if scope is source.editorial_scope else ''}>{scope.value}</option>"
         for scope in EditorialScope
     )
+    temporal_note = tr_html(
+        "Temporal changes apply at the next normal catalogue refresh. Saving does not "
+        "force a Spotify request."
+    )
     body = (
         (render_lan_warning() if lan_mode else "")
         + f"""
 <section class="section admin-section">
-  <h2>Edit installation source</h2>
-  <p>Source ID: <code>{esc(source.id)}</code></p>
-  <p>Spotify show ID: <code>{esc(source.spotify_show_id)}</code>
+  <h2>{tr_html("Edit installation source")}</h2>
+  <p>{tr_html("Source ID")}: <code>{esc(source.id)}</code></p>
+  <p>{tr_html("Spotify show ID")}: <code>{esc(source.spotify_show_id)}</code>
      <a href="https://open.spotify.com/show/{esc(source.spotify_show_id)}"
-        target="_blank" rel="noopener noreferrer">Open in Spotify</a></p>
-  <p>Timezone: {esc(source.timezone)}; parser: {esc(source.parser_id)};
-     filter: {esc(source.collection_filter_id or "none")};
-     state: {"Enabled" if source.enabled else "Disabled"}.</p>
-  <p>Used by: {esc(", ".join(used_by) or "Not used")}</p>
-  <p class="muted">Show identity and timezone cannot be changed here.</p>
+        target="_blank" rel="noopener noreferrer">{tr_html("Open in Spotify")}</a></p>
+  <p>{tr_html("Timezone")}: {esc(source.timezone)}; {tr_html("parser")}: {esc(source.parser_id)};
+     {tr_html("filter")}: {esc(source.collection_filter_id or "none")};
+     {tr_html("state")}: {tr_html("Enabled" if source.enabled else "Disabled")}.</p>
+  <p>{tr_html("Used by")}: {esc(", ".join(used_by)) if used_by else tr_html("Not used")}</p>
+  <p class="muted">{tr_html("Show identity and timezone cannot be changed here.")}</p>
   <form method="post" action="/admin/sources/update">
     <input type="hidden" name="csrf_token" value="{esc(csrf_token)}">
     <input type="hidden" name="source_id" value="{esc(source.id)}">
-    <label>Display name <input name="display_name" maxlength="120" required
+    <label>{tr_html("Display name")} <input name="display_name" maxlength="120" required
            value="{esc(source.display_name)}"></label>
-    <label>Origin kind <select name="origin_kind">{origins}</select></label>
-    <label>Origin code <input name="origin_code" maxlength="12"
+    <label>{tr_html("Origin kind")} <select name="origin_kind">{origins}</select></label>
+    <label>{tr_html("Origin code")} <input name="origin_code" maxlength="12"
            list="source-origin-codes" required value="{esc(source.origin.code)}"></label>
-    <label>Primary language <input name="language" list="source-language-tags"
+    <label>{tr_html("Primary language")} <input name="language" list="source-language-tags"
            required value="{esc(source.language)}"></label>
     {source_classification_datalists()}
     {classifications_note}
-    <label>Editorial scope <select name="editorial_scope">{scopes}</select></label>
+    <label>{tr_html("Editorial scope")} <select name="editorial_scope">{scopes}</select></label>
     {temporal_strategy_selector(source.temporal_strategy)}
     {public_release_selector(source.public_release_mode)}
-    <p class="muted">Temporal changes apply at the next normal catalogue refresh.
-       Saving does not force a Spotify request.</p>
-    <button class="button button-primary" type="submit">Save source</button>
+    <p class="muted">{temporal_note}</p>
+    <button class="button button-primary" type="submit">{tr_html("Save source")}</button>
   </form>
 </section>
 """
@@ -449,33 +498,39 @@ def render_delete_source_page(
     safe_name = html.escape(source.display_name)
     safe_id = html.escape(str(source.id), quote=True)
     safe_show = html.escape(source.spotify_show_id, quote=True)
-    references = html.escape(", ".join(used_by) or "Not used")
-    pending_text = "Pending playlist activation" if pending else "None"
+    references = html.escape(", ".join(used_by)) if used_by else tr_html("Not used")
+    pending_text = tr_html("Pending playlist activation" if pending else "None")
     blocked = bool(used_by) or pending
+    blocked_note = tr_html(
+        "Unassign this source from every playlist and resolve pending activation before deletion."
+    )
     action = (
-        '<p class="warning">Unassign this source from every playlist and resolve pending '
-        "activation before deletion.</p>"
+        f'<p class="warning">{blocked_note}</p>'
         if blocked
         else f"""
 <form method="post" action="/admin/sources/delete">
   <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
   <input type="hidden" name="source_id" value="{safe_id}">
-  <button class="button button-danger" type="submit">Delete custom source</button>
+  <button class="button button-danger" type="submit">{tr_html("Delete custom source")}</button>
 </form>"""
+    )
+    deletion_note = tr_html(
+        "This removes the installation-owned custom definition, current accepted "
+        "catalogue, source refresh state and public detector state. It does not delete "
+        "the Spotify show, Spotify playlists, playlist definitions, 30-day "
+        "accepted-episode research history, diagnostic history or authorization."
     )
     body = (
         (render_lan_warning() if lan_mode else "")
         + f"""
 <section class="section admin-section">
-  <h2>Delete custom source</h2>
-  <p>{safe_name} · <code>{safe_id}</code> · {"Enabled" if source.enabled else "Disabled"}</p>
+  <h2>{tr_html("Delete custom source")}</h2>
+  <p>{safe_name} · <code>{safe_id}</code> ·
+     {tr_html("Enabled" if source.enabled else "Disabled")}</p>
   <p><a href="https://open.spotify.com/show/{safe_show}" target="_blank"
-        rel="noopener noreferrer">Open Spotify show</a></p>
-  <p>Used by: {references}. Pending activation: {pending_text}.</p>
-  <p>This removes the installation-owned custom definition, current accepted catalogue,
-     source refresh state and public detector state. It does not delete the Spotify show,
-     Spotify playlists, playlist definitions, 30-day accepted-episode research history,
-     diagnostic history or authorization.</p>
+        rel="noopener noreferrer">{tr_html("Open Spotify show")}</a></p>
+  <p>{tr_html("Used by")}: {references}. {tr_html("Pending activation")}: {pending_text}.</p>
+  <p>{deletion_note}</p>
   {action}
 </section>"""
     )
@@ -489,12 +544,12 @@ def render_delete_source_page(
 
 def _source_health_badge(outcome: SourceCycleOutcome | None, *, enabled: bool = True) -> str:
     if not enabled:
-        return status_badge("Disabled", tone="muted")
+        return status_badge(tr("Disabled"), tone="muted")
     if outcome is None:
-        return status_badge("No cycle data", tone="muted")
+        return status_badge(tr("No cycle data"), tone="muted")
     if outcome.ok:
-        return status_badge("Healthy", tone="success")
-    return status_badge("Failed", tone="danger")
+        return status_badge(tr("Healthy"), tone="success")
+    return status_badge(tr("Failed"), tone="danger")
 
 
 def render_builtin_public_release_page(
@@ -502,20 +557,25 @@ def render_builtin_public_release_page(
 ) -> bytes:
     """Edit only the installation-owned public policy overlay of an image-owned source."""
     esc = html.escape
+    policy_note = tr_html(
+        "Changes apply at the next normal catalogue refresh. Saving makes no Spotify "
+        "requests. Already accepted public instants are retained in history; Disabled "
+        "suspends their use."
+    )
     body = (
         (render_lan_warning() if lan_mode else "")
         + f"""
 <section class="section admin-section">
-  <h2>Spotify public release time</h2>
-  <p>{esc(source.display_name)}; timezone: {esc(str(source.timezone))}.</p>
-  <p>Title time detection (read-only): {TEMPORAL_STRATEGY_LABELS[source.temporal_strategy]}.</p>
+  <h2>{tr_html("Spotify public release time")}</h2>
+  <p>{esc(source.display_name)}; {tr_html("timezone")}: {esc(str(source.timezone))}.</p>
+  <p>{tr_html("Title time detection (read-only)")}:
+     {tr_html(TEMPORAL_STRATEGY_LABELS[source.temporal_strategy])}.</p>
   <form method="post" action="/admin/sources/public-release-mode">
     <input type="hidden" name="csrf_token" value="{esc(csrf_token, quote=True)}">
     <input type="hidden" name="source_id" value="{esc(str(source.id), quote=True)}">
     {public_release_selector(source.public_release_mode)}
-    <p>Changes apply at the next normal catalogue refresh. Saving makes no Spotify requests.
-       Already accepted public instants are retained in history; Disabled suspends their use.</p>
-    <button class="button button-primary" type="submit">Save source</button>
+    <p>{policy_note}</p>
+    <button class="button button-primary" type="submit">{tr_html("Save source")}</button>
   </form>
 </section>
 """
