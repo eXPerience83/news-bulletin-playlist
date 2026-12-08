@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 import news_bulletin_playlist.runtime as runtime
+from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.persistence import (
     DATABASE_FORMAT_VERSION,
     DEFAULT_DB_FILENAME,
@@ -161,6 +162,30 @@ def test_runtime_auth_is_disabled_by_default(tmp_path: Path) -> None:
     admin, spotify = build_runtime_auth(tmp_path, environ={})
     assert admin is None
     assert spotify is None
+
+
+def test_runtime_persisted_credentials_take_precedence(tmp_path: Path) -> None:
+    store = AdminCredentialStore(tmp_path)
+    credential = AdminCredential.create("operador", "contraseña segura de prueba")
+    store.initialize(credential)
+    for env in ({}, {"NEWS_PLAYLIST_ADMIN_PASSWORD": "old-password-long-enough"}):
+        admin, spotify = build_runtime_auth(tmp_path, environ=env)
+        assert admin is not None
+        assert spotify is None
+        header = base64.b64encode("operador:contraseña segura de prueba".encode()).decode()
+        assert admin.is_authorized(f"Basic {header}")
+        assert not admin.is_authorized(_basic_header("old-password-long-enough"))
+    assert store.load() == credential
+
+
+def test_runtime_corrupt_verifier_never_falls_back_to_environment(tmp_path: Path) -> None:
+    store = AdminCredentialStore(tmp_path)
+    store.path.write_text("{}")
+    store.path.chmod(0o600)
+    with pytest.raises(RuntimeError, match="invalid or unreadable"):
+        build_runtime_auth(
+            tmp_path, environ={"NEWS_PLAYLIST_ADMIN_PASSWORD": "old-password-long-enough"}
+        )
 
 
 def test_admin_security_rejects_blank_password() -> None:

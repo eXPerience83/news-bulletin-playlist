@@ -12,6 +12,7 @@ from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 
+from news_bulletin_playlist.admin_credential import AdminCredential
 from news_bulletin_playlist.admin_login_web import render_admin_login_page
 from news_bulletin_playlist.admin_session import (
     AdminSessionManager,
@@ -25,7 +26,7 @@ from news_bulletin_playlist.admin_session import (
 from news_bulletin_playlist.runtime import (
     AdminSecurity,
     HealthHandler,
-    _load_admin_password,
+    _load_admin_credential,
     _optional_setting,
     build_runtime_auth,
 )
@@ -53,7 +54,7 @@ class LanAdminSecurity(AdminSecurity):
 
     lan_development_mode = True
 
-    def __init__(self, password: str) -> None:
+    def __init__(self, password: str | AdminCredential) -> None:
         super().__init__(password, allow_direct_loopback=True)
 
     def is_secure_transport(
@@ -91,7 +92,7 @@ def build_engine_runtime_auth(
     if _optional_setting(environ.get(_TRUSTED_PROXY_CIDRS_ENV)) is not None:
         raise RuntimeError(f"{_TRUSTED_PROXY_CIDRS_ENV} must not be set in LAN administration mode")
 
-    admin_password = _load_admin_password(environ)
+    admin_password = _load_admin_credential(data_dir, environ)
     if admin_password is None:
         raise RuntimeError("an administration password or password file is required in LAN mode")
 

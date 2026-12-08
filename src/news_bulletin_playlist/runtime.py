@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from news_bulletin_playlist import __version__
+from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.persistence import DEFAULT_DB_FILENAME, SQLiteStore
 from news_bulletin_playlist.spotify.auth import (
     SPOTIFY_AUTH_FILENAME,
@@ -58,17 +59,18 @@ class AdminSecurity:
 
     def __init__(
         self,
-        password: str,
+        password: str | AdminCredential,
         *,
         trusted_proxy_networks: Sequence[TrustedProxyNetwork] = (),
         allow_direct_loopback: bool = True,
     ) -> None:
-        if not password.strip():
-            raise RuntimeError("administration password must not be blank")
-        if len(password) < 16:
-            raise RuntimeError("administration password must contain at least 16 characters")
-        if "\r" in password or "\n" in password:
-            raise RuntimeError("administration password must not contain line breaks")
+        if isinstance(password, str):
+            if not password.strip():
+                raise RuntimeError("administration password must not be blank")
+            if len(password) < 16:
+                raise RuntimeError("administration password must contain at least 16 characters")
+            if "\r" in password or "\n" in password:
+                raise RuntimeError("administration password must not contain line breaks")
         self._password = password
         self._trusted_proxy_networks = tuple(trusted_proxy_networks)
         self._allow_direct_loopback = allow_direct_loopback
@@ -106,7 +108,11 @@ class AdminSecurity:
         except binascii.Error, UnicodeDecodeError:
             return False
         username, separator, password = decoded.partition(":")
-        if separator != ":" or username != "admin":
+        if separator != ":":
+            return False
+        if isinstance(self._password, AdminCredential):
+            return self._password.matches(username, password)
+        if username != "admin":
             return False
         return hmac.compare_digest(password.encode("utf-8"), self._password.encode("utf-8"))
 
@@ -169,7 +175,7 @@ def build_runtime_auth(
 ) -> tuple[AdminSecurity | None, SpotifyAuthService | None]:
     """Build optional private administration and Spotify auth from runtime-only settings."""
     env = os.environ if environ is None else environ
-    admin_password = _load_admin_password(env)
+    admin_password = _load_admin_credential(data_dir, env)
     client_id = _optional_setting(env.get(_SPOTIFY_CLIENT_ID_ENV))
     external_url = _optional_setting(env.get(_EXTERNAL_URL_ENV))
     trusted_proxy_networks = _parse_trusted_proxy_networks(
@@ -594,6 +600,16 @@ def healthcheck(*, url: str = DEFAULT_HEALTH_URL, timeout: float = 2.0) -> int:
     except OSError, ValueError, urllib.error.URLError:
         return 1
     return 0 if isinstance(payload, dict) and payload.get("status") == "ok" else 1
+
+
+def _load_admin_credential(
+    data_dir: Path, environ: Mapping[str, str]
+) -> str | AdminCredential | None:
+    """Prefer durable authority; malformed records must never fall back to plaintext."""
+    credential = AdminCredentialStore(data_dir).load()
+    if credential is not None:
+        return credential
+    return _load_admin_password(environ)
 
 
 def _load_admin_password(environ: Mapping[str, str]) -> str | None:
