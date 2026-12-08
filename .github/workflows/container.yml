@@ -72,6 +72,61 @@ jobs:
       - name: Build container image
         run: docker build --platform linux/amd64 --tag news-bulletin-playlist:ci .
 
+      # Record the exact already-built candidate; no second image build or source download.
+      - name: Collect exact Debian source identities
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/debian-source-inventory"
+          mkdir -p "$out"
+          image="news-bulletin-playlist:ci"
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --entrypoint /usr/bin/dpkg-query \
+            "$image" -W '-f=${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\t${Built-Using}\t${Static-Built-Using}\n' \
+            > "$out/dpkg-raw.tsv"
+          awk -F '\t' 'BEGIN { OFS="\t" }
+            $1 == "installed" {
+              if (NF != 8 || $2 == "" || $3 == "" || $6 == "" ||
+                  $4 !~ /^[a-z0-9][a-z0-9+.-]*$/ ||
+                  $5 !~ /^[0-9][A-Za-z0-9.+:~-]*$/) exit 1
+              print $2, $3, $4, $5
+              count++
+            }
+            END { if (!count) exit 1 }' "$out/dpkg-raw.tsv" |
+            LC_ALL=C sort -u > "$out/binary-to-source.tsv"
+          cut -f3,4 "$out/binary-to-source.tsv" | LC_ALL=C sort -u > "$out/source-pairs.tsv"
+          printf 'binary_package\tbinary_version\tarchitecture\tsource_package\tsource_version\tbuilt_using\tstatic_built_using\n' > "$out/native-obligation-evidence.tsv"
+          awk -F '\t' 'BEGIN { OFS="\t" }
+            $1 == "installed" {
+              name=$2; sub(/:[^:]+$/, "", name)
+              print name, $3, $6, $4, $5, $7, $8
+            }' "$out/dpkg-raw.tsv" >> "$out/native-obligation-evidence.tsv"
+          rm "$out/dpkg-raw.tsv"
+          # Include actual notice fingerprints, following package documentation aliases.
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --entrypoint /bin/sh "$image" -ec '
+              for f in /usr/share/doc/*/copyright; do
+                if test -f "$f"; then sha256sum "$f"; fi
+              done' | LC_ALL=C sort > "$out/native-notice-sha256.txt"
+          test -s "$out/native-notice-sha256.txt"
+          image_id="$(docker image inspect "$image" --format '{{.Id}}')"
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          git rev-parse HEAD > "$out/source-revision.txt"
+          printf '%s\n' "$image_id" > "$out/local-image-id.txt"
+          awk 'toupper($1) == "FROM" {print $2}' Dockerfile |
+            LC_ALL=C sort -u > "$out/dockerfile-base-refs.txt"
+          (cd "$out" && sha256sum binary-to-source.tsv source-pairs.tsv source-revision.txt \
+            local-image-id.txt dockerfile-base-refs.txt native-obligation-evidence.tsv \
+            native-notice-sha256.txt > SHA256SUMS)
+          printf 'Exact installed Debian source pairs: %s\n' "$(wc -l < "$out/source-pairs.tsv")"
+
+      - name: Upload small Debian identity evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: debian-source-inventory
+          path: ${{ runner.temp }}/debian-source-inventory/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify hardened runtime health, web portal, and durable restart
         run: |
           set -euo pipefail
