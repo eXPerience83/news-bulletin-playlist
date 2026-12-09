@@ -656,8 +656,6 @@ class OperationalHealthHandler(LanAdminHandler):
     diagnostic_store: DiagnosticEventStore | None = None
     spotify_request_metrics: SpotifyRequestMetrics | None = None
     operational_diagnostics: OperationalDiagnostics | None = None
-    inspection_hold: bool = False
-
     def _inspection_locked(self) -> None:
         self._reply(
             HTTPStatus.LOCKED,

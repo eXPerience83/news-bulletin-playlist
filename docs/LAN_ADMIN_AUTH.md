@@ -20,10 +20,12 @@ environment:
 
 This is the legacy configuration, supported for migration only. Existing installations remain
 startable. The old password-file setting has been removed. Before upgrading a
-file-based deployment, migrate on a version that still supports it, or move the
-existing password into the private environment for explicit migration. Once a
-stored verifier exists, remove obsolete password settings and securely retire the
-old plaintext file.
+file-based deployment, migrate on a version that still supports it, or remove
+`NEWS_PLAYLIST_ADMIN_PASSWORD_FILE` from the deployment environment **before
+starting the upgraded runtime** and set `NEWS_PLAYLIST_ADMIN_PASSWORD` to the
+existing password for explicit migration. Keep the old private file temporarily.
+After confirming access with the stored verifier, remove the legacy password
+setting and securely retire the old plaintext file.
 The existing minimum of 16 characters still applies, without composition rules.
 
 ## Initial credentials and explicit migration

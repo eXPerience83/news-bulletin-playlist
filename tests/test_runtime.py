@@ -185,6 +185,10 @@ def test_runtime_rejects_removed_password_file_source(tmp_path: Path) -> None:
     env = {"NEWS_PLAYLIST_ADMIN_PASSWORD_FILE": str(path)}
     with pytest.raises(RuntimeError, match="no longer supported"):
         build_runtime_auth(tmp_path, environ=env)
+    with pytest.raises(RuntimeError, match="no longer supported"):
+        build_runtime_auth(
+            tmp_path, environ={**env, "NEWS_PLAYLIST_ADMIN_PASSWORD": "old-password-long-enough"}
+        )
     store = AdminCredentialStore(tmp_path)
     store.initialize(AdminCredential.create("admin", "new-password-long-enough"))
     admin, _ = build_runtime_auth(tmp_path, environ=env)

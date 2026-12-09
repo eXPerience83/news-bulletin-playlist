@@ -295,6 +295,8 @@ def parse_lan_callback_url(callback_url: str) -> str:
 class LanAdminHandler(HealthHandler):
     """Add first-party admin sessions and the LAN manual Spotify callback flow."""
 
+    inspection_hold: bool = False
+
     def _is_lan_admin_mode(self) -> bool:
         return isinstance(self.admin_security, LanAdminSecurity)
 
@@ -475,6 +477,7 @@ class LanAdminHandler(HealthHandler):
                 invalid_credentials=False,
                 lan_mode=self._is_lan_admin_mode(),
                 migration_available=security.setup_mode == "migration",
+                inspection_hold=self.inspection_hold,
             ),
         )
 
@@ -530,6 +533,7 @@ class LanAdminHandler(HealthHandler):
                 invalid_credentials=True,
                 lan_mode=self._is_lan_admin_mode(),
                 migration_available=security.setup_mode == "migration",
+                inspection_hold=self.inspection_hold,
             ),
         )
 
@@ -570,9 +574,10 @@ class LanAdminHandler(HealthHandler):
             status,
             render_admin_credential_page(
                 mode=mode,
-                csrf_token=security.issue_csrf_token(),
+                csrf_token="" if self.inspection_hold else security.issue_csrf_token(),
                 lan_mode=self._is_lan_admin_mode(),
                 error=status != HTTPStatus.OK,
+                inspection_hold=self.inspection_hold,
             ),
         )
 
