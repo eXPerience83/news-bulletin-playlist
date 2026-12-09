@@ -6,9 +6,11 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import stat
 import tempfile
+import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +21,25 @@ from news_bulletin_playlist.private_persistence import ensure_private_created
 ADMIN_CREDENTIAL_FILENAME = "admin-credential.json"
 _ITERATIONS = 600_000
 _MAX_RECORD_BYTES = 4096
+
+
+@dataclass(frozen=True, slots=True)
+class AdminBootstrap:
+    """Short-lived operator setup capability; never a login password."""
+
+    digest: bytes = field(repr=False)
+    expires_at: float
+
+    @classmethod
+    def from_code(cls, code: str) -> AdminBootstrap:
+        if re.fullmatch(r"[0-9a-f]{64}", code) is None:
+            raise RuntimeError("Administration setup code must be 64 lowercase hex characters")
+        return cls(hashlib.sha256(code.encode()).digest(), time.monotonic() + 1800)
+
+    def matches(self, code: str) -> bool:
+        return time.monotonic() < self.expires_at and hmac.compare_digest(
+            hashlib.sha256(code.encode()).digest(), self.digest
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +91,17 @@ class AdminCredential:
         ).encode()
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate administrator credential field")
+        result[key] = value
+    return result
+
+
 def _decode(raw: bytes) -> AdminCredential:
-    value = json.loads(raw)
+    value = json.loads(raw, object_pairs_hook=_unique_fields)
     if (
         not isinstance(value, dict)
         or set(value) != {"version", "username", "salt", "verifier"}
@@ -113,7 +143,7 @@ class AdminCredentialStore:
                 if len(raw) > _MAX_RECORD_BYTES:
                     raise ValueError("Oversized credential file")
                 return _decode(raw)
-        except OSError, ValueError:
+        except OSError, ValueError, RecursionError:
             raise RuntimeError("Administrator credential is invalid or unreadable") from None
 
     def initialize(self, credential: AdminCredential) -> None:

@@ -108,7 +108,7 @@ environment:
   NEWS_PLAYLIST_INTERVAL_SECONDS: "600"
 ```
 
-Alternatively, store the administration password in an owner-only `0600` file such as `/data/admin-password` and configure `NEWS_PLAYLIST_ADMIN_PASSWORD_FILE=/data/admin-password`. Configure only one password source.
+For new installations, use the temporary setup code and Web UI flow in [LAN_ADMIN_AUTH.md](LAN_ADMIN_AUTH.md#initial-credentials-and-explicit-migration). For existing installations, migrate the deployment password explicitly before removing it. Do not use the deprecated password-file setting for new installations.
 
 In LAN mode:
 
@@ -130,7 +130,7 @@ Spotify redirects the browser to loopback after approval. Because the callback i
 ### 3. Connect Spotify from the Web UI
 
 1. Open `http://<truenas-host>:8788/admin/` from the trusted LAN.
-2. Authenticate with username `admin` and the configured administration password.
+2. Authenticate with the configured administration username and password.
 3. Choose **Connect Spotify** and open the generated Spotify authorization page.
 4. Approve access.
 5. After Spotify redirects to `127.0.0.1:8787`, copy the complete callback URL from the browser address bar.

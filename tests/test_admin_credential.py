@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
+from news_bulletin_playlist import admin_credential
+from news_bulletin_playlist.admin_credential import (
+    AdminBootstrap,
+    AdminCredential,
+    AdminCredentialStore,
+)
 
 _PASSWORD = "contraseña segura de prueba"
 
@@ -57,3 +62,14 @@ def test_password_policy_preserves_existing_minimum() -> None:
     with pytest.raises(ValueError, match="Invalid administrator password"):
         AdminCredential.create("admin", "ñ" * 15)
     assert AdminCredential.create("admin", "ñ" * 16).matches("admin", "ñ" * 16)
+
+
+def test_setup_code_expires_without_becoming_a_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admin_credential.time, "monotonic", lambda: 10.0)
+    code = "ab" * 32
+    bootstrap = AdminBootstrap.from_code(code)
+    assert bootstrap.matches(code)
+    assert not bootstrap.matches("wrong")
+    assert code not in repr(bootstrap)
+    monkeypatch.setattr(admin_credential.time, "monotonic", lambda: 1810.0)
+    assert not bootstrap.matches(code)
