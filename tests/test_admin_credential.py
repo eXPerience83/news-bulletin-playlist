@@ -68,8 +68,14 @@ def test_setup_code_expires_without_becoming_a_password(monkeypatch: pytest.Monk
     monkeypatch.setattr(admin_credential.time, "monotonic", lambda: 10.0)
     code = "ab" * 32
     bootstrap = AdminBootstrap.from_code(code)
+    other = AdminBootstrap.from_code(code)
+    assert bootstrap.salt != other.salt
+    assert bootstrap.verifier != other.verifier
     assert bootstrap.matches(code)
+    assert other.matches(code)
     assert not bootstrap.matches("wrong")
+    assert not bootstrap.matches("cd" * 32)
     assert code not in repr(bootstrap)
+    assert bootstrap.verifier.hex() not in repr(bootstrap)
     monkeypatch.setattr(admin_credential.time, "monotonic", lambda: 1810.0)
     assert not bootstrap.matches(code)

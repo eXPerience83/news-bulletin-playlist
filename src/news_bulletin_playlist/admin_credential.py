@@ -23,23 +23,30 @@ _ITERATIONS = 600_000
 _MAX_RECORD_BYTES = 4096
 
 
+def _derive_verifier(secret: str, salt: bytes) -> bytes:
+    return hashlib.pbkdf2_hmac("sha256", secret.encode(), salt, _ITERATIONS)
+
+
 @dataclass(frozen=True, slots=True)
 class AdminBootstrap:
     """Short-lived operator setup capability; never a login password."""
 
-    digest: bytes = field(repr=False)
+    salt: bytes = field(repr=False)
+    verifier: bytes = field(repr=False)
     expires_at: float
 
     @classmethod
     def from_code(cls, code: str) -> AdminBootstrap:
         if re.fullmatch(r"[0-9a-f]{64}", code) is None:
             raise RuntimeError("Administration setup code must be 64 lowercase hex characters")
-        return cls(hashlib.sha256(code.encode()).digest(), time.monotonic() + 1800)
+        salt = secrets.token_bytes(16)
+        verifier = _derive_verifier(code, salt)
+        return cls(salt, verifier, time.monotonic() + 1800)
 
     def matches(self, code: str) -> bool:
-        return time.monotonic() < self.expires_at and hmac.compare_digest(
-            hashlib.sha256(code.encode()).digest(), self.digest
-        )
+        if time.monotonic() >= self.expires_at or re.fullmatch(r"[0-9a-f]{64}", code) is None:
+            return False
+        return hmac.compare_digest(_derive_verifier(code, self.salt), self.verifier)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,11 +74,11 @@ class AdminCredential:
         if not password.strip() or len(password) < 16 or "\r" in password or "\n" in password:
             raise ValueError("Invalid administrator password")
         salt = secrets.token_bytes(16)
-        verifier = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, _ITERATIONS)
+        verifier = _derive_verifier(password, salt)
         return cls(username, salt, verifier)
 
     def matches(self, username: str, password: str) -> bool:
-        candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), self.salt, _ITERATIONS)
+        candidate = _derive_verifier(password, self.salt)
         password_matches = hmac.compare_digest(candidate, self.verifier)
         username_matches = hmac.compare_digest(username.encode(), self.username.encode())
         return password_matches and username_matches
