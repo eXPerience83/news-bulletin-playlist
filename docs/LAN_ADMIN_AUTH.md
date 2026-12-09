@@ -45,7 +45,9 @@ over any obsolete deployment password or setup code. Confirm the new login,
 then remove the old password or setup code from the deployment and restart.
 If migration reports a persistence error, restart and inspect the private
 file/state before retrying; do not delete the file to bypass authentication.
-Credential rotation and host-only recovery are handled in the next #143 change.
+After migration, select **Change credentials** in administration. Confirm the
+current password and choose the replacement username and password. All sessions
+are signed out after the replacement. Host-only recovery is still pending.
 The startup inspection hold continues to prohibit all credential setup writes.
 
 Do not configure `NEWS_PLAYLIST_EXTERNAL_URL` or `NEWS_PLAYLIST_TRUSTED_PROXY_CIDRS` in LAN mode. Those belong to the hardened HTTPS mode.

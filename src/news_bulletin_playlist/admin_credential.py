@@ -163,7 +163,9 @@ class AdminCredentialStore:
         try:
             with _locked_root(self.path.parent):
                 if self.load() != expected:
-                    raise RuntimeError("Administrator credential changed; restart and inspect state")
+                    raise RuntimeError(
+                        "Administrator credential changed; restart and inspect state"
+                    )
                 self._publish(credential, replace=True)
         except DataRootIOError:
             raise RuntimeError("Administrator credential data root cannot be locked") from None
