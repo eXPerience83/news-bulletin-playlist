@@ -1624,6 +1624,25 @@ _SPANISH = {
     "Complete Spotify connection": "Completar conexión con Spotify",
     "Cancel and return to administration": "Cancelar y volver a administración",
     "Sign in": "Iniciar sesión",
+    "Migrate credentials": "Migrar credenciales",
+    "Set up administration": "Configurar administración",
+    "Setup code": "Código de configuración",
+    "Current administration password": "Contraseña de administración actual",
+    "Enter the temporary code configured by the server operator.": (
+        "Introduce el código temporal configurado por el administrador del servidor."
+    ),
+    "Confirm the current password to replace the deployment credential.": (
+        "Confirma la contraseña actual para sustituir la credencial del despliegue."
+    ),
+    "Credential setup failed. Check your entries.": (
+        "No se han configurado las credenciales. Comprueba los datos introducidos."
+    ),
+    "New password (at least 16 characters)": "Nueva contraseña (al menos 16 caracteres)",
+    "Confirm password": "Confirmar contraseña",
+    "Save credentials": "Guardar credenciales",
+    "Administration credentials unavailable. Restart and inspect the server.": (
+        "Credenciales de administración no disponibles. Reinicia y revisa el servidor."
+    ),
     "Username": "Usuario",
     "Password": "Contraseña",
     "Back to Status": "Volver al estado",

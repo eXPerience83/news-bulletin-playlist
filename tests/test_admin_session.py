@@ -4,7 +4,9 @@ import ipaddress
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from http.cookies import SimpleCookie
+from pathlib import Path
 
+import pytest
 from _http_handler import (
     HandlerCaptureMixin,
     basic_header,
@@ -12,6 +14,7 @@ from _http_handler import (
     initialize_handler_capture,
 )
 
+from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.admin_session import (
     ADMIN_SESSION_ABSOLUTE_TTL,
     ADMIN_SESSION_COOKIE,
@@ -21,7 +24,11 @@ from news_bulletin_playlist.admin_session import (
     expired_session_cookie_header,
     session_cookie_header,
 )
-from news_bulletin_playlist.lan_admin import LanAdminHandler, LanAdminSecurity
+from news_bulletin_playlist.lan_admin import (
+    LanAdminHandler,
+    LanAdminSecurity,
+    build_engine_runtime_auth,
+)
 from news_bulletin_playlist.runtime import AdminSecurity
 
 _PASSWORD = "long-enough-admin-password"
@@ -369,3 +376,136 @@ def test_replacing_credential_security_object_invalidates_existing_sessions() ->
     rotated_manager = admin_session_manager_for(rotated_security)
 
     assert rotated_manager.resolve_session(cookie, now=_NOW) is None
+
+
+_SETUP_PATH = "/admin/credentials/setup"
+_SETUP_CODE = "ab" * 32
+_NEW_PASSWORD = "contraseña segura de prueba"
+
+
+def _setup_form(security: AdminSecurity, proof: str) -> dict[str, list[str]]:
+    return {
+        "csrf_token": [security.issue_csrf_token()],
+        "proof": [proof],
+        "username": ["operador"],
+        "password": [_NEW_PASSWORD],
+        "confirm_password": [_NEW_PASSWORD],
+    }
+
+
+@pytest.mark.parametrize("bootstrap", [False, True])
+def test_explicit_credential_setup_and_migration(tmp_path: Path, bootstrap: bool) -> None:
+    env = {"NEWS_PLAYLIST_ADMIN_MODE": "lan", "SPOTIFY_CLIENT_ID": "client-id"}
+    proof = _SETUP_CODE if bootstrap else _PASSWORD
+    key = "NEWS_PLAYLIST_ADMIN_SETUP_CODE" if bootstrap else "NEWS_PLAYLIST_ADMIN_PASSWORD"
+    security, _ = build_engine_runtime_auth(tmp_path, environ={**env, key: proof})
+    assert isinstance(security, LanAdminSecurity)
+    store = AdminCredentialStore(tmp_path)
+    assert store.load() is None
+
+    page = _Handler(security=security, path=_SETUP_PATH)
+    page.do_GET()
+    response = captured_response(page)
+    assert response.status == HTTPStatus.OK
+    assert proof not in response.payload.decode()
+    assert _NEW_PASSWORD not in response.payload.decode()
+
+    login = _Handler(
+        security=security,
+        path="/admin/login",
+        form={"username": ["admin"], "password": [proof]},
+    )
+    login.do_POST()
+    response = captured_response(login)
+    if bootstrap:
+        assert response.status == HTTPStatus.UNAUTHORIZED
+        old_cookie = None
+    else:
+        assert response.status == HTTPStatus.SEE_OTHER
+        session_id = _session_id_from_set_cookie(response.extra_headers["Set-Cookie"])
+        old_cookie = _cookie_for(session_id)
+
+    invalid = _Handler(security=security, path=_SETUP_PATH, form=_setup_form(security, "wrong"))
+    invalid.do_POST()
+    assert captured_response(invalid).status == HTTPStatus.UNAUTHORIZED
+    assert store.load() is None
+
+    form = _setup_form(security, proof)
+    denied_form = {**form, "csrf_token": ["wrong"]}
+    denied = _Handler(security=security, path=_SETUP_PATH, form=denied_form)
+    denied.do_POST()
+    assert captured_response(denied).status == HTTPStatus.FORBIDDEN
+    assert store.load() is None
+
+    setup = _Handler(security=security, path=_SETUP_PATH, form=form)
+    setup.do_POST()
+    assert captured_response(setup).status == HTTPStatus.SEE_OTHER
+    saved = store.load()
+    assert saved is not None
+    assert saved.matches("operador", _NEW_PASSWORD)
+    assert not security.is_authorized(basic_header(proof))
+    assert admin_session_manager_for(security).resolve_session(old_cookie) is None
+
+    for settings in (env, {**env, key: proof}):
+        restarted, _ = build_engine_runtime_auth(tmp_path, environ=settings)
+        assert restarted is not None
+        login = _Handler(
+            security=restarted,
+            path="/admin/login",
+            form={"username": ["operador"], "password": [_NEW_PASSWORD]},
+        )
+        login.do_POST()
+        assert captured_response(login).status == HTTPStatus.SEE_OTHER
+        replay = _Handler(security=restarted, path=_SETUP_PATH, form=form)
+        replay.do_POST()
+        assert captured_response(replay).status == HTTPStatus.NOT_FOUND
+        replay.do_GET()
+        assert captured_response(replay).status == HTTPStatus.NOT_FOUND
+    assert store.load() == saved
+
+
+def test_setup_code_cannot_enable_login_or_extend_transport(tmp_path: Path) -> None:
+    env = {
+        "NEWS_PLAYLIST_ADMIN_MODE": "lan",
+        "SPOTIFY_CLIENT_ID": "client-id",
+        "NEWS_PLAYLIST_ADMIN_SETUP_CODE": _SETUP_CODE,
+    }
+    security, _ = build_engine_runtime_auth(tmp_path, environ=env)
+    assert security is not None
+    remote = _Handler(security=security, path=_SETUP_PATH, client_ip="8.8.8.8")
+    remote.do_GET()
+    assert captured_response(remote).status == HTTPStatus.FORBIDDEN
+    with pytest.raises(RuntimeError, match="either"):
+        build_engine_runtime_auth(
+            tmp_path, environ={**env, "NEWS_PLAYLIST_ADMIN_PASSWORD": _PASSWORD}
+        )
+    with pytest.raises(RuntimeError, match="64 lowercase"):
+        build_engine_runtime_auth(
+            tmp_path, environ={**env, "NEWS_PLAYLIST_ADMIN_SETUP_CODE": "short"}
+        )
+
+
+def test_uncertain_credential_publication_disables_legacy_sessions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = AdminCredentialStore(tmp_path)
+    security = LanAdminSecurity(_PASSWORD, credential_store=store)
+    manager = admin_session_manager_for(security)
+    cookie = _cookie_for(manager.create_session())
+    original_initialize = AdminCredentialStore.initialize
+
+    def publish_then_fail(self: AdminCredentialStore, credential: object) -> None:
+        # Simulate the uncertain outcome of a directory fsync failure after publication.
+        assert isinstance(credential, AdminCredential)
+        original_initialize(self, credential)
+        raise RuntimeError("publication outcome uncertain")
+
+    monkeypatch.setattr(AdminCredentialStore, "initialize", publish_then_fail)
+    setup = _Handler(security=security, path=_SETUP_PATH, form=_setup_form(security, _PASSWORD))
+    setup.do_POST()
+    assert captured_response(setup).status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert not security.login_available
+    assert security.setup_mode is None
+    assert manager.resolve_session(cookie) is None
+    assert not security.is_authorized(basic_header(_PASSWORD))
+    assert store.load() is not None

@@ -18,7 +18,35 @@ environment:
   SPOTIFY_CLIENT_ID: "replace-with-your-spotify-client-id"
 ```
 
-The password is intentionally not present in the checked-in deployment YAML; it exists only in the private TrueNAS application configuration. `NEWS_PLAYLIST_ADMIN_PASSWORD_FILE=/data/admin-password` remains supported when owner-only file-based storage is preferred. Configure only one password source. The existing minimum-length and validation requirements still apply.
+This is the legacy configuration, supported for migration only. Existing installations remain
+startable. The old password-file setting is deprecated; do not use it for new installations.
+The existing minimum of 16 characters still applies, without composition rules.
+
+## Initial credentials and explicit migration
+
+For a fresh installation, generate a random setup code on the trusted host with
+`openssl rand -hex 32`. Put that value in the private deployment environment as
+`NEWS_PLAYLIST_ADMIN_SETUP_CODE` instead of `NEWS_PLAYLIST_ADMIN_PASSWORD`.
+Do not commit, log, share or put the code in a URL. Start the service and open
+`/admin/login`. The setup form asks for the code, a username and a new password
+(twice). The code is valid for 30 minutes from process startup; if expired, restart
+with a freshly generated code. Do not retain the code in the deployment after setup.
+
+For an existing installation, sign out, select **Migrate credentials** on the
+login page, and confirm the current administration password before choosing the
+new username and password. No implicit migration occurs on startup. The
+existing deployment password and the setup code cannot be configured together.
+
+Both flows save only the username and a versioned salted PBKDF2 verifier in
+`/data/admin-credential.json`, invalidate all existing sessions and require
+a fresh login. Preserve this private file in the existing trusted data root.
+Once saved, the setup route returns 404 and the stored verifier takes precedence
+over any obsolete deployment password or setup code. Confirm the new login,
+then remove the old password or setup code from the deployment and restart.
+If migration reports a persistence error, restart and inspect the private
+file/state before retrying; do not delete the file to bypass authentication.
+Credential rotation and host-only recovery are handled in the next #143 change.
+The startup inspection hold continues to prohibit all credential setup writes.
 
 Do not configure `NEWS_PLAYLIST_EXTERNAL_URL` or `NEWS_PLAYLIST_TRUSTED_PROXY_CIDRS` in LAN mode. Those belong to the hardened HTTPS mode.
 
@@ -37,7 +65,7 @@ In LAN mode the NAS deliberately returns `404` for a direct `GET /admin/spotify/
 ## Browser flow
 
 1. Open `http://<truenas-host>:8788/admin/` on the trusted LAN.
-2. Authenticate with username `admin` and the configured administration password.
+2. Authenticate with the configured administration username and password.
 3. Read the LAN-development warning and select **Connect Spotify**.
 4. Select **Open Spotify authorization**. Spotify opens in a separate tab while the administration tab remains open.
 5. Approve access in Spotify.

@@ -25,6 +25,7 @@ _THEME_LABELS = {
 _THEME_VIEWS = {
     "status": "/",
     "login": "/admin/login",
+    "credentials": "/admin/credentials/setup",
     "playlists": "/admin/",
     "sources": "/admin/sources",
     "diagnostics": "/admin/diagnostics",

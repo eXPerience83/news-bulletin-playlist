@@ -16,6 +16,7 @@ from _http_handler import (
     captured_response as _response,
 )
 
+from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.lan_admin import (
     LAN_SPOTIFY_REDIRECT_URI,
     LanAdminHandler,
@@ -149,6 +150,32 @@ def test_lan_mode_configuration_is_explicit_and_conflicts_fail_closed(tmp_path: 
         }
         with pytest.raises(RuntimeError):
             build_engine_runtime_auth(tmp_path, environ=env)
+
+
+def test_lan_persisted_credential_survives_restart_without_plaintext(tmp_path: Path) -> None:
+    store = AdminCredentialStore(tmp_path)
+    password = "contraseña segura de prueba"
+    store.initialize(AdminCredential.create("operador", password))
+    env = {"NEWS_PLAYLIST_ADMIN_MODE": "lan", "SPOTIFY_CLIENT_ID": "client-id"}
+    for settings in (env, {**env, "NEWS_PLAYLIST_ADMIN_PASSWORD": "old-password-long-enough"}):
+        security, auth = build_engine_runtime_auth(tmp_path, environ=settings)
+        assert isinstance(security, LanAdminSecurity)
+        assert auth is not None
+        login = _HandlerHarness(
+            security=security,
+            auth=auth,
+            path="/admin/login",
+            form={"username": ["operador"], "password": [password]},
+            password=None,
+        )
+        login.do_POST()
+        assert _response(login).status == HTTPStatus.SEE_OTHER
+
+    store.path.write_text("{}")
+    with pytest.raises(RuntimeError, match="invalid or unreadable"):
+        build_engine_runtime_auth(
+            tmp_path, environ={**env, "NEWS_PLAYLIST_ADMIN_PASSWORD": "old-password-long-enough"}
+        )
 
 
 def test_lan_transport_accepts_private_direct_client_and_rejects_forwarded_headers() -> None:

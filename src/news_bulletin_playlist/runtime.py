@@ -21,8 +21,14 @@ from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from typing import Literal
 
 from news_bulletin_playlist import __version__
+from news_bulletin_playlist.admin_credential import (
+    AdminBootstrap,
+    AdminCredential,
+    AdminCredentialStore,
+)
 from news_bulletin_playlist.persistence import DEFAULT_DB_FILENAME, SQLiteStore
 from news_bulletin_playlist.spotify.auth import (
     SPOTIFY_AUTH_FILENAME,
@@ -44,6 +50,7 @@ DEFAULT_HEALTH_PORT = 8080
 DEFAULT_HEALTH_URL = f"http://{DEFAULT_HEALTH_HOST}:{DEFAULT_HEALTH_PORT}/healthz"
 _ADMIN_PASSWORD_ENV = "NEWS_PLAYLIST_ADMIN_PASSWORD"
 _ADMIN_PASSWORD_FILE_ENV = "NEWS_PLAYLIST_ADMIN_PASSWORD_FILE"
+_ADMIN_SETUP_CODE_ENV = "NEWS_PLAYLIST_ADMIN_SETUP_CODE"
 _EXTERNAL_URL_ENV = "NEWS_PLAYLIST_EXTERNAL_URL"
 _TRUSTED_PROXY_CIDRS_ENV = "NEWS_PLAYLIST_TRUSTED_PROXY_CIDRS"
 _SPOTIFY_CLIENT_ID_ENV = "SPOTIFY_CLIENT_ID"
@@ -58,22 +65,60 @@ class AdminSecurity:
 
     def __init__(
         self,
-        password: str,
+        password: str | AdminCredential | AdminBootstrap,
         *,
         trusted_proxy_networks: Sequence[TrustedProxyNetwork] = (),
         allow_direct_loopback: bool = True,
+        credential_store: AdminCredentialStore | None = None,
     ) -> None:
-        if not password.strip():
-            raise RuntimeError("administration password must not be blank")
-        if len(password) < 16:
-            raise RuntimeError("administration password must contain at least 16 characters")
-        if "\r" in password or "\n" in password:
-            raise RuntimeError("administration password must not contain line breaks")
-        self._password = password
+        if isinstance(password, str):
+            if not password.strip():
+                raise RuntimeError("administration password must not be blank")
+            if len(password) < 16:
+                raise RuntimeError("administration password must contain at least 16 characters")
+            if "\r" in password or "\n" in password:
+                raise RuntimeError("administration password must not contain line breaks")
+        self._password: str | AdminCredential | AdminBootstrap | None = password
+        self._credential_store = credential_store
         self._trusted_proxy_networks = tuple(trusted_proxy_networks)
         self._allow_direct_loopback = allow_direct_loopback
         self._csrf_token: str | None = None
         self._csrf_expires_at: datetime | None = None
+
+    @property
+    def login_available(self) -> bool:
+        return isinstance(self._password, (str, AdminCredential))
+
+    @property
+    def setup_mode(self) -> Literal["bootstrap", "migration"] | None:
+        if self._credential_store is None:
+            return None
+        if isinstance(self._password, AdminBootstrap):
+            return "bootstrap"
+        if isinstance(self._password, str):
+            return "migration"
+        return None
+
+    def setup_proof_matches(self, proof: str) -> bool:
+        if self.setup_mode is None:
+            return False
+        if isinstance(self._password, AdminBootstrap):
+            return self._password.matches(proof)
+        return isinstance(self._password, str) and hmac.compare_digest(
+            proof.encode(), self._password.encode()
+        )
+
+    def establish_credential(self, username: str, password: str) -> None:
+        """Caller has checked setup proof and CSRF; the HTTP server is serial."""
+        store = self._credential_store
+        if store is None or self.setup_mode is None:
+            raise RuntimeError("Administration credential setup is unavailable")
+        credential = AdminCredential.create(username, password)
+        # Publication may fail after the file becomes visible. Never continue
+        # accepting the old credential in that process; restart to inspect state.
+        self._password = None
+        store.initialize(credential)
+        self._password = credential
 
     def is_secure_transport(
         self,
@@ -106,7 +151,11 @@ class AdminSecurity:
         except binascii.Error, UnicodeDecodeError:
             return False
         username, separator, password = decoded.partition(":")
-        if separator != ":" or username != "admin":
+        if separator != ":":
+            return False
+        if isinstance(self._password, AdminCredential):
+            return self._password.matches(username, password)
+        if username != "admin" or not isinstance(self._password, str):
             return False
         return hmac.compare_digest(password.encode("utf-8"), self._password.encode("utf-8"))
 
@@ -169,7 +218,7 @@ def build_runtime_auth(
 ) -> tuple[AdminSecurity | None, SpotifyAuthService | None]:
     """Build optional private administration and Spotify auth from runtime-only settings."""
     env = os.environ if environ is None else environ
-    admin_password = _load_admin_password(env)
+    admin_password = _load_admin_credential(data_dir, env)
     client_id = _optional_setting(env.get(_SPOTIFY_CLIENT_ID_ENV))
     external_url = _optional_setting(env.get(_EXTERNAL_URL_ENV))
     trusted_proxy_networks = _parse_trusted_proxy_networks(
@@ -182,8 +231,8 @@ def build_runtime_auth(
         )
     if client_id is not None and admin_password is None:
         raise RuntimeError(
-            f"{_ADMIN_PASSWORD_ENV} or {_ADMIN_PASSWORD_FILE_ENV} is required when Spotify "
-            "Web UI authorization is enabled"
+            f"{_ADMIN_PASSWORD_ENV} or {_ADMIN_SETUP_CODE_ENV} is required when Spotify "
+            "Web UI authorization is enabled and no stored credential exists"
         )
     if admin_password is None and trusted_proxy_networks:
         raise RuntimeError(f"{_TRUSTED_PROXY_CIDRS_ENV} requires administration to be enabled")
@@ -210,6 +259,7 @@ def build_runtime_auth(
             admin_password,
             trusted_proxy_networks=trusted_proxy_networks,
             allow_direct_loopback=external_scheme != "https",
+            credential_store=AdminCredentialStore(data_dir),
         )
         if admin_password is not None
         else None
@@ -594,6 +644,22 @@ def healthcheck(*, url: str = DEFAULT_HEALTH_URL, timeout: float = 2.0) -> int:
     except OSError, ValueError, urllib.error.URLError:
         return 1
     return 0 if isinstance(payload, dict) and payload.get("status") == "ok" else 1
+
+
+def _load_admin_credential(
+    data_dir: Path, environ: Mapping[str, str]
+) -> str | AdminCredential | AdminBootstrap | None:
+    """Prefer durable authority; never fall back after malformed state."""
+    credential = AdminCredentialStore(data_dir).load()
+    if credential is not None:
+        return credential
+    legacy = _load_admin_password(environ)
+    code = _optional_setting(environ.get(_ADMIN_SETUP_CODE_ENV), strip=False)
+    if code is None:
+        return legacy
+    if legacy is not None:
+        raise RuntimeError("Configure either a legacy administration password or a setup code")
+    return AdminBootstrap.from_code(code)
 
 
 def _load_admin_password(environ: Mapping[str, str]) -> str | None:

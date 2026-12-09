@@ -112,6 +112,12 @@ class AdminSessionManager:
         with self._lock:
             self._sessions.pop(session_id, None)
 
+    def invalidate_all(self) -> None:
+        """Discard all sessions and their staged previews after credential changes."""
+        with self._lock:
+            self._sessions.clear()
+            self._login_failures.clear()
+
     def source_inspection(self, session_id: str) -> SourceInspectionContext | None:
         with self._lock:
             session = self._sessions.get(session_id)

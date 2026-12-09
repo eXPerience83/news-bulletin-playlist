@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import html
+from typing import Literal
+
 from news_bulletin_playlist.web_locale import current_language, tr
 from news_bulletin_playlist.web_ui import render_preferences, web_ui_styles
 
@@ -82,7 +85,9 @@ _LOGIN_STYLES = """
 """
 
 
-def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> bytes:
+def render_admin_login_page(
+    *, invalid_credentials: bool, lan_mode: bool, migration_available: bool = False
+) -> bytes:
     """Render the small dedicated username/password login surface."""
 
     error_text = tr("Username or password is incorrect.")
@@ -100,6 +105,11 @@ def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> byt
         else ""
     )
     instructions = tr("Use the administration credentials configured for this installation.")
+    migration_link = (
+        f'<a class="button" href="/admin/credentials/setup">{tr("Migrate credentials")}</a>'
+        if migration_available
+        else ""
+    )
     document = f"""<!doctype html>
 <html lang="{current_language()}">
 <head>
@@ -136,6 +146,7 @@ def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> byt
           <div class="login-actions">
             <button class="button button-primary" type="submit">{tr("Sign in")}</button>
             <a class="button" href="/">{tr("Back to Status")}</a>
+            {migration_link}
           </div>
         </form>
       </section>
@@ -145,3 +156,75 @@ def render_admin_login_page(*, invalid_credentials: bool, lan_mode: bool) -> byt
 </html>
 """
     return document.encode("utf-8")
+
+
+def render_admin_credential_page(
+    *,
+    mode: Literal["bootstrap", "migration"],
+    csrf_token: str,
+    lan_mode: bool,
+    error: bool = False,
+) -> bytes:
+    title = tr("Set up administration" if mode == "bootstrap" else "Migrate credentials")
+    proof_label = tr("Setup code" if mode == "bootstrap" else "Current administration password")
+    instructions = tr(
+        "Enter the temporary code configured by the server operator."
+        if mode == "bootstrap"
+        else "Confirm the current password to replace the deployment credential."
+    )
+    warning_text = tr(
+        "Credentials and session traffic use local HTTP without TLS in this deployment. "
+        "Keep port 8788 only on a trusted private network."
+    )
+    warning = (
+        f'<p class="login-warning"><strong>{tr("Trusted LAN mode.")}</strong> {warning_text}</p>'
+        if lan_mode
+        else ""
+    )
+    error_text = tr("Credential setup failed. Check your entries.")
+    message = f'<p class="login-error" role="alert">{error_text}</p>' if error else ""
+    document = f"""<!doctype html>
+<html lang="{current_language()}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>{title} · News Bulletin Playlists</title>
+  <style>{web_ui_styles()}{_LOGIN_STYLES}</style>
+</head>
+<body>
+  <div class="login-shell">
+    <header class="topbar login-topbar">
+      <a class="brand" href="/">{tr("News Bulletin Playlists status")}</a>
+      <a class="button" href="/">{tr("Status")}</a>
+    </header>
+    {render_preferences("credentials")}
+    <main class="login-main">
+      <section class="card login-card">
+        <h1>{title}</h1>
+        <p>{instructions}</p>
+        {warning}
+        {message}
+        <form method="post" action="/admin/credentials/setup">
+          <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
+          <label for="proof">{proof_label}</label>
+          <input id="proof" name="proof" type="password" autocomplete="off" required>
+          <label for="username">{tr("Username")}</label>
+          <input id="username" name="username" type="text" autocomplete="username" required>
+          <label for="password">{tr("New password (at least 16 characters)")}</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" required>
+          <label for="confirm-password">{tr("Confirm password")}</label>
+          <input id="confirm-password" name="confirm_password" type="password"
+                 autocomplete="new-password" required>
+          <div class="login-actions">
+            <button type="submit" class="button button-primary">{tr("Save credentials")}</button>
+            <a class="button" href="/admin/login">{tr("Sign in")}</a>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+"""
+    return document.encode()

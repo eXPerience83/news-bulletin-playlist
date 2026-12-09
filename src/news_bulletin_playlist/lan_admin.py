@@ -12,7 +12,15 @@ from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 
-from news_bulletin_playlist.admin_login_web import render_admin_login_page
+from news_bulletin_playlist.admin_credential import (
+    AdminBootstrap,
+    AdminCredential,
+    AdminCredentialStore,
+)
+from news_bulletin_playlist.admin_login_web import (
+    render_admin_credential_page,
+    render_admin_login_page,
+)
 from news_bulletin_playlist.admin_session import (
     AdminSessionManager,
     SourceImportContext,
@@ -25,7 +33,7 @@ from news_bulletin_playlist.admin_session import (
 from news_bulletin_playlist.runtime import (
     AdminSecurity,
     HealthHandler,
-    _load_admin_password,
+    _load_admin_credential,
     _optional_setting,
     build_runtime_auth,
 )
@@ -46,6 +54,7 @@ _EXTERNAL_URL_ENV = "NEWS_PLAYLIST_EXTERNAL_URL"
 _TRUSTED_PROXY_CIDRS_ENV = "NEWS_PLAYLIST_TRUSTED_PROXY_CIDRS"
 _ADMIN_LOGIN_PATH = "/admin/login"
 _ADMIN_LOGOUT_PATH = "/admin/logout"
+_ADMIN_SETUP_PATH = "/admin/credentials/setup"
 
 
 class LanAdminSecurity(AdminSecurity):
@@ -53,8 +62,13 @@ class LanAdminSecurity(AdminSecurity):
 
     lan_development_mode = True
 
-    def __init__(self, password: str) -> None:
-        super().__init__(password, allow_direct_loopback=True)
+    def __init__(
+        self,
+        password: str | AdminCredential | AdminBootstrap,
+        *,
+        credential_store: AdminCredentialStore | None = None,
+    ) -> None:
+        super().__init__(password, allow_direct_loopback=True, credential_store=credential_store)
 
     def is_secure_transport(
         self,
@@ -91,11 +105,11 @@ def build_engine_runtime_auth(
     if _optional_setting(environ.get(_TRUSTED_PROXY_CIDRS_ENV)) is not None:
         raise RuntimeError(f"{_TRUSTED_PROXY_CIDRS_ENV} must not be set in LAN administration mode")
 
-    admin_password = _load_admin_password(environ)
+    admin_password = _load_admin_credential(data_dir, environ)
     if admin_password is None:
-        raise RuntimeError("an administration password or password file is required in LAN mode")
+        raise RuntimeError("An administration credential, password or setup code is required")
 
-    security = LanAdminSecurity(admin_password)
+    security = LanAdminSecurity(admin_password, credential_store=AdminCredentialStore(data_dir))
     spotify_auth = SpotifyAuthService(
         client_id=client_id,
         redirect_uri=LAN_SPOTIFY_REDIRECT_URI,
@@ -288,7 +302,7 @@ class LanAdminHandler(HealthHandler):
             return None
         manager = admin_session_manager_for(security)
         session_id = manager.resolve_session(self.headers.get("Cookie"))
-        if session_id is None:
+        if session_id is None or not security.login_available:
             set_current_admin_csrf_token(None)
             self._reply(
                 HTTPStatus.SEE_OTHER,
@@ -314,6 +328,9 @@ class LanAdminHandler(HealthHandler):
 
         if parsed.path == _ADMIN_LOGIN_PATH:
             self._serve_admin_login()
+            return
+        if parsed.path == _ADMIN_SETUP_PATH:
+            self._serve_credential_setup()
             return
 
         if lan_mode and parsed.path == "/admin/spotify/callback":
@@ -354,6 +371,9 @@ class LanAdminHandler(HealthHandler):
             return
         if parsed.path == _ADMIN_LOGOUT_PATH:
             self._handle_admin_logout()
+            return
+        if parsed.path == _ADMIN_SETUP_PATH:
+            self._handle_credential_setup()
             return
 
         if not self._is_lan_admin_mode() or parsed.path not in {
@@ -424,6 +444,17 @@ class LanAdminHandler(HealthHandler):
         security = self._require_admin_transport()
         if security is None:
             return
+        if security.setup_mode == "bootstrap":
+            self._reply(HTTPStatus.SEE_OTHER, b"", extra_headers={"Location": _ADMIN_SETUP_PATH})
+            return
+        if not security.login_available:
+            self._reply(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                tr(
+                    "Administration credentials unavailable. Restart and inspect the server."
+                ).encode(),
+            )
+            return
         manager = admin_session_manager_for(security)
         if manager.resolve_session(self.headers.get("Cookie")) is not None:
             self._reply(
@@ -438,6 +469,7 @@ class LanAdminHandler(HealthHandler):
             render_admin_login_page(
                 invalid_credentials=False,
                 lan_mode=self._is_lan_admin_mode(),
+                migration_available=security.setup_mode == "migration",
             ),
         )
 
@@ -492,7 +524,85 @@ class LanAdminHandler(HealthHandler):
             render_admin_login_page(
                 invalid_credentials=True,
                 lan_mode=self._is_lan_admin_mode(),
+                migration_available=security.setup_mode == "migration",
             ),
+        )
+
+    def _serve_credential_setup(self) -> None:
+        security = self._require_admin_transport()
+        if security is None:
+            return
+        if security.setup_mode is None:
+            self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode())
+            return
+        self._credential_form(security, HTTPStatus.OK)
+
+    def _credential_form(self, security: AdminSecurity, status: HTTPStatus) -> None:
+        mode = security.setup_mode
+        assert mode is not None
+        self._reply(
+            status,
+            render_admin_credential_page(
+                mode=mode,
+                csrf_token=security.issue_csrf_token(),
+                lan_mode=self._is_lan_admin_mode(),
+                error=status != HTTPStatus.OK,
+            ),
+        )
+
+    def _handle_credential_setup(self) -> None:
+        security = self._require_admin_transport()
+        if security is None:
+            return
+        if security.setup_mode is None:
+            self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode())
+            return
+        try:
+            form = self._read_form()
+        except ValueError:
+            self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid login request").encode())
+            return
+        csrf = _single_login_value(form, "csrf_token")
+        proof = _single_login_value(form, "proof")
+        username = _single_login_value(form, "username")
+        password = _single_login_value(form, "password")
+        confirmation = _single_login_value(form, "confirm_password")
+        if csrf is None or not csrf.isascii() or not security.consume_csrf_token(csrf):
+            self._reply(HTTPStatus.FORBIDDEN, tr("Administration form validation failed").encode())
+            return
+        manager = admin_session_manager_for(security)
+        if proof is None or not security.setup_proof_matches(proof):
+            delay = manager.invalid_login_delay(self.client_address[0])
+            if delay:
+                time.sleep(delay)
+            self._credential_form(security, HTTPStatus.UNAUTHORIZED)
+            return
+        if username is None or password is None or password != confirmation:
+            self._credential_form(security, HTTPStatus.BAD_REQUEST)
+            return
+        try:
+            security.establish_credential(username, password)
+        except ValueError:
+            self._credential_form(security, HTTPStatus.BAD_REQUEST)
+            return
+        except RuntimeError:
+            manager.invalidate_all()
+            self._reply(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                tr(
+                    "Administration credentials unavailable. Restart and inspect the server."
+                ).encode(),
+            )
+            return
+        manager.invalidate_all()
+        set_current_admin_csrf_token(None)
+        self._reply(
+            HTTPStatus.SEE_OTHER,
+            b"",
+            extra_headers={
+                "Location": _ADMIN_LOGIN_PATH,
+                "Set-Cookie": expired_session_cookie_header(secure=self._request_uses_https()),
+            },
         )
 
     def _handle_admin_logout(self) -> None:
