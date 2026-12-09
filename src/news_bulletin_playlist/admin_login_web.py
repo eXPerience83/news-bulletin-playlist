@@ -172,14 +172,17 @@ def render_admin_credential_page(
         if mode == "bootstrap"
         else "Confirm the current password to replace the deployment credential."
     )
-    warning = ""
-    if lan_mode:
-        warning = f'<p class="login-warning">{tr("Trusted LAN mode.")}</p>'
-    message = (
-        f'<p class="login-error" role="alert">{tr("Credential setup failed. Check your entries.")}</p>'
-        if error
+    warning_text = tr(
+        "Credentials and session traffic use local HTTP without TLS in this deployment. "
+        "Keep port 8788 only on a trusted private network."
+    )
+    warning = (
+        f'<p class="login-warning"><strong>{tr("Trusted LAN mode.")}</strong> {warning_text}</p>'
+        if lan_mode
         else ""
     )
+    error_text = tr("Credential setup failed. Check your entries.")
+    message = f'<p class="login-error" role="alert">{error_text}</p>' if error else ""
     document = f"""<!doctype html>
 <html lang="{current_language()}">
 <head>

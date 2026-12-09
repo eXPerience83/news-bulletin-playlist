@@ -7,7 +7,6 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 
 import pytest
-
 from _http_handler import (
     HandlerCaptureMixin,
     basic_header,
@@ -15,7 +14,7 @@ from _http_handler import (
     initialize_handler_capture,
 )
 
-from news_bulletin_playlist.admin_credential import AdminCredentialStore
+from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.admin_session import (
     ADMIN_SESSION_ABSOLUTE_TTL,
     ADMIN_SESSION_COOKIE,
@@ -484,3 +483,29 @@ def test_setup_code_cannot_enable_login_or_extend_transport(tmp_path: Path) -> N
         build_engine_runtime_auth(
             tmp_path, environ={**env, "NEWS_PLAYLIST_ADMIN_SETUP_CODE": "short"}
         )
+
+
+def test_uncertain_credential_publication_disables_legacy_sessions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = AdminCredentialStore(tmp_path)
+    security = LanAdminSecurity(_PASSWORD, credential_store=store)
+    manager = admin_session_manager_for(security)
+    cookie = _cookie_for(manager.create_session())
+    original_initialize = AdminCredentialStore.initialize
+
+    def publish_then_fail(self: AdminCredentialStore, credential: object) -> None:
+        # Simulate the uncertain outcome of a directory fsync failure after publication.
+        assert isinstance(credential, AdminCredential)
+        original_initialize(self, credential)
+        raise RuntimeError("publication outcome uncertain")
+
+    monkeypatch.setattr(AdminCredentialStore, "initialize", publish_then_fail)
+    setup = _Handler(security=security, path=_SETUP_PATH, form=_setup_form(security, _PASSWORD))
+    setup.do_POST()
+    assert captured_response(setup).status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert not security.login_available
+    assert security.setup_mode is None
+    assert manager.resolve_session(cookie) is None
+    assert not security.is_authorized(basic_header(_PASSWORD))
+    assert store.load() is not None

@@ -568,9 +568,7 @@ class LanAdminHandler(HealthHandler):
         password = _single_login_value(form, "password")
         confirmation = _single_login_value(form, "confirm_password")
         if csrf is None or not csrf.isascii() or not security.consume_csrf_token(csrf):
-            self._reply(
-                HTTPStatus.FORBIDDEN, tr("Administration form validation failed").encode()
-            )
+            self._reply(HTTPStatus.FORBIDDEN, tr("Administration form validation failed").encode())
             return
         manager = admin_session_manager_for(security)
         if proof is None or not security.setup_proof_matches(proof):
