@@ -509,3 +509,60 @@ def test_uncertain_credential_publication_disables_legacy_sessions(
     assert manager.resolve_session(cookie) is None
     assert not security.is_authorized(basic_header(_PASSWORD))
     assert store.load() is not None
+
+
+def test_authenticated_rotation_requires_session_and_current_password(tmp_path: Path) -> None:
+    store = AdminCredentialStore(tmp_path)
+    original = AdminCredential.create("admin", _PASSWORD)
+    store.initialize(original)
+    env = {"NEWS_PLAYLIST_ADMIN_MODE": "lan", "SPOTIFY_CLIENT_ID": "client-id"}
+    security, _ = build_engine_runtime_auth(tmp_path, environ=env)
+    assert isinstance(security, LanAdminSecurity)
+    manager = admin_session_manager_for(security)
+    path = "/admin/credentials/change"
+    anonymous = _Handler(security=security, path=path, form=_setup_form(security, _PASSWORD))
+    anonymous.do_POST()
+    assert captured_response(anonymous).status == HTTPStatus.SEE_OTHER
+    assert store.load() == original
+
+    first = manager.create_session()
+    second = manager.create_session()
+    cookie = _cookie_for(first)
+    page = _Handler(security=security, path=path, cookie=cookie)
+    page.do_GET()
+    assert captured_response(page).status == HTTPStatus.OK
+    assert _PASSWORD not in captured_response(page).payload.decode()
+
+    form = _setup_form(security, "wrong")
+    form["csrf_token"] = [manager.issue_csrf_token(first)]
+    invalid = _Handler(security=security, path=path, cookie=cookie, form=form)
+    invalid.do_POST()
+    assert captured_response(invalid).status == HTTPStatus.UNAUTHORIZED
+    assert store.load() == original
+
+    form["proof"] = [_PASSWORD]
+    form["csrf_token"] = ["invalid"]
+    denied = _Handler(security=security, path=path, cookie=cookie, form=form)
+    denied.do_POST()
+    assert captured_response(denied).status == HTTPStatus.FORBIDDEN
+    assert store.load() == original
+
+    form["csrf_token"] = [manager.issue_csrf_token(first)]
+    valid = _Handler(security=security, path=path, cookie=cookie, form=form)
+    valid.do_POST()
+    assert captured_response(valid).status == HTTPStatus.SEE_OTHER
+    assert manager.resolve_session(cookie) is None
+    assert manager.resolve_session(_cookie_for(second)) is None
+    assert not security.is_authorized(basic_header(_PASSWORD))
+    saved = store.load()
+    assert saved is not None
+    assert saved.matches("operador", _NEW_PASSWORD)
+    restarted, _ = build_engine_runtime_auth(tmp_path, environ=env)
+    assert restarted is not None
+    login = _Handler(
+        security=restarted,
+        path="/admin/login",
+        form={"username": ["operador"], "password": [_NEW_PASSWORD]},
+    )
+    login.do_POST()
+    assert captured_response(login).status == HTTPStatus.SEE_OTHER

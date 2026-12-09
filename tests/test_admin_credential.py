@@ -79,3 +79,16 @@ def test_setup_code_expires_without_becoming_a_password(monkeypatch: pytest.Monk
     assert bootstrap.verifier.hex() not in repr(bootstrap)
     monkeypatch.setattr(admin_credential.time, "monotonic", lambda: 1810.0)
     assert not bootstrap.matches(code)
+
+
+def test_replace_requires_exact_existing_credential(tmp_path: Path) -> None:
+    store = AdminCredentialStore(tmp_path)
+    original = AdminCredential.create("admin", _PASSWORD)
+    changed = AdminCredential.create("operator", _PASSWORD + "ñ")
+    store.initialize(original)
+    store.replace(original, changed)
+    assert store.load() == changed
+    assert store.path.stat().st_mode & 0o077 == 0
+    with pytest.raises(RuntimeError, match="changed"):
+        store.replace(original, original)
+    assert store.load() == changed

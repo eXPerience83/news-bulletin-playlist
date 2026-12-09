@@ -160,18 +160,31 @@ def render_admin_login_page(
 
 def render_admin_credential_page(
     *,
-    mode: Literal["bootstrap", "migration"],
+    mode: Literal["bootstrap", "migration", "rotation"],
     csrf_token: str,
     lan_mode: bool,
     error: bool = False,
 ) -> bytes:
-    title = tr("Set up administration" if mode == "bootstrap" else "Migrate credentials")
+    title = tr(
+        {
+            "bootstrap": "Set up administration",
+            "migration": "Migrate credentials",
+            "rotation": "Change credentials",
+        }[mode]
+    )
     proof_label = tr("Setup code" if mode == "bootstrap" else "Current administration password")
     instructions = tr(
-        "Enter the temporary code configured by the server operator."
-        if mode == "bootstrap"
-        else "Confirm the current password to replace the deployment credential."
+        {
+            "bootstrap": "Enter the temporary code configured by the server operator.",
+            "migration": "Confirm the current password to replace the deployment credential.",
+            "rotation": "Confirm your current password. All sessions will be signed out.",
+        }[mode]
     )
+    rotation = mode == "rotation"
+    action = "/admin/credentials/change" if rotation else "/admin/credentials/setup"
+    view = "credentials-change" if rotation else "credentials"
+    back = "/admin/" if rotation else "/admin/login"
+    back_label = tr("Administration" if rotation else "Sign in")
     warning_text = tr(
         "Credentials and session traffic use local HTTP without TLS in this deployment. "
         "Keep port 8788 only on a trusted private network."
@@ -198,14 +211,14 @@ def render_admin_credential_page(
       <a class="brand" href="/">{tr("News Bulletin Playlists status")}</a>
       <a class="button" href="/">{tr("Status")}</a>
     </header>
-    {render_preferences("credentials")}
+    {render_preferences(view)}
     <main class="login-main">
       <section class="card login-card">
         <h1>{title}</h1>
         <p>{instructions}</p>
         {warning}
         {message}
-        <form method="post" action="/admin/credentials/setup">
+        <form method="post" action="{action}">
           <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
           <label for="proof">{proof_label}</label>
           <input id="proof" name="proof" type="password" autocomplete="off" required>
@@ -218,7 +231,7 @@ def render_admin_credential_page(
                  autocomplete="new-password" required>
           <div class="login-actions">
             <button type="submit" class="button button-primary">{tr("Save credentials")}</button>
-            <a class="button" href="/admin/login">{tr("Sign in")}</a>
+            <a class="button" href="{back}">{back_label}</a>
           </div>
         </form>
       </section>

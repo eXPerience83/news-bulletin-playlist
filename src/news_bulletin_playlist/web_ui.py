@@ -26,6 +26,7 @@ _THEME_VIEWS = {
     "status": "/",
     "login": "/admin/login",
     "credentials": "/admin/credentials/setup",
+    "credentials-change": "/admin/credentials/change",
     "playlists": "/admin/",
     "sources": "/admin/sources",
     "diagnostics": "/admin/diagnostics",

@@ -120,6 +120,29 @@ class AdminSecurity:
         store.initialize(credential)
         self._password = credential
 
+    @property
+    def rotation_available(self) -> bool:
+        return self._credential_store is not None and isinstance(self._password, AdminCredential)
+
+    def rotation_proof_matches(self, proof: str) -> bool:
+        credential = self._password
+        return (
+            self.rotation_available
+            and isinstance(credential, AdminCredential)
+            and credential.matches(credential.username, proof)
+        )
+
+    def rotate_credential(self, username: str, password: str) -> None:
+        """Replace the current record after authenticated confirmation."""
+        store = self._credential_store
+        previous = self._password
+        if store is None or not isinstance(previous, AdminCredential):
+            raise RuntimeError("Administration credential rotation is unavailable")
+        credential = AdminCredential.create(username, password)
+        self._password = None
+        store.replace(previous, credential)
+        self._password = credential
+
     def is_secure_transport(
         self,
         client_ip: str,

@@ -15,6 +15,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from news_bulletin_playlist.data_root_io import DataRootIOError, _locked_root
 from news_bulletin_playlist.file_durability import fsync_directory
 from news_bulletin_playlist.private_persistence import ensure_private_created
 
@@ -155,6 +156,19 @@ class AdminCredentialStore:
 
     def initialize(self, credential: AdminCredential) -> None:
         """Publish once without replacing an existing file, even under a race."""
+        self._publish(credential, replace=False)
+
+    def replace(self, expected: AdminCredential, credential: AdminCredential) -> None:
+        """Replace only the durable credential that the caller authenticated."""
+        try:
+            with _locked_root(self.path.parent):
+                if self.load() != expected:
+                    raise RuntimeError("Administrator credential changed; restart and inspect state")
+                self._publish(credential, replace=True)
+        except DataRootIOError:
+            raise RuntimeError("Administrator credential data root cannot be locked") from None
+
+    def _publish(self, credential: AdminCredential, *, replace: bool) -> None:
         temporary: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -165,7 +179,10 @@ class AdminCredentialStore:
                 handle.write(credential._encode())
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.link(temporary, self.path)
+            if replace:
+                os.replace(temporary, self.path)
+            else:
+                os.link(temporary, self.path)
             fsync_directory(self.path.parent)
         except FileExistsError:
             raise RuntimeError("Administrator credential already exists") from None

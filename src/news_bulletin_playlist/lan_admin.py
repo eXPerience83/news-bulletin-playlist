@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
+from typing import Literal
 
 from news_bulletin_playlist.admin_credential import (
     AdminBootstrap,
@@ -55,6 +56,7 @@ _TRUSTED_PROXY_CIDRS_ENV = "NEWS_PLAYLIST_TRUSTED_PROXY_CIDRS"
 _ADMIN_LOGIN_PATH = "/admin/login"
 _ADMIN_LOGOUT_PATH = "/admin/logout"
 _ADMIN_SETUP_PATH = "/admin/credentials/setup"
+_ADMIN_ROTATION_PATH = "/admin/credentials/change"
 
 
 class LanAdminSecurity(AdminSecurity):
@@ -332,6 +334,9 @@ class LanAdminHandler(HealthHandler):
         if parsed.path == _ADMIN_SETUP_PATH:
             self._serve_credential_setup()
             return
+        if parsed.path == _ADMIN_ROTATION_PATH:
+            self._serve_credential_rotation()
+            return
 
         if lan_mode and parsed.path == "/admin/spotify/callback":
             self._reply(
@@ -372,8 +377,8 @@ class LanAdminHandler(HealthHandler):
         if parsed.path == _ADMIN_LOGOUT_PATH:
             self._handle_admin_logout()
             return
-        if parsed.path == _ADMIN_SETUP_PATH:
-            self._handle_credential_setup()
+        if parsed.path in {_ADMIN_SETUP_PATH, _ADMIN_ROTATION_PATH}:
+            self._handle_credential_setup(rotation=parsed.path == _ADMIN_ROTATION_PATH)
             return
 
         if not self._is_lan_admin_mode() or parsed.path not in {
@@ -537,8 +542,29 @@ class LanAdminHandler(HealthHandler):
             return
         self._credential_form(security, HTTPStatus.OK)
 
-    def _credential_form(self, security: AdminSecurity, status: HTTPStatus) -> None:
-        mode = security.setup_mode
+    def _serve_credential_rotation(self) -> None:
+        security = self._require_admin_transport()
+        if security is None:
+            return
+        bound = self._require_admin()
+        if bound is None:
+            return
+        if security.setup_mode == "migration":
+            self._reply(HTTPStatus.SEE_OTHER, b"", extra_headers={"Location": _ADMIN_SETUP_PATH})
+            return
+        if not security.rotation_available:
+            self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode())
+            return
+        self._credential_form(bound, HTTPStatus.OK, mode="rotation")
+
+    def _credential_form(
+        self,
+        security: AdminSecurity,
+        status: HTTPStatus,
+        *,
+        mode: Literal["bootstrap", "migration", "rotation"] | None = None,
+    ) -> None:
+        mode = mode or security.setup_mode
         assert mode is not None
         self._reply(
             status,
@@ -550,11 +576,22 @@ class LanAdminHandler(HealthHandler):
             ),
         )
 
-    def _handle_credential_setup(self) -> None:
+    def _handle_credential_setup(self, *, rotation: bool = False) -> None:
         security = self._require_admin_transport()
         if security is None:
             return
-        if security.setup_mode is None:
+        form_security: AdminSecurity = security
+        mode: Literal["bootstrap", "migration", "rotation"] | None = security.setup_mode
+        if rotation:
+            bound = self._require_admin()
+            if bound is None:
+                return
+            if not security.rotation_available:
+                self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode())
+                return
+            form_security = bound
+            mode = "rotation"
+        if mode is None:
             self._reply(HTTPStatus.NOT_FOUND, tr("Not found").encode())
             return
         try:
@@ -567,23 +604,27 @@ class LanAdminHandler(HealthHandler):
         username = _single_login_value(form, "username")
         password = _single_login_value(form, "password")
         confirmation = _single_login_value(form, "confirm_password")
-        if csrf is None or not csrf.isascii() or not security.consume_csrf_token(csrf):
+        if csrf is None or not csrf.isascii() or not form_security.consume_csrf_token(csrf):
             self._reply(HTTPStatus.FORBIDDEN, tr("Administration form validation failed").encode())
             return
         manager = admin_session_manager_for(security)
-        if proof is None or not security.setup_proof_matches(proof):
+        matches = security.rotation_proof_matches if rotation else security.setup_proof_matches
+        if proof is None or not matches(proof):
             delay = manager.invalid_login_delay(self.client_address[0])
             if delay:
                 time.sleep(delay)
-            self._credential_form(security, HTTPStatus.UNAUTHORIZED)
+            self._credential_form(form_security, HTTPStatus.UNAUTHORIZED, mode=mode)
             return
         if username is None or password is None or password != confirmation:
-            self._credential_form(security, HTTPStatus.BAD_REQUEST)
+            self._credential_form(form_security, HTTPStatus.BAD_REQUEST, mode=mode)
             return
         try:
-            security.establish_credential(username, password)
+            if rotation:
+                security.rotate_credential(username, password)
+            else:
+                security.establish_credential(username, password)
         except ValueError:
-            self._credential_form(security, HTTPStatus.BAD_REQUEST)
+            self._credential_form(form_security, HTTPStatus.BAD_REQUEST, mode=mode)
             return
         except RuntimeError:
             manager.invalidate_all()
