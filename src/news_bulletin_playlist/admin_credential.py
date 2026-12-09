@@ -20,6 +20,7 @@ from news_bulletin_playlist.file_durability import fsync_directory
 from news_bulletin_playlist.private_persistence import ensure_private_created
 
 ADMIN_CREDENTIAL_FILENAME = "admin-credential.json"
+RECOVERY_CONFIRMATION = "I-STOPPED-RUNTIME-RESET-ADMIN"
 _ITERATIONS = 600_000
 _MAX_RECORD_BYTES = 4096
 
@@ -169,6 +170,27 @@ class AdminCredentialStore:
                 self._publish(credential, replace=True)
         except DataRootIOError:
             raise RuntimeError("Administrator credential data root cannot be locked") from None
+
+    def recover(self, credential: AdminCredential, *, confirm: str) -> None:
+        """Offline host recovery; the operator must stop all runtime processes first."""
+        if confirm != RECOVERY_CONFIRMATION:
+            raise RuntimeError("Explicit offline administrator recovery confirmation is required")
+        try:
+            with _locked_root(self.path.parent):
+                metadata = self.path.lstat()
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or metadata.st_uid != os.geteuid()
+                    or stat.S_IMODE(metadata.st_mode) & 0o077
+                ):
+                    raise RuntimeError("Unsafe administrator credential file; inspect state")
+                # A private regular file may contain an invalid record. Recovery
+                # intentionally replaces it without decoding its previous contents.
+                self._publish(credential, replace=True)
+        except FileNotFoundError:
+            raise RuntimeError("No stored administrator credential to recover") from None
+        except OSError, DataRootIOError:
+            raise RuntimeError("Administrator credential recovery failed; inspect state") from None
 
     def _publish(self, credential: AdminCredential, *, replace: bool) -> None:
         temporary: Path | None = None

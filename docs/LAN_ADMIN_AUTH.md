@@ -19,7 +19,11 @@ environment:
 ```
 
 This is the legacy configuration, supported for migration only. Existing installations remain
-startable. The old password-file setting is deprecated; do not use it for new installations.
+startable. The old password-file setting has been removed. Before upgrading a
+file-based deployment, migrate on a version that still supports it, or move the
+existing password into the private environment for explicit migration. Once a
+stored verifier exists, remove obsolete password settings and securely retire the
+old plaintext file.
 The existing minimum of 16 characters still applies, without composition rules.
 
 ## Initial credentials and explicit migration
@@ -47,8 +51,29 @@ If migration reports a persistence error, restart and inspect the private
 file/state before retrying; do not delete the file to bypass authentication.
 After migration, select **Change credentials** in administration. Confirm the
 current password and choose the replacement username and password. All sessions
-are signed out after the replacement. Host-only recovery is still pending.
-The startup inspection hold continues to prohibit all credential setup writes.
+are signed out after the replacement. The startup inspection hold continues to
+prohibit credential setup and rotation writes.
+
+## Offline recovery
+
+If the stored credentials are lost or the private record is malformed, stop all
+runtime processes using the data root, disable automatic restarts, and run the
+following from a trusted interactive terminal as the same user that owns the
+application data (using the reviewed application image with the same data mount):
+
+```sh
+news-playlist admin-recover --data-dir /data --username admin \
+  --confirm I-STOPPED-RUNTIME-RESET-ADMIN
+```
+
+Enter the new password twice at the non-echoing prompt. Do not pass passwords on
+the command line. The command replaces an existing owner-only regular credential
+file atomically, even if its contents are corrupt, and refuses symlinks, unsafe
+permissions and missing records. The confirmation is an operator assertion of
+offline exclusivity, not a process detector; the data-root lock only coordinates
+cooperating writers. If publication fails, inspect the state before restarting or
+retrying. Restart normally and sign in with the new credentials; recovery never
+reopens web bootstrap or changes Spotify authorization.
 
 Do not configure `NEWS_PLAYLIST_EXTERNAL_URL` or `NEWS_PLAYLIST_TRUSTED_PROXY_CIDRS` in LAN mode. Those belong to the hardened HTTPS mode.
 
