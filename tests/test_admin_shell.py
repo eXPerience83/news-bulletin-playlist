@@ -10,6 +10,7 @@ from typing import Any
 from _html import assert_valid_admin_html
 from _http_handler import HandlerCaptureMixin, captured_response, initialize_handler_capture
 
+from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
 from news_bulletin_playlist.diagnostics import DiagnosticEventStore
 from news_bulletin_playlist.diagnostics_runtime import DiagnosticOperationalHealthHandler
@@ -20,7 +21,7 @@ from news_bulletin_playlist.engine import (
     SourceCycleOutcome,
 )
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
-from news_bulletin_playlist.lan_admin import LanAdminSecurity
+from news_bulletin_playlist.lan_admin import LanAdminSecurity, build_engine_runtime_auth
 from news_bulletin_playlist.managed_admin import ManagedAdminService
 from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
 from news_bulletin_playlist.managed_state import ManagedStateStore
@@ -679,3 +680,50 @@ def test_spanish_draft_controls_keep_local_and_spotify_actions_separate(tmp_path
         assert f'action="/admin/playlists/{action}"' in body
     assert 'name="csrf_token" value="csrf"' in body
     assert service.store.load() == before
+
+
+def test_credential_forms_disclose_inspection_hold_and_block_writes(tmp_path: Path) -> None:
+    env = {"NEWS_PLAYLIST_ADMIN_MODE": "lan", "SPOTIFY_CLIENT_ID": "client-id"}
+    store = AdminCredentialStore(tmp_path)
+    for path, settings in (
+        ("/admin/credentials/setup", {**env, "NEWS_PLAYLIST_ADMIN_PASSWORD": _PASSWORD}),
+        ("/admin/credentials/change", env),
+    ):
+        if path.endswith("/change"):
+            store.initialize(AdminCredential.create("admin", _PASSWORD))
+        security, _ = build_engine_runtime_auth(tmp_path, environ=settings)
+        assert isinstance(security, LanAdminSecurity)
+        handler = _Handler(tmp_path=tmp_path, path=path, service=None, password=None)
+        handler.admin_security = security
+        initialize_handler_capture(handler, path=path, password=_PASSWORD)
+        handler.inspection_hold = True
+        handler.do_GET()
+        response = captured_response(handler)
+        assert response.status == HTTPStatus.OK
+        body = response.payload.decode()
+        assert "NOT production ready" in body
+        assert "<fieldset disabled>" in body
+        assert 'name="csrf_token" value=""' in body
+        assert _PASSWORD not in body
+        before = store.load()
+        handler.do_POST()
+        assert captured_response(handler).status == HTTPStatus.LOCKED
+        assert store.load() == before
+
+        handler.inspection_hold = False
+        handler.do_GET()
+        body = captured_response(handler).payload.decode()
+        assert "<fieldset disabled>" not in body
+        assert "NOT production ready" not in body
+        assert 'name="csrf_token" value=""' not in body
+
+
+def test_held_login_stays_available_but_discloses_inspection(tmp_path: Path) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)
+    handler.inspection_hold = True
+    handler.headers["Cookie"] = "news_playlist_language=es"
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert "Todas las escrituras de" in body
+    assert 'action="/admin/login"' in body
+    assert "<fieldset disabled>" not in body

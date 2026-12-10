@@ -38,6 +38,13 @@ _LOGIN_STYLES = """
   margin-bottom: 0.8rem;
 }
 
+.login-card fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
 .login-card label {
   display: block;
   margin-top: 0.9rem;
@@ -85,8 +92,23 @@ _LOGIN_STYLES = """
 """
 
 
+def _inspection_warning(inspection_hold: bool) -> str:
+    if not inspection_hold:
+        return ""
+    title = tr("Operator inspection - NOT production ready")
+    message = tr(
+        "Spotify reconciliation inspection is active. All administration writes are "
+        "blocked until the separately confirmed inspection release and a normal restart."
+    )
+    return f'<p class="login-warning" role="alert"><strong>{title}</strong> {message}</p>'
+
+
 def render_admin_login_page(
-    *, invalid_credentials: bool, lan_mode: bool, migration_available: bool = False
+    *,
+    invalid_credentials: bool,
+    lan_mode: bool,
+    migration_available: bool = False,
+    inspection_hold: bool = False,
 ) -> bytes:
     """Render the small dedicated username/password login surface."""
 
@@ -107,7 +129,7 @@ def render_admin_login_page(
     instructions = tr("Use the administration credentials configured for this installation.")
     migration_link = (
         f'<a class="button" href="/admin/credentials/setup">{tr("Migrate credentials")}</a>'
-        if migration_available
+        if migration_available and not inspection_hold
         else ""
     )
     document = f"""<!doctype html>
@@ -135,6 +157,7 @@ def render_admin_login_page(
         <h1 id="login-title">{tr("Sign in")}</h1>
         <p class="hero-copy">{instructions}</p>
         {warning}
+        {_inspection_warning(inspection_hold)}
         {error}
         <form method="post" action="/admin/login">
           <label for="admin-username">{tr("Username")}</label>
@@ -160,18 +183,32 @@ def render_admin_login_page(
 
 def render_admin_credential_page(
     *,
-    mode: Literal["bootstrap", "migration"],
+    mode: Literal["bootstrap", "migration", "rotation"],
     csrf_token: str,
     lan_mode: bool,
     error: bool = False,
+    inspection_hold: bool = False,
 ) -> bytes:
-    title = tr("Set up administration" if mode == "bootstrap" else "Migrate credentials")
+    title = tr(
+        {
+            "bootstrap": "Set up administration",
+            "migration": "Migrate credentials",
+            "rotation": "Change credentials",
+        }[mode]
+    )
     proof_label = tr("Setup code" if mode == "bootstrap" else "Current administration password")
     instructions = tr(
-        "Enter the temporary code configured by the server operator."
-        if mode == "bootstrap"
-        else "Confirm the current password to replace the deployment credential."
+        {
+            "bootstrap": "Enter the temporary code configured by the server operator.",
+            "migration": "Confirm the current password to replace the deployment credential.",
+            "rotation": "Confirm your current password. All sessions will be signed out.",
+        }[mode]
     )
+    rotation = mode == "rotation"
+    action = "/admin/credentials/change" if rotation else "/admin/credentials/setup"
+    view = "credentials-change" if rotation else "credentials"
+    back = "/admin/" if rotation else "/admin/login"
+    back_label = tr("Administration" if rotation else "Sign in")
     warning_text = tr(
         "Credentials and session traffic use local HTTP without TLS in this deployment. "
         "Keep port 8788 only on a trusted private network."
@@ -198,14 +235,16 @@ def render_admin_credential_page(
       <a class="brand" href="/">{tr("News Bulletin Playlists status")}</a>
       <a class="button" href="/">{tr("Status")}</a>
     </header>
-    {render_preferences("credentials")}
+    {render_preferences(view)}
     <main class="login-main">
       <section class="card login-card">
         <h1>{title}</h1>
         <p>{instructions}</p>
         {warning}
+        {_inspection_warning(inspection_hold)}
         {message}
-        <form method="post" action="/admin/credentials/setup">
+        <form method="post" action="{action}">
+          <fieldset{" disabled" if inspection_hold else ""}>
           <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
           <label for="proof">{proof_label}</label>
           <input id="proof" name="proof" type="password" autocomplete="off" required>
@@ -218,8 +257,9 @@ def render_admin_credential_page(
                  autocomplete="new-password" required>
           <div class="login-actions">
             <button type="submit" class="button button-primary">{tr("Save credentials")}</button>
-            <a class="button" href="/admin/login">{tr("Sign in")}</a>
           </div>
+          </fieldset>
+          <a class="button" href="{back}">{back_label}</a>
         </form>
       </section>
     </main>

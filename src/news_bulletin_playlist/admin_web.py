@@ -370,6 +370,11 @@ def render_admin_shell(
     )
     translation_notice = f'<p class="section-note" role="status">{notice}</p>' if partial else ""
     logout_csrf_token = current_admin_csrf_token()
+    credentials = (
+        f'<a class="button" href="/admin/credentials/change">{tr("Change credentials")}</a>'
+        if logout_csrf_token is not None
+        else ""
+    )
     logout = (
         ""
         if logout_csrf_token is None
@@ -400,6 +405,7 @@ def render_admin_shell(
         </a>
         <div class="page-actions">
           <a class="button" href="/">{tr("Status")}</a>
+          {credentials}
           {logout}
         </div>
       </div>

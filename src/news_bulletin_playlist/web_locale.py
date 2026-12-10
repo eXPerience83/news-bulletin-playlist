@@ -1625,6 +1625,10 @@ _SPANISH = {
     "Cancel and return to administration": "Cancelar y volver a administración",
     "Sign in": "Iniciar sesión",
     "Migrate credentials": "Migrar credenciales",
+    "Change credentials": "Cambiar credenciales",
+    "Confirm your current password. All sessions will be signed out.": (
+        "Confirma tu contraseña actual. Se cerrarán todas las sesiones."
+    ),
     "Set up administration": "Configurar administración",
     "Setup code": "Código de configuración",
     "Current administration password": "Contraseña de administración actual",

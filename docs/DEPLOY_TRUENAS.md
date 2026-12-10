@@ -108,7 +108,7 @@ environment:
   NEWS_PLAYLIST_INTERVAL_SECONDS: "600"
 ```
 
-For new installations, use the temporary setup code and Web UI flow in [LAN_ADMIN_AUTH.md](LAN_ADMIN_AUTH.md#initial-credentials-and-explicit-migration). For existing installations, migrate the deployment password explicitly before removing it. Do not use the deprecated password-file setting for new installations.
+For new installations, use the temporary setup code and Web UI flow in [LAN_ADMIN_AUTH.md](LAN_ADMIN_AUTH.md#initial-credentials-and-explicit-migration). For existing installations, migrate the deployment password explicitly before removing it. The legacy password-file setting has been removed; migrate before upgrading as described in the linked guide. Offline recovery is documented in [LAN_ADMIN_AUTH.md](LAN_ADMIN_AUTH.md#offline-recovery).
 
 In LAN mode:
 

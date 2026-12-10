@@ -178,6 +178,25 @@ def test_runtime_persisted_credentials_take_precedence(tmp_path: Path) -> None:
     assert store.load() == credential
 
 
+def test_runtime_rejects_removed_password_file_source(tmp_path: Path) -> None:
+    path = tmp_path / "admin-password"
+    path.write_text("old-password-long-enough")
+    path.chmod(0o600)
+    env = {"NEWS_PLAYLIST_ADMIN_PASSWORD_FILE": str(path)}
+    with pytest.raises(RuntimeError, match="no longer supported"):
+        build_runtime_auth(tmp_path, environ=env)
+    with pytest.raises(RuntimeError, match="no longer supported"):
+        build_runtime_auth(
+            tmp_path, environ={**env, "NEWS_PLAYLIST_ADMIN_PASSWORD": "old-password-long-enough"}
+        )
+    store = AdminCredentialStore(tmp_path)
+    store.initialize(AdminCredential.create("admin", "new-password-long-enough"))
+    admin, _ = build_runtime_auth(tmp_path, environ=env)
+    assert admin is not None
+    assert admin.is_authorized(_basic_header("new-password-long-enough"))
+    assert not admin.is_authorized(_basic_header("old-password-long-enough"))
+
+
 def test_runtime_corrupt_verifier_never_falls_back_to_environment(tmp_path: Path) -> None:
     store = AdminCredentialStore(tmp_path)
     store.path.write_text("{}")

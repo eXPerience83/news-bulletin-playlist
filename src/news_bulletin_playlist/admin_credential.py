@@ -15,10 +15,12 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from news_bulletin_playlist.data_root_io import DataRootIOError, _locked_root
 from news_bulletin_playlist.file_durability import fsync_directory
 from news_bulletin_playlist.private_persistence import ensure_private_created
 
 ADMIN_CREDENTIAL_FILENAME = "admin-credential.json"
+RECOVERY_CONFIRMATION = "I-STOPPED-RUNTIME-RESET-ADMIN"
 _ITERATIONS = 600_000
 _MAX_RECORD_BYTES = 4096
 
@@ -155,6 +157,42 @@ class AdminCredentialStore:
 
     def initialize(self, credential: AdminCredential) -> None:
         """Publish once without replacing an existing file, even under a race."""
+        self._publish(credential, replace=False)
+
+    def replace(self, expected: AdminCredential, credential: AdminCredential) -> None:
+        """Replace only the durable credential that the caller authenticated."""
+        try:
+            with _locked_root(self.path.parent):
+                if self.load() != expected:
+                    raise RuntimeError(
+                        "Administrator credential changed; restart and inspect state"
+                    )
+                self._publish(credential, replace=True)
+        except DataRootIOError:
+            raise RuntimeError("Administrator credential data root cannot be locked") from None
+
+    def recover(self, credential: AdminCredential, *, confirm: str) -> None:
+        """Offline host recovery; the operator must stop all runtime processes first."""
+        if confirm != RECOVERY_CONFIRMATION:
+            raise RuntimeError("Explicit offline administrator recovery confirmation is required")
+        try:
+            with _locked_root(self.path.parent):
+                metadata = self.path.lstat()
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or metadata.st_uid != os.geteuid()
+                    or stat.S_IMODE(metadata.st_mode) & 0o077
+                ):
+                    raise RuntimeError("Unsafe administrator credential file; inspect state")
+                # A private regular file may contain an invalid record. Recovery
+                # intentionally replaces it without decoding its previous contents.
+                self._publish(credential, replace=True)
+        except FileNotFoundError:
+            raise RuntimeError("No stored administrator credential to recover") from None
+        except OSError, DataRootIOError:
+            raise RuntimeError("Administrator credential recovery failed; inspect state") from None
+
+    def _publish(self, credential: AdminCredential, *, replace: bool) -> None:
         temporary: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -165,7 +203,10 @@ class AdminCredentialStore:
                 handle.write(credential._encode())
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.link(temporary, self.path)
+            if replace:
+                os.replace(temporary, self.path)
+            else:
+                os.link(temporary, self.path)
             fsync_directory(self.path.parent)
         except FileExistsError:
             raise RuntimeError("Administrator credential already exists") from None

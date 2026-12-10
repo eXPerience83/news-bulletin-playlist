@@ -11,7 +11,6 @@ import json
 import os
 import re
 import secrets
-import stat
 import tempfile
 import urllib.error
 import urllib.parse
@@ -118,6 +117,29 @@ class AdminSecurity:
         # accepting the old credential in that process; restart to inspect state.
         self._password = None
         store.initialize(credential)
+        self._password = credential
+
+    @property
+    def rotation_available(self) -> bool:
+        return self._credential_store is not None and isinstance(self._password, AdminCredential)
+
+    def rotation_proof_matches(self, proof: str) -> bool:
+        credential = self._password
+        return (
+            self.rotation_available
+            and isinstance(credential, AdminCredential)
+            and credential.matches(credential.username, proof)
+        )
+
+    def rotate_credential(self, username: str, password: str) -> None:
+        """Replace the current record after authenticated confirmation."""
+        store = self._credential_store
+        previous = self._password
+        if store is None or not isinstance(previous, AdminCredential):
+            raise RuntimeError("Administration credential rotation is unavailable")
+        credential = AdminCredential.create(username, password)
+        self._password = None
+        store.replace(previous, credential)
         self._password = credential
 
     def is_secure_transport(
@@ -653,43 +675,18 @@ def _load_admin_credential(
     credential = AdminCredentialStore(data_dir).load()
     if credential is not None:
         return credential
-    legacy = _load_admin_password(environ)
+    if _optional_setting(environ.get(_ADMIN_PASSWORD_FILE_ENV)) is not None:
+        raise RuntimeError(
+            f"{_ADMIN_PASSWORD_FILE_ENV} is no longer supported; migrate the legacy credential "
+            f"or configure {_ADMIN_PASSWORD_ENV} explicitly"
+        )
+    legacy = _optional_setting(environ.get(_ADMIN_PASSWORD_ENV), strip=False)
     code = _optional_setting(environ.get(_ADMIN_SETUP_CODE_ENV), strip=False)
     if code is None:
         return legacy
     if legacy is not None:
         raise RuntimeError("Configure either a legacy administration password or a setup code")
     return AdminBootstrap.from_code(code)
-
-
-def _load_admin_password(environ: Mapping[str, str]) -> str | None:
-    direct = _optional_setting(environ.get(_ADMIN_PASSWORD_ENV), strip=False)
-    file_setting = _optional_setting(environ.get(_ADMIN_PASSWORD_FILE_ENV))
-    if direct is not None and file_setting is not None:
-        raise RuntimeError(
-            f"configure only one of {_ADMIN_PASSWORD_ENV} or {_ADMIN_PASSWORD_FILE_ENV}"
-        )
-    if file_setting is None:
-        return direct
-
-    path = Path(file_setting)
-    try:
-        metadata = path.lstat()
-    except OSError as exc:
-        raise RuntimeError("administration password file cannot be inspected") from exc
-    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
-        raise RuntimeError("administration password file must be a regular file")
-    if stat.S_IMODE(metadata.st_mode) & 0o077:
-        raise RuntimeError("administration password file must not grant group/other access")
-    try:
-        value = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise RuntimeError("administration password file cannot be read") from exc
-    if value.endswith("\n"):
-        value = value[:-1]
-        if value.endswith("\r"):
-            value = value[:-1]
-    return value or None
 
 
 def _parse_trusted_proxy_networks(

@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import warnings
 from collections.abc import Sequence
+from getpass import GetPassWarning, getpass
 from pathlib import Path
 
+from news_bulletin_playlist.admin_credential import (
+    RECOVERY_CONFIRMATION,
+    AdminCredential,
+    AdminCredentialStore,
+)
 from news_bulletin_playlist.configuration_rehearsal import rehearse_configuration
 from news_bulletin_playlist.configuration_restore import ConfigurationRestoreError
 from news_bulletin_playlist.diagnostics_runtime import serve
@@ -69,6 +76,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rehearsal_parser.add_argument("--archive", type=Path, required=True)
 
+    recovery_parser = commands.add_parser(
+        "admin-recover", help="replace a stored administrator credential while runtime is stopped"
+    )
+    recovery_parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    recovery_parser.add_argument("--username", required=True)
+    recovery_parser.add_argument("--confirm", required=True)
+
     health_parser = commands.add_parser("healthcheck", help="check the local runtime health")
     health_parser.add_argument("--url", default=DEFAULT_HEALTH_URL)
     health_parser.add_argument("--timeout", type=float, default=2.0)
@@ -82,6 +96,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         return serve(host=args.host, port=args.port, data_dir=args.data_dir)
     if args.command == "healthcheck":
         return healthcheck(url=args.url, timeout=args.timeout)
+    if args.command == "admin-recover":
+        if args.confirm != RECOVERY_CONFIRMATION:
+            parser.error("Stop all runtime processes and provide explicit recovery confirmation")
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", GetPassWarning)
+                password = getpass("New administrator password: ")
+                confirmation = getpass("Confirm administrator password: ")
+            if password != confirmation:
+                raise ValueError("Administrator passwords do not match")
+            credential = AdminCredential.create(args.username, password)
+            AdminCredentialStore(args.data_dir).recover(credential, confirm=args.confirm)
+        except EOFError, GetPassWarning, KeyboardInterrupt:
+            parser.error("Administrator recovery requires an interactive, non-echoing terminal")
+        except (RuntimeError, ValueError) as exc:
+            parser.error(str(exc))
+        print("Administrator credential replaced. Restart the runtime and sign in again.")
+        return 0
     if args.command == "inspection-status":
         try:
             status = inspect_gate(args.data_dir)
