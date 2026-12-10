@@ -244,7 +244,7 @@ def render_admin_credential_page(
         {_inspection_warning(inspection_hold)}
         {message}
         <form method="post" action="{action}">
-          <fieldset{' disabled' if inspection_hold else ''}>
+          <fieldset{" disabled" if inspection_hold else ""}>
           <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
           <label for="proof">{proof_label}</label>
           <input id="proof" name="proof" type="password" autocomplete="off" required>
