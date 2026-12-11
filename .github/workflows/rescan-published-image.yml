@@ -10,12 +10,14 @@ on:
       - '.github/workflows/rescan-published-image.yml'
       - 'scripts/check-image-vulnerabilities.sh'
       - 'scripts/test-image-vulnerability-audit.sh'
+      - 'scripts/reconcile-published-image-alert.sh'
+      - 'scripts/test-published-image-alert.sh'
 
 permissions:
   contents: read
 
 concurrency:
-  group: image-rescan-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: image-rescan-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -23,6 +25,13 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      validated: ${{ steps.result.outputs.validated }}
+      image_ref: ${{ steps.image.outputs.ref }}
+      fixable_critical: ${{ steps.result.outputs.fixable_critical }}
+      critical: ${{ steps.result.outputs.critical }}
+      high: ${{ steps.result.outputs.high }}
+      fixable_high: ${{ steps.result.outputs.fixable_high }}
     steps:
       - name: Checkout audit scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -63,7 +72,6 @@ jobs:
         shell: bash
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/published-trivy-version.json"
@@ -72,9 +80,7 @@ jobs:
             (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
             (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
             (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/published-trivy-version.json" >/dev/null
-          mode=enforce
-          if [[ "$EVENT_NAME" == pull_request ]]; then mode=baseline; fi
-          bash scripts/check-image-vulnerabilities.sh "$mode" "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
+          bash scripts/check-image-vulnerabilities.sh baseline "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
 
       - name: Upload public image audit evidence
         if: always()
@@ -88,3 +94,48 @@ jobs:
             ${{ runner.temp }}/published-image-vulnerabilities.json
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Record validated counts for alert reconciliation
+        id: result
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -er '[.Results[] | .Vulnerabilities[]?] |
+            "high=\(map(select(.Severity == "HIGH")) | length)",
+            "fixable_high=\(map(select(.Severity == "HIGH" and (.FixedVersion // "") != "")) | length)",
+            "critical=\(map(select(.Severity == "CRITICAL")) | length)",
+            "fixable_critical=\(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length)"' \
+            "$RUNNER_TEMP/published-image-vulnerabilities.json" >> "$GITHUB_OUTPUT"
+          echo 'validated=true' >> "$GITHUB_OUTPUT"
+
+      - name: Enforce policy on scheduled or manual main runs
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: bash scripts/check-image-vulnerabilities.sh enforce "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
+
+  reconcile-alert:
+    needs: published-image-audit
+    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.published-image-audit.outputs.validated == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Reconcile one published-image security issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ needs.published-image-audit.outputs.image_ref }}
+          HIGH: ${{ needs.published-image-audit.outputs.high }}
+          FIXABLE_HIGH: ${{ needs.published-image-audit.outputs.fixable_high }}
+          CRITICAL: ${{ needs.published-image-audit.outputs.critical }}
+          FIXABLE_CRITICAL: ${{ needs.published-image-audit.outputs.fixable_critical }}
+        run: bash scripts/reconcile-published-image-alert.sh
