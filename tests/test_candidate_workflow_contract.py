@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 GATE_PATH = ROOT / ".github/workflows/publish-pr-candidate-amd64.yml"
 WORKER_PATH = ROOT / ".github/workflows/publish-pr-candidate-worker-amd64.yml"
@@ -43,21 +45,10 @@ def _assert_absent(block: str, forbidden: tuple[str, ...]) -> None:
 
 def test_candidate_request_gate_trigger_and_privileges_are_locked() -> None:
     gate = _read(GATE_PATH)
-    trigger = _active(_between(gate, "on:\n", "\npermissions:"))
-
-    _assert_contains(trigger, ("issue_comment:\n    types: [created]",))
-    _assert_absent(
-        trigger,
-        (
-            "push:",
-            "pull_request:",
-            "pull_request_target:",
-            "workflow_run:",
-            "workflow_call:",
-            "workflow_dispatch:",
-            "schedule:",
-        ),
-    )
+    # Parse the trigger mapping so audit annotations cannot break the contract.
+    # Exact equality rejects other events, extra activity types, and options.
+    trigger = yaml.safe_load(_between(gate, "on:\n", "\npermissions:"))
+    assert trigger == {"issue_comment": {"types": ["created"]}}
 
     dispatch = _active(_between(gate, "  dispatch:\n", None))
     _assert_contains(
