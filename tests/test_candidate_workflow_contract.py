@@ -92,7 +92,7 @@ def test_candidate_worker_trigger_and_build_boundary_are_locked() -> None:
         ),
     )
 
-    build = _active(_between(worker, "  build:\n", "\n  publish:\n"))
+    build = _active(_between(worker, "  build:\n", "\n  audit:\n"))
     _assert_contains(
         build,
         (
@@ -126,6 +126,12 @@ def test_candidate_publication_and_cleanup_boundaries_are_locked() -> None:
         (
             "cache-mode: none",
             "packages: write",
+            "needs: [build, audit]",
+            "AUDITED_TARGET: ${{ needs.audit.outputs.target }}",
+            "AUDITED_IMAGE_ID: ${{ needs.audit.outputs.image_id }}",
+            '"$digest" != "$AUDITED_TARGET"',
+            '"$local_id" != "$AUDITED_IMAGE_ID"',
+            '"$resolved_id" != "$AUDITED_IMAGE_ID"',
             "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
             "artifact-ids: ${{ needs.build.outputs.artifact_id }}",
             "skip-decompress: true",
@@ -168,7 +174,7 @@ def test_candidate_publication_and_cleanup_boundaries_are_locked() -> None:
     _assert_contains(
         cleanup,
         (
-            "needs: [build, publish]",
+            "needs: [build, audit, publish]",
             "cache-mode: none",
             "actions: write",
             "actions/artifacts/${ARTIFACT_ID}",
@@ -205,7 +211,7 @@ def _exercise_candidate_artifact_guards(worker: str, prefix: str) -> None:
         "Match the verified archive and load the images",
     ):
         hash_steps.extend(_candidate_step_scripts(worker, name))
-    expected_consumers = 2 if prefix == "candidate-images" else 1
+    expected_consumers = 2
     assert len(guards) == len(hash_steps) == expected_consumers
     assert len(cleanup) == 1
 
@@ -343,3 +349,176 @@ docker() {
 
 def test_candidate_artifact_guards_fail_closed() -> None:
     _exercise_candidate_artifact_guards(_read(WORKER_PATH), "candidate-image")
+
+
+def test_candidate_audit_uses_trusted_policy_and_no_write_privilege() -> None:
+    worker = _read(WORKER_PATH)
+    audit = _active(_between(worker, "  audit:\n", "\n  publish:\n"))
+    _assert_contains(
+        audit,
+        (
+            "needs: build",
+            "cache-mode: none",
+            "contents: read",
+            "actions: read",
+            "ref: ${{ github.workflow_sha }}",
+            "persist-credentials: false",
+            "Validate exact same-attempt transfer artifact",
+            "Verify transfer artifact hash and load image",
+            'ref="$image@$digest"',
+            'target="$digest"',
+            'bash scripts/check-image-vulnerabilities.sh enforce "$IMAGE_REF"',
+            "cache: false",
+            "name: reviewed-candidate-image-security-${{ github.run_attempt }}",
+            "TRIVY_IMAGE_SRC: docker",
+            ".Metadata.ImageID == $id",
+            "AUDITED_IMAGE_ID: ${{ steps.target.outputs.image_id }}",
+        ),
+    )
+    _assert_absent(audit, ("packages: write", "actions: write", "docker run ", "docker push "))
+
+
+def test_candidate_audit_resolves_exact_target_or_fails_closed(tmp_path: Path) -> None:
+    script = _candidate_step_scripts(
+        _read(WORKER_PATH), "Resolve the exact image that would be published"
+    )[0]
+    stub = """
+docker() {
+    case "$1 $2" in
+        'buildx imagetools')
+            case "$REGISTRY" in
+                missing) echo 'manifest unknown' >&2; return 1 ;;
+                denied) echo 'authentication required' >&2; return 1 ;;
+                invalid) echo 'not-a-digest' ;;
+                existing) printf '"%s"\\n' "$DIGEST" ;;
+                *) return 91 ;;
+            esac ;;
+        'pull --platform')
+            [[ "$3" == linux/amd64 && "$4" == "$IMAGE@$DIGEST" ]] || return 92 ;;
+        'image inspect')
+            [[ "$3" == "$EXPECTED_REF" && "$4" == --format ]] || return 93
+            case "$5" in
+                '{{.Os}}/{{.Architecture}}') echo "$PLATFORM" ;;
+                *org.opencontainers.image.revision*) echo "$REVISION" ;;
+                *org.opencontainers.image.version*) echo "$VERSION" ;;
+                '{{.Id}}') echo "$IMAGE_ID" ;;
+                *) return 94 ;;
+            esac ;;
+        *) return 95 ;;
+    esac
+}
+"""
+    digest = "sha256:" + "a" * 64
+    image_id = "sha256:" + "b" * 64
+    head = "c" * 40
+    image = "ghcr.io/experience83/news-bulletin-playlist"
+    local = "news-bulletin-playlist:candidate"
+    cases = (
+        ("missing", {}, True),
+        ("existing", {}, True),
+        ("denied", {}, False),
+        ("invalid", {}, False),
+        ("existing", {"REVISION": "d" * 40}, False),
+        ("missing", {"VERSION": "candidate-pr-99"}, False),
+        ("existing", {"PLATFORM": "linux/arm64"}, False),
+        ("missing", {"IMAGE_ID": "invalid"}, False),
+    )
+    for index, (registry, overrides, success) in enumerate(cases):
+        root = tmp_path / str(index)
+        root.mkdir()
+        output = root / "outputs"
+        expected_ref = f"{image}@{digest}" if registry == "existing" else local
+        env = {
+            "PATH": os.environ["PATH"],
+            "GITHUB_REPOSITORY_OWNER": "eXPerience83",
+            "PR_NUMBER": "3",
+            "HEAD_SHA": head,
+            "SHORT_SHA": head[:12],
+            "GITHUB_OUTPUT": str(output),
+            "RUNNER_TEMP": str(root),
+            "REGISTRY": registry,
+            "DIGEST": digest,
+            "IMAGE": image,
+            "EXPECTED_REF": expected_ref,
+            "REVISION": head,
+            "VERSION": "candidate-pr-3",
+            "PLATFORM": "linux/amd64",
+            "IMAGE_ID": image_id,
+            **overrides,
+        }
+        result = subprocess.run(
+            ["bash", "-c", stub + script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert (result.returncode == 0) == success, (registry, overrides, result.stderr)
+        if success:
+            target = digest if registry == "existing" else "new"
+            assert output.read_text() == (
+                f"target={target}\nref={expected_ref}\nimage_id={image_id}\n"
+            )
+        else:
+            assert not output.exists()
+
+
+def test_candidate_audit_report_id_must_match_before_enforcement(tmp_path: Path) -> None:
+    script = _candidate_step_scripts(
+        _read(WORKER_PATH), "Enforce trusted image vulnerability policy"
+    )[0]
+    image_id = "sha256:" + "a" * 64
+    stub = """
+trivy() {
+    printf 'trivy\\n' >> "$TRACE"
+    printf '%s\\n' "$DB_METADATA"
+}
+bash() {
+    [[ "$1" == scripts/check-image-vulnerabilities.sh && "$2" == enforce ]] || return 90
+    [[ "$3" == "$IMAGE_REF" && "$4" == "$RUNNER_TEMP/candidate-audit-vulnerabilities.json" ]] ||
+        return 91
+    printf 'enforce\\n' >> "$TRACE"
+}
+"""
+    metadata = {
+        "Version": "0.70.0",
+        "VulnerabilityDB": {
+            "Version": 2,
+            "UpdatedAt": "2026-12-11T00:00:00Z",
+            "NextUpdate": "2026-12-12T00:00:00Z",
+            "DownloadedAt": "2026-12-11T01:00:00Z",
+        },
+    }
+    cases = (
+        ({"ImageID": image_id}, True),
+        ({"ImageID": "sha256:" + "b" * 64}, False),
+        ({}, False),
+    )
+    for index, (report_metadata, success) in enumerate(cases):
+        root = tmp_path / str(index)
+        root.mkdir()
+        trace = root / "trace"
+        report = root / "candidate-audit-vulnerabilities.json"
+        report.write_text(json.dumps({"Metadata": report_metadata}))
+        env = {
+            "PATH": os.environ["PATH"],
+            "RUNNER_TEMP": str(root),
+            "TRACE": str(trace),
+            "IMAGE_REF": "news-bulletin-playlist:candidate",
+            "AUDITED_IMAGE_ID": image_id,
+            "DB_METADATA": json.dumps(metadata),
+        }
+        result = subprocess.run(
+            ["bash", "-c", stub + script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert (result.returncode == 0) == success, result.stderr
+        if success:
+            assert trace.read_text() == "trivy\nenforce\n"
+        else:
+            assert not trace.exists()
