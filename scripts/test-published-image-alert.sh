@@ -57,6 +57,25 @@ for attempt in 1 3 '' invalid; do
 done
 export SCAN_ATTEMPT=2
 cp "$FIXTURE" "$scratch/original"
+# Malformed pages must never be treated as an empty issue listing.
+export FIXABLE_CRITICAL=1
+for page in '{}' '[{}]' 'null' '' '[{"title":"other","number":0}]' \
+  '[{"title":"other","number":42,"pull_request":false}]'; do
+  printf '%s\n' "$page" > "$FIXTURE"
+  reject
+  [[ ! -e "$TRACE" ]]
+done
+# Every page must be valid; a valid empty page cannot mask a bad one.
+printf '[]\n[{}]\n' > "$FIXTURE"
+reject
+[[ ! -e "$TRACE" ]]
+# A valid paginated result retains the alert from the later page.
+{ printf '[]\n'; cat "$scratch/original"; } > "$FIXTURE"
+run
+[[ "$(cat "$TRACE")" == edit ]]
+rm "$TRACE"
+cp "$scratch/original" "$FIXTURE"
+export FIXABLE_CRITICAL=0
 jq '.[0].user.login="human"' "$scratch/original" > "$FIXTURE"
 reject
 [[ ! -e "$TRACE" ]]

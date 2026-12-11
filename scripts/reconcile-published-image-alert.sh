@@ -31,8 +31,17 @@ body="$scratch/body.md"
 
 # Match the exact title and marker and require the GitHub Actions bot identity.
 # Never alter a human issue or pick between duplicate candidates.
-issues="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" | jq -cs --arg title "$title" '
-  add | map(select(.pull_request == null and .title == $title))
+issues="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" | jq -ecs --arg title "$title" '
+  if length > 0 and all(.[];
+    type == "array" and all(.[];
+      type == "object" and
+      (.title | type == "string" and length > 0) and
+      (.number | type == "number" and . > 0 and . == floor) and
+      (.pull_request | . == null or type == "object")
+    )
+  ) then add | map(select(.pull_request == null and .title == $title))
+  else error("Invalid issue listing")
+  end
 ')"
 count="$(jq -er 'length' <<<"$issues")"
 if (( count > 1 )); then
