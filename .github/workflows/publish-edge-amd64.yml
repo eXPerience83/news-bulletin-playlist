@@ -122,6 +122,41 @@ jobs:
           docker stop news-bulletin-playlist-edge 2>/dev/null || true
           docker volume rm news-bulletin-edge-data 2>/dev/null || true
 
+      - name: Scan the exact tested edge image for OS and Python vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: news-bulletin-playlist:edge-candidate
+          format: json
+          output: ${{ runner.temp }}/publication-vulnerabilities.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          list-all-pkgs: true
+          exit-code: "0"
+          cache: false
+
+      - name: Enforce fixable-critical image vulnerability policy before registry login
+        shell: bash
+        run: |
+          set -euo pipefail
+          trivy --version > "$RUNNER_TEMP/publication-trivy-version.txt"
+          docker image inspect news-bulletin-playlist:edge-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
+          git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json"
+
+      - name: Upload publication vulnerability evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: edge-image-security
+          path: |
+            ${{ runner.temp }}/publication-vulnerabilities.json
+            ${{ runner.temp }}/publication-trivy-version.txt
+            ${{ runner.temp }}/publication-image-id.txt
+            ${{ runner.temp }}/publication-source-revision.txt
+          if-no-files-found: warn
+          retention-days: 7
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR

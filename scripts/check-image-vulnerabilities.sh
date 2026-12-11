@@ -28,10 +28,11 @@ jq -e --arg image "$image" '
 
 counts="$(jq -c '[.Results[] | .Vulnerabilities[]?] | {
   high: (map(select(.Severity == "HIGH")) | length),
+  fixable_high: (map(select(.Severity == "HIGH" and (.FixedVersion // "") != "")) | length),
   critical: (map(select(.Severity == "CRITICAL")) | length),
   fixable_critical: (map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length)
 }' "$report")"
-summary="$(jq -r '"High: \(.high); critical: \(.critical); fixable critical: \(.fixable_critical)"' <<<"$counts")"
+summary="$(jq -r '"High: \(.high); fixable high: \(.fixable_high); critical: \(.critical); fixable critical: \(.fixable_critical)"' <<<"$counts")"
 printf '%s\n' "$summary"
 if [[ -v GITHUB_STEP_SUMMARY && -n "$GITHUB_STEP_SUMMARY" ]]; then
   printf '### Image vulnerability audit (%s)\n\n%s\n' "$mode" "$summary" >> "$GITHUB_STEP_SUMMARY"

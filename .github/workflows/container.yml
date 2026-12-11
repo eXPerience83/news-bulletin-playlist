@@ -13,6 +13,7 @@ on:
       - "pyproject.toml"
       - ".github/workflows/container.yml"
       - "scripts/verify-v11-container-cutover.sh"
+      - "scripts/check-image-vulnerabilities.sh"
 
 permissions:
   contents: read
@@ -106,7 +107,7 @@ jobs:
           docker image inspect news-bulletin-playlist:ci --format '{{.Id}}' > "$RUNNER_TEMP/news-candidate-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/news-candidate-source-revision.txt"
           trivy --version > "$RUNNER_TEMP/news-candidate-trivy-version.txt"
-          bash scripts/check-image-vulnerabilities.sh baseline news-bulletin-playlist:ci "$report"
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:ci "$report"
 
       - name: Upload candidate security evidence
         if: always()
