@@ -47,7 +47,9 @@ jobs:
           "$GOBIN/actionlint" -shellcheck= -pyflakes=
 
       - name: Test image audit coverage and failure policy
-        run: bash scripts/test-image-vulnerability-audit.sh
+        run: |
+          bash scripts/test-image-vulnerability-audit.sh
+          bash scripts/test-published-image-alert.sh
 
   zizmor:
     runs-on: ubuntu-latest

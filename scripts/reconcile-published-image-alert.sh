@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Called only by the trusted main scheduled/manual rescan reconciliation job.
+set -euo pipefail
+umask 077
+# Partial reruns can retain outputs from a previous audit attempt.
+if [[ ! "${SCAN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ || "$SCAN_ATTEMPT" != "${GITHUB_RUN_ATTEMPT:-}" ]]; then
+  echo "ERROR: audit counts are not from this run attempt; re-run all jobs for fresh evidence." >&2
+  exit 1
+fi
+: "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$IMAGE_REF" "$HIGH" "$FIXABLE_HIGH" "$CRITICAL" "$FIXABLE_CRITICAL"
+[[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+[[ "$IMAGE_REF" =~ ^ghcr\.io/experience83/news-bulletin-playlist@sha256:[a-f0-9]{64}$ ]]
+for count in "$HIGH" "$FIXABLE_HIGH" "$CRITICAL" "$FIXABLE_CRITICAL"; do
+  [[ "$count" =~ ^(0|[1-9][0-9]{0,8})$ ]] || exit 1
+done
+(( FIXABLE_HIGH <= HIGH && FIXABLE_CRITICAL <= CRITICAL ))
+title='[security] published image vulnerability alert'
+marker='<!-- news-bulletin-playlist-periodic-rescan-alert -->'
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+body="$scratch/body.md"
+{
+  printf '%s\n\n' "$marker"
+  printf 'Weekly published Edge AMD64 security rescan.\n\n'
+  printf -- '- Exact image: %s\n' "$IMAGE_REF"
+  printf -- '- High: %s (%s fixable)\n' "$HIGH" "$FIXABLE_HIGH"
+  printf -- '- Critical: %s (%s fixable)\n' "$CRITICAL" "$FIXABLE_CRITICAL"
+  printf -- '- Scan and evidence: https://github.com/%s/actions/runs/%s/attempts/%s\n\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$SCAN_ATTEMPT"
+  printf 'The alert opens for fixable CRITICAL findings only. Counts are findings, not necessarily distinct CVEs. A failed or incomplete scan cannot close the alert.\n'
+} > "$body"
+
+# Match the exact title and marker and require the GitHub Actions bot identity.
+# Never alter a human issue or pick between duplicate candidates.
+issues="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" | jq -ecs --arg title "$title" '
+  if length > 0 and all(.[];
+    type == "array" and all(.[];
+      type == "object" and
+      (.title | type == "string" and length > 0) and
+      (.number | type == "number" and . > 0 and . == floor) and
+      (.pull_request | . == null or type == "object")
+    )
+  ) then add | map(select(.pull_request == null and .title == $title))
+  else error("Invalid issue listing")
+  end
+')"
+count="$(jq -er 'length' <<<"$issues")"
+if (( count > 1 )); then
+  echo 'ERROR: ambiguous duplicate published-image alert' >&2
+  exit 1
+fi
+number=""
+state=""
+if (( count == 1 )); then
+  jq -e --arg marker "$marker" '.[0] | .user.login == "github-actions[bot]" and ((.body // "") | contains($marker))' <<<"$issues" >/dev/null
+  number="$(jq -er '.[0].number' <<<"$issues")"
+  state="$(jq -er '.[0].state' <<<"$issues")"
+  [[ "$number" =~ ^[1-9][0-9]*$ && ( "$state" == open || "$state" == closed ) ]]
+fi
+if (( FIXABLE_CRITICAL > 0 )); then
+  if [[ -z "$number" ]]; then
+    gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
+  else
+    gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+    if [[ "$state" == closed ]]; then
+      gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
+    fi
+  fi
+elif [[ "$state" == open ]]; then
+  gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+  gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed
+else
+  echo 'No open actionable vulnerability alert; nothing to change.'
+fi
