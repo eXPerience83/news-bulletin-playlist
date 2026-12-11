@@ -21,7 +21,7 @@ def pair(name: object, version: object) -> tuple[str, str]:
 
 def inventory(items: list[tuple[str, str]]) -> set[tuple[str, str]]:
     names = {name for name, _ in items}
-    if not REQUIRED <= names or PROJECT in names or len(names) != len(items):
+    if not names >= REQUIRED or PROJECT in names or len(names) != len(items):
         raise ValueError("Missing or duplicate package inventory")
     return set(items)
 
@@ -36,9 +36,7 @@ def snapshot() -> None:
 
 
 def report(requirements: Path, scan: Path) -> None:
-    expected = inventory(
-        [pair(*line.split("==")) for line in requirements.read_text().splitlines()]
-    )
+    expected = inventory([pair(*line.split("==")) for line in requirements.read_text().splitlines()])
     payload = json.loads(scan.read_text())
     results = payload["Results"]
     if not isinstance(payload["SchemaVersion"], int) or len(results) != 1:
