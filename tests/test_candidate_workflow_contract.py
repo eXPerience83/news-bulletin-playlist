@@ -462,3 +462,63 @@ docker() {
             )
         else:
             assert not output.exists()
+
+
+def test_candidate_audit_report_id_must_match_before_enforcement(tmp_path: Path) -> None:
+    script = _candidate_step_scripts(
+        _read(WORKER_PATH), "Enforce trusted image vulnerability policy"
+    )[0]
+    image_id = "sha256:" + "a" * 64
+    stub = """
+trivy() {
+    printf 'trivy\\n' >> "$TRACE"
+    printf '%s\\n' "$DB_METADATA"
+}
+bash() {
+    [[ "$1" == scripts/check-image-vulnerabilities.sh && "$2" == enforce ]] || return 90
+    [[ "$3" == "$IMAGE_REF" && "$4" == "$RUNNER_TEMP/candidate-audit-vulnerabilities.json" ]] ||
+        return 91
+    printf 'enforce\\n' >> "$TRACE"
+}
+"""
+    metadata = {
+        "Version": "0.70.0",
+        "VulnerabilityDB": {
+            "Version": 2,
+            "UpdatedAt": "2026-12-11T00:00:00Z",
+            "NextUpdate": "2026-12-12T00:00:00Z",
+            "DownloadedAt": "2026-12-11T01:00:00Z",
+        },
+    }
+    cases = (
+        ({"ImageID": image_id}, True),
+        ({"ImageID": "sha256:" + "b" * 64}, False),
+        ({}, False),
+    )
+    for index, (report_metadata, success) in enumerate(cases):
+        root = tmp_path / str(index)
+        root.mkdir()
+        trace = root / "trace"
+        report = root / "candidate-audit-vulnerabilities.json"
+        report.write_text(json.dumps({"Metadata": report_metadata}))
+        env = {
+            "PATH": os.environ["PATH"],
+            "RUNNER_TEMP": str(root),
+            "TRACE": str(trace),
+            "IMAGE_REF": "news-bulletin-playlist:candidate",
+            "AUDITED_IMAGE_ID": image_id,
+            "DB_METADATA": json.dumps(metadata),
+        }
+        result = subprocess.run(
+            ["bash", "-c", stub + script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert (result.returncode == 0) == success, result.stderr
+        if success:
+            assert trace.read_text() == "trivy\nenforce\n"
+        else:
+            assert not trace.exists()
