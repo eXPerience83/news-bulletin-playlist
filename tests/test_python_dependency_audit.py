@@ -47,6 +47,17 @@ def test_snapshot_and_report_coverage(tmp_path: Path) -> None:
     command = [sys.executable, str(SCRIPT), "report", str(requirements), str(report)]
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     assert "CRITICAL: 1 (1 fixable)" in result.stdout
+    findings = payload["Results"][0]["Vulnerabilities"]
+    for malformed in ({}, "", False, 0):
+        payload["Results"][0]["Vulnerabilities"] = malformed
+        report.write_text(json.dumps(payload))
+        assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    for clean in (None, []):
+        payload["Results"][0]["Vulnerabilities"] = clean
+        report.write_text(json.dumps(payload))
+        result = subprocess.run(command, capture_output=True, text=True, check=True)
+        assert "CRITICAL: 0 (0 fixable)" in result.stdout
+    payload["Results"][0]["Vulnerabilities"] = findings
     payload["Results"][0]["Packages"].pop()
     report.write_text(json.dumps(payload))
     assert subprocess.run(command, capture_output=True, check=False).returncode != 0

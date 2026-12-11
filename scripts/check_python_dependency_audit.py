@@ -49,7 +49,11 @@ def report(requirements: Path, scan: Path) -> None:
     if expected != actual:
         raise ValueError("Trivy package/version coverage differs from the CI environment")
 
-    findings = result.get("Vulnerabilities") or []
+    findings = result.get("Vulnerabilities")
+    if findings is None:
+        findings = []
+    if not isinstance(findings, list):
+        raise ValueError("Invalid vulnerability findings")
     counts = {"HIGH": 0, "CRITICAL": 0}
     fixable = {"HIGH": 0, "CRITICAL": 0}
     for finding in findings:
