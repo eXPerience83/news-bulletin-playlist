@@ -5,6 +5,9 @@ on:
     branches: [main]
   # This job is a required branch-ruleset check; never path-filter it.
   pull_request: {}
+  schedule:
+    - cron: '41 5 * * 3'
+  workflow_dispatch: {}
 
 permissions:
   contents: read
@@ -30,3 +33,54 @@ jobs:
       - run: ruff format --check .
       - run: mypy src
       - run: pytest
+
+      - name: Snapshot the Python environment used by CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/python-audit"
+          python -m pip list --format=json | python scripts/check_python_dependency_audit.py snapshot \
+            > "$RUNNER_TEMP/python-audit/requirements.txt"
+          git rev-parse HEAD > "$RUNNER_TEMP/python-audit-source.txt"
+
+      - name: Audit exact installed CI dependencies
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ runner.temp }}/python-audit
+          format: json
+          output: ${{ runner.temp }}/python-audit-report.json
+          scanners: vuln
+          vuln-type: library
+          list-all-pkgs: true
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+
+      - name: Verify dependency coverage and record database metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/python-audit-trivy.json"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/python-audit-trivy.json" >/dev/null
+          python scripts/check_python_dependency_audit.py report \
+            "$RUNNER_TEMP/python-audit/requirements.txt" "$RUNNER_TEMP/python-audit-report.json" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Python dependency audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: python-dependency-audit
+          path: |
+            ${{ runner.temp }}/python-audit/requirements.txt
+            ${{ runner.temp }}/python-audit-source.txt
+            ${{ runner.temp }}/python-audit-report.json
+            ${{ runner.temp }}/python-audit-trivy.json
+          if-no-files-found: warn
+          retention-days: 7
