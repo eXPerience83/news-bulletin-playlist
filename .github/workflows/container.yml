@@ -80,6 +80,7 @@ jobs:
           format: spdx-json
           output: ${{ runner.temp }}/news-candidate.spdx.json
           cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Audit OS and installed Python libraries in the exact candidate
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -93,6 +94,7 @@ jobs:
           list-all-pkgs: true
           exit-code: "0"
           cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
           skip-setup-trivy: true
 
       - name: Verify and summarize image audit evidence
@@ -106,7 +108,12 @@ jobs:
               index("babel") != null and index("pillow") != null)' "$sbom" >/dev/null
           docker image inspect news-bulletin-playlist:ci --format '{{.Id}}' > "$RUNNER_TEMP/news-candidate-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/news-candidate-source-revision.txt"
-          trivy --version > "$RUNNER_TEMP/news-candidate-trivy-version.txt"
+          trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/news-candidate-trivy-version.json"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/news-candidate-trivy-version.json" >/dev/null
           bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:ci "$report"
 
       - name: Upload candidate security evidence
@@ -119,7 +126,7 @@ jobs:
             ${{ runner.temp }}/news-candidate-vulnerabilities.json
             ${{ runner.temp }}/news-candidate-image-id.txt
             ${{ runner.temp }}/news-candidate-source-revision.txt
-            ${{ runner.temp }}/news-candidate-trivy-version.txt
+            ${{ runner.temp }}/news-candidate-trivy-version.json
           if-no-files-found: warn
           retention-days: 7
 

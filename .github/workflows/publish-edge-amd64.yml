@@ -134,12 +134,18 @@ jobs:
           list-all-pkgs: true
           exit-code: "0"
           cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Enforce fixable-critical image vulnerability policy before registry login
         shell: bash
         run: |
           set -euo pipefail
-          trivy --version > "$RUNNER_TEMP/publication-trivy-version.txt"
+          trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/publication-trivy-version.json"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/publication-trivy-version.json" >/dev/null
           docker image inspect news-bulletin-playlist:edge-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
           bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json"
@@ -151,7 +157,7 @@ jobs:
           name: edge-image-security
           path: |
             ${{ runner.temp }}/publication-vulnerabilities.json
-            ${{ runner.temp }}/publication-trivy-version.txt
+            ${{ runner.temp }}/publication-trivy-version.json
             ${{ runner.temp }}/publication-image-id.txt
             ${{ runner.temp }}/publication-source-revision.txt
           if-no-files-found: warn

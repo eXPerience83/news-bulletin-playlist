@@ -57,6 +57,7 @@ jobs:
           list-all-pkgs: true
           exit-code: "0"
           cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Check coverage and report actionable vulnerabilities
         shell: bash
@@ -65,7 +66,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          trivy --version > "$RUNNER_TEMP/published-trivy-version.txt"
+          trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/published-trivy-version.json"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/published-trivy-version.json" >/dev/null
           mode=enforce
           if [[ "$EVENT_NAME" == pull_request ]]; then mode=baseline; fi
           bash scripts/check-image-vulnerabilities.sh "$mode" "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
@@ -78,7 +84,7 @@ jobs:
           path: |
             ${{ runner.temp }}/published-image-ref.txt
             ${{ runner.temp }}/published-image-id.txt
-            ${{ runner.temp }}/published-trivy-version.txt
+            ${{ runner.temp }}/published-trivy-version.json
             ${{ runner.temp }}/published-image-vulnerabilities.json
           if-no-files-found: warn
           retention-days: 7
