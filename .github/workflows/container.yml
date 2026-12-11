@@ -13,6 +13,7 @@ on:
       - "pyproject.toml"
       - ".github/workflows/container.yml"
       - "scripts/verify-v11-container-cutover.sh"
+      - "scripts/check-image-vulnerabilities.sh"
 
 permissions:
   contents: read
@@ -71,6 +72,63 @@ jobs:
 
       - name: Build container image
         run: docker build --platform linux/amd64 --tag news-bulletin-playlist:ci .
+
+      - name: Generate exact candidate SPDX SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: news-bulletin-playlist:ci
+          format: spdx-json
+          output: ${{ runner.temp }}/news-candidate.spdx.json
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+
+      - name: Audit OS and installed Python libraries in the exact candidate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: news-bulletin-playlist:ci
+          format: json
+          output: ${{ runner.temp }}/news-candidate-vulnerabilities.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          list-all-pkgs: true
+          exit-code: "0"
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+          skip-setup-trivy: true
+
+      - name: Verify and summarize image audit evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          sbom="$RUNNER_TEMP/news-candidate.spdx.json"
+          report="$RUNNER_TEMP/news-candidate-vulnerabilities.json"
+          jq -e '(.spdxVersion | startswith("SPDX-")) and
+            ([.packages[]?.name | ascii_downcase] |
+              index("babel") != null and index("pillow") != null)' "$sbom" >/dev/null
+          docker image inspect news-bulletin-playlist:ci --format '{{.Id}}' > "$RUNNER_TEMP/news-candidate-image-id.txt"
+          git rev-parse HEAD > "$RUNNER_TEMP/news-candidate-source-revision.txt"
+          trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/news-candidate-trivy-version.json"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/news-candidate-trivy-version.json" >/dev/null
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:ci "$report"
+
+      - name: Upload candidate security evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: candidate-image-security
+          path: |
+            ${{ runner.temp }}/news-candidate.spdx.json
+            ${{ runner.temp }}/news-candidate-vulnerabilities.json
+            ${{ runner.temp }}/news-candidate-image-id.txt
+            ${{ runner.temp }}/news-candidate-source-revision.txt
+            ${{ runner.temp }}/news-candidate-trivy-version.json
+          if-no-files-found: warn
+          retention-days: 7
 
       # Record the exact already-built candidate; no second image build or source download.
       - name: Collect exact Debian source identities

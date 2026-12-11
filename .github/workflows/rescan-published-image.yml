@@ -1,0 +1,90 @@
+name: Rescan published AMD64 image
+
+on:
+  schedule:
+    - cron: "53 5 * * 2"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/rescan-published-image.yml'
+      - 'scripts/check-image-vulnerabilities.sh'
+      - 'scripts/test-image-vulnerability-audit.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-rescan-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  published-image-audit:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout audit scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve and pull immutable public edge digest
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=ghcr.io/experience83/news-bulletin-playlist
+          digest="$(docker buildx imagetools inspect "$image:edge-amd64" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          ref="$image@$digest"
+          docker pull --platform linux/amd64 "$ref"
+          test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$ref" > "$RUNNER_TEMP/published-image-ref.txt"
+          docker image inspect "$ref" --format '{{.Id}}' > "$RUNNER_TEMP/published-image-id.txt"
+          printf 'Auditing published digest: %s\n' "$ref"
+
+      - name: Audit the exact published image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.image.outputs.ref }}
+          format: json
+          output: ${{ runner.temp }}/published-image-vulnerabilities.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          list-all-pkgs: true
+          exit-code: "0"
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+
+      - name: Check coverage and report actionable vulnerabilities
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/published-trivy-version.json"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/published-trivy-version.json" >/dev/null
+          mode=enforce
+          if [[ "$EVENT_NAME" == pull_request ]]; then mode=baseline; fi
+          bash scripts/check-image-vulnerabilities.sh "$mode" "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
+
+      - name: Upload public image audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: published-image-security
+          path: |
+            ${{ runner.temp }}/published-image-ref.txt
+            ${{ runner.temp }}/published-image-id.txt
+            ${{ runner.temp }}/published-trivy-version.json
+            ${{ runner.temp }}/published-image-vulnerabilities.json
+          if-no-files-found: warn
+          retention-days: 7

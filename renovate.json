@@ -62,5 +62,19 @@
       ],
       "groupName": null
     }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the explicit actionlint CLI release in Workflow Security",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/workflow-security\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=github-releases depName=rhysd/actionlint\\s*\\n\\s*ACTIONLINT_VERSION: \"(?<currentValue>v[0-9.]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "rhysd/actionlint"
+    }
   ]
 }
