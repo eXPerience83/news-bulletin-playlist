@@ -36,7 +36,8 @@ def snapshot() -> None:
 
 
 def report(requirements: Path, scan: Path) -> None:
-    expected = inventory([pair(*line.split("==")) for line in requirements.read_text().splitlines()])
+    lines = requirements.read_text().splitlines()
+    expected = inventory([pair(*line.split("==")) for line in lines])
     payload = json.loads(scan.read_text())
     results = payload["Results"]
     if not isinstance(payload["SchemaVersion"], int) or len(results) != 1:
