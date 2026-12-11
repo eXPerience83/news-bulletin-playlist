@@ -181,4 +181,6 @@ def test_stable_vulnerability_gate_precedes_registry_login() -> None:
     assert config["cache"] == "false"
     assert steps[gate].get("env") == {"POLICY_SHA": "${{ github.workflow_sha }}"}
     script = str(steps[gate]["run"])
-    _assert_contains(script, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"', "enforce")
+    _assert_contains(
+        script, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"', "enforce"
+    )
