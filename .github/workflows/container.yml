@@ -72,6 +72,63 @@ jobs:
       - name: Build container image
         run: docker build --platform linux/amd64 --tag news-bulletin-playlist:ci .
 
+      - name: Generate exact candidate SPDX SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: news-bulletin-playlist:ci
+          format: spdx-json
+          output: ${{ runner.temp }}/news-candidate.spdx.json
+          cache: false
+
+      - name: Audit OS and installed Python libraries in the exact candidate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: news-bulletin-playlist:ci
+          format: json
+          output: ${{ runner.temp }}/news-candidate-vulnerabilities.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          cache: false
+          skip-setup-trivy: true
+
+      - name: Verify and summarize image audit evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          sbom="$RUNNER_TEMP/news-candidate.spdx.json"
+          report="$RUNNER_TEMP/news-candidate-vulnerabilities.json"
+          jq -e '(.spdxVersion | startswith("SPDX-")) and
+            ([.packages[]?.name | ascii_downcase] |
+              index("babel") != null and index("pillow") != null)' "$sbom" >/dev/null
+          jq -e '(.SchemaVersion | type == "number") and
+            (.Results | type == "array") and
+            any(.Results[]; .Class == "os-pkgs") and
+            any(.Results[]; .Class == "lang-pkgs" and .Type == "python-pkg")' "$report" >/dev/null
+          docker image inspect news-bulletin-playlist:ci --format '{{.Id}}' > "$RUNNER_TEMP/news-candidate-image-id.txt"
+          git rev-parse HEAD > "$RUNNER_TEMP/news-candidate-source-revision.txt"
+          trivy --version > "$RUNNER_TEMP/news-candidate-trivy-version.txt"
+          {
+            echo '### Candidate image audit (baseline, not a vulnerability gate yet)'
+            jq -r '[.Results[]?.Vulnerabilities[]?] |
+              "High: \(map(select(.Severity == \"HIGH\")) | length); critical: \(map(select(.Severity == \"CRITICAL\")) | length); fixable critical: \(map(select(.Severity == \"CRITICAL\" and (.FixedVersion // \"\") != \"\")) | length)"' "$report"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload candidate security evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: candidate-image-security
+          path: |
+            ${{ runner.temp }}/news-candidate.spdx.json
+            ${{ runner.temp }}/news-candidate-vulnerabilities.json
+            ${{ runner.temp }}/news-candidate-image-id.txt
+            ${{ runner.temp }}/news-candidate-source-revision.txt
+            ${{ runner.temp }}/news-candidate-trivy-version.txt
+          if-no-files-found: warn
+          retention-days: 7
+
       # Record the exact already-built candidate; no second image build or source download.
       - name: Collect exact Debian source identities
         run: |
