@@ -103,18 +103,10 @@ jobs:
           jq -e '(.spdxVersion | startswith("SPDX-")) and
             ([.packages[]?.name | ascii_downcase] |
               index("babel") != null and index("pillow") != null)' "$sbom" >/dev/null
-          jq -e '(.SchemaVersion | type == "number") and
-            (.Results | type == "array") and
-            any(.Results[]; .Class == "os-pkgs") and
-            any(.Results[]; .Class == "lang-pkgs" and .Type == "python-pkg")' "$report" >/dev/null
           docker image inspect news-bulletin-playlist:ci --format '{{.Id}}' > "$RUNNER_TEMP/news-candidate-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/news-candidate-source-revision.txt"
           trivy --version > "$RUNNER_TEMP/news-candidate-trivy-version.txt"
-          {
-            echo '### Candidate image audit (baseline, not a vulnerability gate yet)'
-            jq -r '[.Results[]?.Vulnerabilities[]?] |
-              "High: \(map(select(.Severity == "HIGH")) | length); critical: \(map(select(.Severity == "CRITICAL")) | length); fixable critical: \(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length)"' "$report"
-          } >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/check-image-vulnerabilities.sh baseline news-bulletin-playlist:ci "$report"
 
       - name: Upload candidate security evidence
         if: always()

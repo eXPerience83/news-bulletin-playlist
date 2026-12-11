@@ -1,0 +1,10 @@
+# Temporary compatibility for GitHub's documented cache-mode syntax.
+# actionlint v1.7.12 does not know this key. Remove these exact exceptions
+# when its parser supports it; never remove cache isolation to appease a linter.
+paths:
+  .github/workflows/publish-pr-candidate-amd64.yml:
+    ignore:
+      - '^unexpected key "cache-mode" for "job" section\.'
+  .github/workflows/publish-pr-candidate-worker-amd64.yml:
+    ignore:
+      - '^unexpected key "cache-mode" for "(workflow|job)" section\.'

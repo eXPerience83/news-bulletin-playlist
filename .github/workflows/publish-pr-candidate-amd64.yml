@@ -1,7 +1,9 @@
 name: Request reviewed PR candidate AMD64
 
 on:
-  issue_comment:
+  # Owner-only exact-SHA command; no checkout, cache, or PR code execution here.
+  # The worker independently verifies authorization and isolates build/publication.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 
 permissions:

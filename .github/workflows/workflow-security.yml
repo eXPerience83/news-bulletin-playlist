@@ -46,6 +46,9 @@ jobs:
           # Standalone shell/Python script lint is outside this initial workflow baseline.
           "$GOBIN/actionlint" -shellcheck= -pyflakes=
 
+      - name: Test image audit coverage and failure policy
+        run: bash scripts/test-image-vulnerability-audit.sh
+
   zizmor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
