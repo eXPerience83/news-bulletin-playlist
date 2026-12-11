@@ -370,6 +370,9 @@ def test_candidate_audit_uses_trusted_policy_and_no_write_privilege() -> None:
             'bash scripts/check-image-vulnerabilities.sh enforce "$IMAGE_REF"',
             "cache: false",
             "name: reviewed-candidate-image-security-${{ github.run_attempt }}",
+            "TRIVY_IMAGE_SRC: docker",
+            '.Metadata.ImageID == $id',
+            "AUDITED_IMAGE_ID: ${{ steps.target.outputs.image_id }}",
         ),
     )
     _assert_absent(audit, ("packages: write", "actions: write", "docker run ", "docker push "))

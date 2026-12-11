@@ -311,6 +311,8 @@ jobs:
 
       - name: Scan exact candidate or immutable retry digest
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
         with:
           image-ref: ${{ steps.target.outputs.ref }}
           format: json
@@ -327,8 +329,11 @@ jobs:
         shell: bash
         env:
           IMAGE_REF: ${{ steps.target.outputs.ref }}
+          AUDITED_IMAGE_ID: ${{ steps.target.outputs.image_id }}
         run: |
           set -euo pipefail
+          jq -e --arg id "$AUDITED_IMAGE_ID" '.Metadata.ImageID == $id' \
+            "$RUNNER_TEMP/candidate-audit-vulnerabilities.json" >/dev/null
           trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/candidate-audit-trivy-version.json"
           jq -e '(.Version | type == "string" and length > 0) and
             (.VulnerabilityDB.Version | type == "number" and . > 0) and
