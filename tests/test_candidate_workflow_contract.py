@@ -92,7 +92,7 @@ def test_candidate_worker_trigger_and_build_boundary_are_locked() -> None:
         ),
     )
 
-    build = _active(_between(worker, "  build:\n", "\n  publish:\n"))
+    build = _active(_between(worker, "  build:\n", "\n  audit:\n"))
     _assert_contains(
         build,
         (
@@ -126,6 +126,12 @@ def test_candidate_publication_and_cleanup_boundaries_are_locked() -> None:
         (
             "cache-mode: none",
             "packages: write",
+            "needs: [build, audit]",
+            "AUDITED_TARGET: ${{ needs.audit.outputs.target }}",
+            "AUDITED_IMAGE_ID: ${{ needs.audit.outputs.image_id }}",
+            '"$digest" != "$AUDITED_TARGET"',
+            '"$local_id" != "$AUDITED_IMAGE_ID"',
+            '"$resolved_id" != "$AUDITED_IMAGE_ID"',
             "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
             "artifact-ids: ${{ needs.build.outputs.artifact_id }}",
             "skip-decompress: true",
@@ -168,7 +174,7 @@ def test_candidate_publication_and_cleanup_boundaries_are_locked() -> None:
     _assert_contains(
         cleanup,
         (
-            "needs: [build, publish]",
+            "needs: [build, audit, publish]",
             "cache-mode: none",
             "actions: write",
             "actions/artifacts/${ARTIFACT_ID}",
@@ -205,7 +211,7 @@ def _exercise_candidate_artifact_guards(worker: str, prefix: str) -> None:
         "Match the verified archive and load the images",
     ):
         hash_steps.extend(_candidate_step_scripts(worker, name))
-    expected_consumers = 2 if prefix == "candidate-images" else 1
+    expected_consumers = 2
     assert len(guards) == len(hash_steps) == expected_consumers
     assert len(cleanup) == 1
 
@@ -343,3 +349,26 @@ docker() {
 
 def test_candidate_artifact_guards_fail_closed() -> None:
     _exercise_candidate_artifact_guards(_read(WORKER_PATH), "candidate-image")
+
+
+def test_candidate_audit_uses_trusted_policy_and_no_write_privilege() -> None:
+    worker = _read(WORKER_PATH)
+    audit = _active(_between(worker, "  audit:\n", "\n  publish:\n"))
+    _assert_contains(
+        audit,
+        (
+            "needs: build",
+            "cache-mode: none",
+            "contents: read",
+            "actions: read",
+            "ref: ${{ github.workflow_sha }}",
+            "persist-credentials: false",
+            "Validate exact same-attempt transfer artifact",
+            "Verify transfer artifact hash and load image",
+            'ref="$image@$digest"',
+            'target="$digest"',
+            'bash scripts/check-image-vulnerabilities.sh enforce "$IMAGE_REF"',
+            "cache: false",
+        ),
+    )
+    _assert_absent(audit, ("packages: write", "actions: write", "docker run ", "docker push "))
