@@ -89,6 +89,7 @@ jobs:
           scanners: vuln
           vuln-type: os,library
           severity: HIGH,CRITICAL
+          list-all-pkgs: true
           exit-code: "0"
           cache: false
           skip-setup-trivy: true
@@ -112,7 +113,7 @@ jobs:
           {
             echo '### Candidate image audit (baseline, not a vulnerability gate yet)'
             jq -r '[.Results[]?.Vulnerabilities[]?] |
-              "High: \(map(select(.Severity == \"HIGH\")) | length); critical: \(map(select(.Severity == \"CRITICAL\")) | length); fixable critical: \(map(select(.Severity == \"CRITICAL\" and (.FixedVersion // \"\") != \"\")) | length)"' "$report"
+              "High: \(map(select(.Severity == "HIGH")) | length); critical: \(map(select(.Severity == "CRITICAL")) | length); fixable critical: \(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length)"' "$report"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload candidate security evidence
