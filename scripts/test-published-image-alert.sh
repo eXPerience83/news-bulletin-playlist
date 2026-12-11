@@ -47,22 +47,7 @@ run
 jq '.[0].state="open"' "$FIXTURE" > "$scratch/open"
 mv "$scratch/open" "$FIXTURE"
 run
-[[ "$(cat "$TRACE")" == cp "$FIXTURE" "$scratch/original"
-jq '.[0].user.login="human"' "$scratch/original" > "$FIXTURE"
-reject
-[[ ! -e "$TRACE" ]]
-jq '. + .' "$scratch/original" > "$FIXTURE"
-reject
-[[ ! -e "$TRACE" ]]
-cp "$scratch/original" "$FIXTURE"
-export FIXABLE_CRITICAL=2
-reject
-[[ ! -e "$TRACE" ]]
-export FIXABLE_CRITICAL=1 IMAGE_REF=invalid
-reject
-[[ ! -e "$TRACE" ]]
-echo 'Published-image alert fixtures passed.'
-edit\nclose' ]]
+[[ "$(cat "$TRACE")" == $'edit\nclose' ]]
 rm "$TRACE" "$API_TRACE"
 # Old clean counts cannot close an alert during a partial rerun.
 for attempt in 1 3 '' invalid; do
