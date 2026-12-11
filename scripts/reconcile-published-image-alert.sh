@@ -2,6 +2,11 @@
 # Called only by the trusted main scheduled/manual rescan reconciliation job.
 set -euo pipefail
 umask 077
+# Partial reruns can retain outputs from a previous audit attempt.
+if [[ ! "${SCAN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ || "$SCAN_ATTEMPT" != "${GITHUB_RUN_ATTEMPT:-}" ]]; then
+  echo "ERROR: audit counts are not from this run attempt; re-run all jobs for fresh evidence." >&2
+  exit 1
+fi
 : "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$IMAGE_REF" "$HIGH" "$FIXABLE_HIGH" "$CRITICAL" "$FIXABLE_CRITICAL"
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
 [[ "$IMAGE_REF" =~ ^ghcr\.io/experience83/news-bulletin-playlist@sha256:[a-f0-9]{64}$ ]]
@@ -20,7 +25,7 @@ body="$scratch/body.md"
   printf -- '- Exact image: %s\n' "$IMAGE_REF"
   printf -- '- High: %s (%s fixable)\n' "$HIGH" "$FIXABLE_HIGH"
   printf -- '- Critical: %s (%s fixable)\n' "$CRITICAL" "$FIXABLE_CRITICAL"
-  printf -- '- Scan and evidence: https://github.com/%s/actions/runs/%s\n\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+  printf -- '- Scan and evidence: https://github.com/%s/actions/runs/%s/attempts/%s\n\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$SCAN_ATTEMPT"
   printf 'The alert opens for fixable CRITICAL findings only. Counts are findings, not necessarily distinct CVEs. A failed or incomplete scan cannot close the alert.\n'
 } > "$body"
 

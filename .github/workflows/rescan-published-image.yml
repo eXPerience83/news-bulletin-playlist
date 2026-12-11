@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       validated: ${{ steps.result.outputs.validated }}
+      scan_attempt: ${{ steps.result.outputs.scan_attempt }}
       image_ref: ${{ steps.image.outputs.ref }}
       fixable_critical: ${{ steps.result.outputs.fixable_critical }}
       critical: ${{ steps.result.outputs.critical }}
@@ -106,6 +107,8 @@ jobs:
             "critical=\(map(select(.Severity == "CRITICAL")) | length)",
             "fixable_critical=\(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length)"' \
             "$RUNNER_TEMP/published-image-vulnerabilities.json" >> "$GITHUB_OUTPUT"
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          printf 'scan_attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           echo 'validated=true' >> "$GITHUB_OUTPUT"
 
       - name: Enforce policy on scheduled or manual main runs
@@ -133,6 +136,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          SCAN_ATTEMPT: ${{ needs.published-image-audit.outputs.scan_attempt }}
           IMAGE_REF: ${{ needs.published-image-audit.outputs.image_ref }}
           HIGH: ${{ needs.published-image-audit.outputs.high }}
           FIXABLE_HIGH: ${{ needs.published-image-audit.outputs.fixable_high }}
