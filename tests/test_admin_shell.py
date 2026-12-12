@@ -13,6 +13,7 @@ from _http_handler import HandlerCaptureMixin, captured_response, initialize_han
 from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
 from news_bulletin_playlist.diagnostics import DiagnosticEventStore
+from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.diagnostics_runtime import DiagnosticOperationalHealthHandler
 from news_bulletin_playlist.engine import (
     EngineCycleResult,
@@ -128,7 +129,8 @@ def test_admin_routes_require_auth_and_share_navigation(tmp_path: Path) -> None:
         "/admin/diagnostics": "/admin/diagnostics",
     }
     for path, body in pages.items():
-        assert_valid_admin_html(body)
+        allowed = (LIVE_SCRIPT_PATH,) if path == "/admin/diagnostics" else ()
+        assert_valid_admin_html(body, allowed_external_scripts=allowed)
         assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in body
         assert '<a class="admin-tab" href="/admin/">Playlists</a>' in body or (path == "/admin/")
         assert 'href="/admin/sources"' in body
@@ -495,7 +497,8 @@ def test_theme_cookie_applies_to_admin_and_login_without_leaking(tmp_path: Path)
         body = captured_response(handler).payload.decode()
         assert "Theme: Dark green" in body
         assert "--accent: #1ed760;" in body
-        assert_valid_admin_html(body)
+        allowed = (LIVE_SCRIPT_PATH,) if path == "/admin/diagnostics" else ()
+        assert_valid_admin_html(body, allowed_external_scripts=allowed)
 
     login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)
     login.headers["Cookie"] = "news_playlist_theme=light"
@@ -594,7 +597,8 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
             assert 'name="severity"' in body
             assert 'value="WARNING">WARNING</option>' in body
             assert 'href="/admin/diagnostics/export.zip?' in body
-        assert_valid_admin_html(body)
+        allowed = (LIVE_SCRIPT_PATH,) if path == "/admin/diagnostics" else ()
+        assert_valid_admin_html(body, allowed_external_scripts=allowed)
 
     login = _Handler(tmp_path=tmp_path, path="/admin/login", service=None, password=None)
     login.headers["Cookie"] = "news_playlist_language=es; news_playlist_theme=green"

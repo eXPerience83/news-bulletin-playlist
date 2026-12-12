@@ -95,7 +95,9 @@ class AdminSessionManager:
         cookie_header: str | None,
         *,
         now: datetime | None = None,
+        touch: bool = True,
     ) -> str | None:
+        """Resolve a session; background reads must opt out of extending its idle TTL."""
         session_id = _session_id_from_cookie(cookie_header)
         if session_id is None:
             return None
@@ -105,7 +107,8 @@ class AdminSessionManager:
             session = self._sessions.get(session_id)
             if session is None:
                 return None
-            session.last_seen_at = observed_at
+            if touch:
+                session.last_seen_at = observed_at
             return session_id
 
     def invalidate_session(self, session_id: str) -> None:

@@ -283,6 +283,10 @@ textarea:focus-visible {
     transform 120ms ease;
 }
 
+#diagnostic-live-reload[hidden] {
+  display: none;
+}
+
 .button:hover {
   border-color: var(--accent-strong);
   background: var(--surface-hover);
