@@ -222,6 +222,8 @@ def test_diagnostics_page_contains_only_sanitized_event_fields() -> None:
     assert "limit=500" in payload
     assert f'<script src="{LIVE_SCRIPT_PATH}" defer></script>' in payload
     assert 'id="diagnostic-live-controls" hidden' in payload
+    assert "#diagnostic-live-reload[hidden] {" in payload
+    assert 'id="diagnostic-live-reload" class="button" hidden' in payload
     assert 'data-url="/admin/diagnostics/live?hours=24&amp;limit=200"' in payload
     assert SECRET not in payload
 
@@ -706,6 +708,7 @@ def test_live_diagnostics_poll_is_bounded_private_and_passive(
 ) -> None:
     store = DiagnosticEventStore(tmp_path / "state.sqlite3")
     store.initialize()
+    encoded_sentinel = base64.b64encode(SECRET.encode()).decode("ascii")
     for seconds in range(3):
         store.record(
             occurred_at=NOW + timedelta(seconds=seconds),
@@ -714,6 +717,7 @@ def test_live_diagnostics_poll_is_bounded_private_and_passive(
             event_name="cycle_completed",
             source_id="rne",
             cycle_id=f"cycle-{seconds}",
+            details={"public_response_body_b64": encoded_sentinel} if seconds == 2 else None,
         )
     store.record(
         occurred_at=NOW,
@@ -782,6 +786,9 @@ def test_live_diagnostics_poll_is_bounded_private_and_passive(
         assert fragment.index(b"cycle-2") < fragment.index(b"cycle-1")
         assert b"cycle-0" not in fragment and b"cycle_started" not in fragment
         assert b"csrf_token" not in fragment and b"<script" not in fragment
+        assert b"public_response_body=&lt;captured in ZIP&gt;" in fragment
+        assert SECRET.encode() not in fragment
+        assert encoded_sentinel.encode() not in fragment
         assert resolutions == [{"touch": False}]
 
         store.record(
@@ -800,7 +807,10 @@ def test_live_diagnostics_poll_is_bounded_private_and_passive(
         assert get(live)[0] == 401
         assert store.list_events_with_truncation(limit=500) == expected
         assert len(expected[0]) == len(before[0]) + 1
-        assert capsys.readouterr().err == ""
+        out, err = capsys.readouterr()
+        assert SECRET not in out + err
+        assert encoded_sentinel not in out + err
+        assert out == err == ""
     finally:
         server.server_close()
 

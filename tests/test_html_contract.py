@@ -10,6 +10,7 @@ from _http_handler import (
     initialize_handler_capture,
 )
 
+from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.diagnostics_runtime import _safe_operational_status_page
 from news_bulletin_playlist.engine import OperationalStatus
 from news_bulletin_playlist.lan_admin import LanAdminHandler, LanAdminSecurity
@@ -267,3 +268,31 @@ def test_public_status_rendered_document_contract() -> None:
     ).decode()
 
     assert_valid_document_html(body)
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        '<script src="/other.js" defer></script>',
+        '<script src="/assets/diagnostics-live.js"></script>',
+        '<script src="/assets/diagnostics-live.js" defer>alert(1)</script>',
+        '<script src="/assets/diagnostics-live.js" defer/><!-- </script><img src=x onerror=x> -->',
+        '<script>alert(1)</script>',
+    ],
+)
+def test_script_allowlist_fails_closed(script: str) -> None:
+    document = _document_with_form(action="/admin/mutate", csrf=True).replace(
+        "</head>", script + "</head>"
+    )
+    with pytest.raises(AssertionError, match="script"):
+        assert_valid_admin_html(document, allowed_external_scripts=(LIVE_SCRIPT_PATH,))
+
+
+def test_external_script_requires_explicit_page_allowlist() -> None:
+    script = f'<script src="{LIVE_SCRIPT_PATH}" defer></script>'
+    document = _document_with_form(action="/admin/mutate", csrf=True).replace(
+        "</head>", script + "</head>"
+    )
+    assert_valid_admin_html(document, allowed_external_scripts=(LIVE_SCRIPT_PATH,))
+    with pytest.raises(AssertionError, match="script"):
+        assert_valid_admin_html(document)

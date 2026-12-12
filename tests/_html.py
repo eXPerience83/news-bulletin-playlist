@@ -126,6 +126,12 @@ class _AdminHTMLAudit(HTMLParser):
             else:
                 self.form_stack[-1]["csrf"] = True
 
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script":
+            self.errors.append("Self-closing script tags are not allowed")
+            return
+        super().handle_startendtag(tag, attrs)
+
     def handle_data(self, data: str) -> None:
         if self.in_script and data.strip():
             self.errors.append("Inline script content is not allowed")
