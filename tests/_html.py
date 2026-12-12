@@ -75,10 +75,10 @@ class _AdminHTMLAudit(HTMLParser):
             self.h1_count += 1
         elif tag == "script":
             self.in_script = True
-            if (
-                attributes.get("src") not in self.allowed_external_scripts
-                or set(attributes) != {"src", "defer"}
-            ):
+            if attributes.get("src") not in self.allowed_external_scripts or set(attributes) != {
+                "src",
+                "defer",
+            }:
                 self.errors.append("Only explicitly allowed deferred external scripts may load")
         elif tag == "th" and attributes.get("scope") not in {"col", "row"}:
             self.errors.append("every <th> must declare scope=col or scope=row")
