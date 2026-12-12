@@ -40,7 +40,10 @@ def report(requirements: Path, scan: Path) -> None:
     expected = inventory([pair(*line.split("==")) for line in lines])
     payload = json.loads(scan.read_text())
     results = payload["Results"]
-    if not isinstance(payload["SchemaVersion"], int) or len(results) != 1:
+    schema = payload["SchemaVersion"]
+    if not isinstance(schema, int) or schema != 2:
+        raise ValueError("Unexpected Trivy report schema")
+    if not isinstance(results, list) or len(results) != 1:
         raise ValueError("Unexpected Trivy report schema")
     result = results[0]
     if result["Type"] != "pip" or Path(result["Target"]).name != "requirements.txt":
@@ -62,7 +65,7 @@ def report(requirements: Path, scan: Path) -> None:
             raise ValueError("Unexpected severity in filtered report")
         if pair(finding["PkgName"], finding["InstalledVersion"]) not in actual:
             raise ValueError("Finding does not match an audited package version")
-        fixed = finding.get("FixedVersion") or ""
+        fixed = finding.get("FixedVersion", "")
         if not isinstance(fixed, str):
             raise ValueError("Invalid fixed version")
         counts[severity] += 1

@@ -47,7 +47,26 @@ def test_snapshot_and_report_coverage(tmp_path: Path) -> None:
     command = [sys.executable, str(SCRIPT), "report", str(requirements), str(report)]
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     assert "CRITICAL: 1 (1 fixable)" in result.stdout
+    for malformed in (True, False, 2.0, 0, 3, "2", None):
+        payload["SchemaVersion"] = malformed
+        report.write_text(json.dumps(payload))
+        assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    payload["SchemaVersion"] = 2
     findings = payload["Results"][0]["Vulnerabilities"]
+    finding = findings[0]
+    for malformed in (False, 0, [], {}, None):
+        finding["FixedVersion"] = malformed
+        report.write_text(json.dumps(payload))
+        assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    finding["FixedVersion"] = ""
+    report.write_text(json.dumps(payload))
+    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert "CRITICAL: 1 (0 fixable)" in result.stdout
+    del finding["FixedVersion"]
+    report.write_text(json.dumps(payload))
+    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert "CRITICAL: 1 (0 fixable)" in result.stdout
+    finding["FixedVersion"] = "1.2.4"
     for malformed in ({}, "", False, 0):
         payload["Results"][0]["Vulnerabilities"] = malformed
         report.write_text(json.dumps(payload))
