@@ -200,9 +200,8 @@ class SourceImportService:
             state = self.store.load_readonly()
             pending = self.provisioning.load()
             sources = effective_sources(self.store.catalog, state)
-            rows = plan_source_preview_rows(
-                inspected, sources, retired_ids=retired_source_ids(self.store)
-            )
+            retired_ids = retired_source_ids(self.store)
+            rows = plan_source_preview_rows(inspected, sources, retired_ids=retired_ids)
             if not any(row.status == "unsupported" for row in rows) and any(
                 row.status == "create" for row in rows
             ):
@@ -214,7 +213,7 @@ class SourceImportService:
                     sources,
                     pending,
                     self.store.catalog,
-                    retired_ids=retired_source_ids(self.store),
+                    retired_ids=retired_ids,
                 ),
                 state.schema_version,
             )
@@ -227,13 +226,14 @@ class SourceImportService:
             state = self.store.load_readonly()
             pending = self.provisioning.load()
             sources = effective_sources(self.store.catalog, state)
-            rows = plan_source_import(records, sources, retired_ids=retired_source_ids(self.store))
+            retired_ids = retired_source_ids(self.store)
+            rows = plan_source_import(records, sources, retired_ids=retired_ids)
             if fingerprint != source_import_fingerprint(
                 state,
                 sources,
                 pending,
                 self.store.catalog,
-                retired_ids=retired_source_ids(self.store),
+                retired_ids=retired_ids,
             ):
                 raise StaleSourceImport(
                     "Configuration or pending activation changed. Upload a new preview."
