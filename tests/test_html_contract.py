@@ -277,7 +277,7 @@ def test_public_status_rendered_document_contract() -> None:
         '<script src="/assets/diagnostics-live.js"></script>',
         '<script src="/assets/diagnostics-live.js" defer>alert(1)</script>',
         '<script src="/assets/diagnostics-live.js" defer/><!-- </script><img src=x onerror=x> -->',
-        '<script>alert(1)</script>',
+        "<script>alert(1)</script>",
     ],
 )
 def test_script_allowlist_fails_closed(script: str) -> None:
