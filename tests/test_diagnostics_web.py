@@ -37,6 +37,7 @@ from news_bulletin_playlist.diagnostics_web import (
     DiagnosticFilters,
     build_diagnostic_bundle,
     parse_diagnostic_filters,
+    render_diagnostics_fragment,
     render_diagnostics_page,
 )
 from news_bulletin_playlist.engine import (
@@ -694,3 +695,108 @@ def test_diagnostic_zip_read_error_returns_sanitized_503_without_archive(
         assert reads == ["attempt"]
     finally:
         server.server_close()
+
+
+def test_live_diagnostics_poll_is_bounded_private_and_passive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store = DiagnosticEventStore(tmp_path / "state.sqlite3")
+    store.initialize()
+    for seconds in range(3):
+        store.record(
+            occurred_at=NOW + timedelta(seconds=seconds),
+            severity=DiagnosticSeverity.WARNING,
+            component="engine",
+            event_name="cycle_completed",
+            source_id="rne",
+            cycle_id=f"cycle-{seconds}",
+        )
+    store.record(
+        occurred_at=NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_started",
+    )
+    security = AdminSecurity(PASSWORD)
+    manager = admin_session_manager_for(security)
+    session_id = manager.create_session()
+    cookie = f"{ADMIN_SESSION_COOKIE}={session_id}"
+    original_resolve = manager.resolve_session
+    resolutions = []
+
+    def resolve(cookie_header, **kwargs):
+        resolutions.append(kwargs)
+        return original_resolve(cookie_header, **kwargs)
+
+    def forbidden_csrf(*args, **kwargs):
+        pytest.fail("Background reads must not issue CSRF tokens")
+
+    class LiveHandler(DiagnosticOperationalHealthHandler):
+        data_dir = tmp_path
+        admin_security = security
+        spotify_auth = None
+        operational_status = None
+        diagnostic_store = store
+        inspection_hold = True
+
+    server = HTTPServer(("127.0.0.1", 0), LiveHandler)
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    def get(path: str, *, authenticated: bool = True):
+        thread = _serve_one(server)
+        try:
+            try:
+                response = urllib.request.urlopen(
+                    _request(base + path, cookie=cookie if authenticated else None), timeout=2
+                )
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                return response.code, response.headers, response.read()
+        finally:
+            thread.join(timeout=2)
+
+    try:
+        monkeypatch.setattr(manager, "resolve_session", resolve)
+        monkeypatch.setattr(manager, "issue_csrf_token", forbidden_csrf)
+        live = "/admin/diagnostics/live?hours=all&severity=WARNING&source=rne&limit=2"
+        before = store.list_events_with_truncation(limit=500)
+        status, headers, fragment = get(live)
+        assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert "script-src" not in headers["Content-Security-Policy"]
+        assert b"NOT production ready" in fragment
+        assert b"cycle-2" in fragment and b"cycle-1" in fragment
+        assert fragment.index(b"cycle-2") < fragment.index(b"cycle-1")
+        assert b"cycle-0" not in fragment and b"cycle_started" not in fragment
+        assert b"csrf_token" not in fragment and b"<script" not in fragment
+        assert resolutions == [{"touch": False}]
+
+        store.record(
+            occurred_at=NOW + timedelta(seconds=4),
+            severity=DiagnosticSeverity.WARNING,
+            component="engine",
+            event_name="cycle_completed",
+            source_id="rne",
+            cycle_id="cycle-new",
+        )
+        expected = store.list_events_with_truncation(limit=500)
+        assert b"cycle-new" in get(live)[2]
+        assert get(live + "&limit=1")[0] == 400
+        assert get(live, authenticated=False)[0] == 401
+        manager.invalidate_session(session_id)
+        assert get(live)[0] == 401
+        assert store.list_events_with_truncation(limit=500) == expected
+        assert len(expected[0]) == len(before[0]) + 1
+        assert capsys.readouterr().err == ""
+    finally:
+        server.server_close()
+
+
+def test_live_fragment_uses_same_escaped_event_rows() -> None:
+    hostile = replace(_event(), details={"write_decision": "<script>alert(1)</script>"})
+    fragment = render_diagnostics_fragment(events=(hostile,))
+    page = render_diagnostics_page(events=(hostile,), filters=DiagnosticFilters())
+    rows = fragment.split(b"<table>", 1)[1].split(b"</table>", 1)[0]
+    assert rows in page
+    assert b"<script>" not in fragment
+    assert b"&lt;script&gt;" in fragment

@@ -114,6 +114,26 @@ def parse_diagnostic_filters(query: str) -> DiagnosticFilters:
     )
 
 
+def _diagnostic_rows(events: tuple[DiagnosticEvent, ...], *, display_timezone: tzinfo) -> str:
+    rows = "".join(_event_row(event, display_timezone=display_timezone) for event in events)
+    if not rows:
+        empty_note = tr_html("No diagnostic events match these filters.")
+        rows = f'<tr><td colspan="8">{empty_note}</td></tr>'
+    return f'<tbody id="diagnostic-live-rows">{rows}</tbody>'
+
+
+def render_diagnostics_fragment(
+    *,
+    events: tuple[DiagnosticEvent, ...],
+    display_timezone: tzinfo = UTC,
+    inspection_hold: bool = False,
+) -> bytes:
+    """Render the same sanitized rows as the initial document, without credentials or forms."""
+    hold = tr_html("Operator inspection - NOT production ready") if inspection_hold else ""
+    rows = _diagnostic_rows(events, display_timezone=display_timezone)
+    return f'<div role="status">{hold}</div><table>{rows}</table>'.encode()
+
+
 def render_diagnostics_page(
     *,
     events: tuple[DiagnosticEvent, ...],
@@ -125,10 +145,7 @@ def render_diagnostics_page(
 ) -> bytes:
     """Render authenticated diagnostics directly inside the shared administration shell."""
 
-    rows = "".join(_event_row(event, display_timezone=display_timezone) for event in events)
-    if not rows:
-        empty_note = tr_html("No diagnostic events match these filters.")
-        rows = f'<tr><td colspan="8">{empty_note}</td></tr>'
+    rows = _diagnostic_rows(events, display_timezone=display_timezone)
     export_href = "/admin/diagnostics/export.zip?" + filters.query_string(include_limit=False)
     severity_value = "" if filters.severity is None else filters.severity.value
     source_value = "" if filters.source_id is None else filters.source_id
@@ -201,7 +218,7 @@ def render_diagnostics_page(
         <th scope="col">{tr_html("Playlist")}</th>
         <th scope="col">{tr_html("Details")}</th>
       </tr></thead>
-      <tbody>{rows}</tbody>
+      {rows}
     </table>
   </div></div>
 </section>

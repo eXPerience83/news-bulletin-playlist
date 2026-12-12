@@ -15,7 +15,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from news_bulletin_playlist import __version__, engine_runtime
-from news_bulletin_playlist.admin_session import SourceImportCapacityError, SourceInspectionContext
+from news_bulletin_playlist.admin_session import (
+    SourceImportCapacityError,
+    SourceInspectionContext,
+    admin_session_manager_for,
+)
 from news_bulletin_playlist.admin_web import render_admin_shell
 from news_bulletin_playlist.build_info import build_revision as resolve_build_revision
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
@@ -33,6 +37,7 @@ from news_bulletin_playlist.diagnostics_web import (
     DiagnosticFilters,
     build_diagnostic_bundle,
     parse_diagnostic_filters,
+    render_diagnostics_fragment,
     render_diagnostics_page,
 )
 from news_bulletin_playlist.engine import EngineCycleResult, OperationalStatus
@@ -317,6 +322,9 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             return
         if parsed.path == "/admin/sources/inspection-report.json":
             self._serve_source_report()
+            return
+        if parsed.path == "/admin/diagnostics/live":
+            self._serve_diagnostics_live(parsed.query)
             return
         if parsed.path == "/admin/diagnostics":
             self._serve_diagnostics(parsed.query)
@@ -1946,6 +1954,39 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
                 display_timezone=self.diagnostic_timezone,
                 timezone_label=self.diagnostic_timezone_label,
                 spotify_metrics=self._spotify_metrics(),
+                inspection_hold=self.inspection_hold,
+            ),
+        )
+
+    def _serve_diagnostics_live(self, query: str) -> None:
+        security = self._require_admin_transport()
+        if security is None:
+            return
+        manager = admin_session_manager_for(security)
+        if (
+            not security.login_available
+            or manager.resolve_session(self.headers.get("Cookie"), touch=False) is None
+        ):
+            self._reply(
+                HTTPStatus.UNAUTHORIZED,
+                tr("Administration authentication required").encode(),
+                content_type="text/plain; charset=utf-8",
+            )
+            return
+        # A poll neither touches session activity nor issues a CSRF token.
+        try:
+            _, events, _ = self._diagnostic_events(query)
+        except ValueError:
+            self._invalid_diagnostic_filters()
+            return
+        except RuntimeError:
+            self._diagnostic_history_unavailable()
+            return
+        self._reply(
+            HTTPStatus.OK,
+            render_diagnostics_fragment(
+                events=events,
+                display_timezone=self.diagnostic_timezone,
                 inspection_hold=self.inspection_hold,
             ),
         )

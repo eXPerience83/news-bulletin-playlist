@@ -108,6 +108,18 @@ def test_session_manager_enforces_idle_and_absolute_expiry() -> None:
     )
 
 
+def test_background_session_resolution_does_not_extend_idle_expiry() -> None:
+    manager = AdminSessionManager()
+    session = manager.create_session(now=_NOW)
+    cookie = _cookie_for(session)
+    for minutes in (10, 20, 29):
+        assert (
+            manager.resolve_session(cookie, now=_NOW + timedelta(minutes=minutes), touch=False)
+            == session
+        )
+    assert manager.resolve_session(cookie, now=_NOW + ADMIN_SESSION_IDLE_TTL, touch=False) is None
+
+
 def test_csrf_is_scoped_to_one_session_and_one_use() -> None:
     manager = AdminSessionManager()
     first = manager.create_session(now=_NOW)
