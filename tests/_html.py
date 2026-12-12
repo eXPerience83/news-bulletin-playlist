@@ -31,9 +31,12 @@ class _AdminHTMLAudit(HTMLParser):
         self,
         *,
         csrf_exempt_post_actions: Collection[str] = (),
+        allowed_external_scripts: Collection[str] = (),
     ) -> None:
         super().__init__(convert_charrefs=True)
         self.csrf_exempt_post_actions = frozenset(csrf_exempt_post_actions)
+        self.allowed_external_scripts = frozenset(allowed_external_scripts)
+        self.in_script = False
         self.errors: list[str] = []
         self.ids: set[str] = set()
         self.references: list[tuple[str, str]] = []
@@ -71,7 +74,12 @@ class _AdminHTMLAudit(HTMLParser):
         elif tag == "h1":
             self.h1_count += 1
         elif tag == "script":
-            self.errors.append("<script> is not allowed in the server-rendered admin UI")
+            self.in_script = True
+            if attributes.get("src") not in self.allowed_external_scripts or set(attributes) != {
+                "src",
+                "defer",
+            }:
+                self.errors.append("Only explicitly allowed deferred external scripts may load")
         elif tag == "th" and attributes.get("scope") not in {"col", "row"}:
             self.errors.append("every <th> must declare scope=col or scope=row")
         elif tag == "label" and attributes.get("for"):
@@ -118,7 +126,19 @@ class _AdminHTMLAudit(HTMLParser):
             else:
                 self.form_stack[-1]["csrf"] = True
 
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script":
+            self.errors.append("Self-closing script tags are not allowed")
+            return
+        super().handle_startendtag(tag, attrs)
+
+    def handle_data(self, data: str) -> None:
+        if self.in_script and data.strip():
+            self.errors.append("Inline script content is not allowed")
+
     def handle_endtag(self, tag: str) -> None:
+        if tag == "script":
+            self.in_script = False
         if tag != "form":
             return
         if not self.form_stack:
@@ -143,10 +163,14 @@ def assert_valid_document_html(
     document: str,
     *,
     csrf_exempt_post_actions: Collection[str] = (),
+    allowed_external_scripts: Collection[str] = (),
 ) -> None:
     """Enforce structural/security invariants on a fully rendered first-party page."""
 
-    audit = _AdminHTMLAudit(csrf_exempt_post_actions=csrf_exempt_post_actions)
+    audit = _AdminHTMLAudit(
+        csrf_exempt_post_actions=csrf_exempt_post_actions,
+        allowed_external_scripts=allowed_external_scripts,
+    )
     audit.feed(document)
     audit.close()
 
@@ -169,7 +193,9 @@ def assert_valid_document_html(
         raise AssertionError("Invalid rendered HTML:\n- " + "\n- ".join(audit.errors))
 
 
-def assert_valid_admin_html(document: str) -> None:
+def assert_valid_admin_html(
+    document: str, *, allowed_external_scripts: Collection[str] = ()
+) -> None:
     """Enforce the strict rendered-document contract for authenticated admin pages."""
 
-    assert_valid_document_html(document)
+    assert_valid_document_html(document, allowed_external_scripts=allowed_external_scripts)

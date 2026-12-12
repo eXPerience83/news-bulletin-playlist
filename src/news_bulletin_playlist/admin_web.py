@@ -343,6 +343,7 @@ def render_admin_shell(
     intro: str,
     body_html: str,
     actions_html: str = "",
+    script_src: str | None = None,
 ) -> bytes:
     """Render one authenticated admin page using project-wide design primitives."""
 
@@ -386,6 +387,9 @@ def render_admin_shell(
             "</form>"
         )
     )
+    script = (
+        f'<script src="{html.escape(script_src, quote=True)}" defer></script>' if script_src else ""
+    )
     document = f"""<!doctype html>
 <html lang="{language}">
 <head>
@@ -394,6 +398,7 @@ def render_admin_shell(
   <meta name="color-scheme" content="dark light">
   <title>{html.escape(translated_title)} · News Bulletin Playlists</title>
   <style>{web_ui_styles()}{_ADMIN_UI_STYLES}</style>
+  {script}
 </head>
 <body>
   <div class="shell admin-shell">
