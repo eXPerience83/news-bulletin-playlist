@@ -16,6 +16,7 @@ from _playlist_template_fixtures import _draft
 from _portable_playlist_fixtures import UUID, donor, rewrite
 from _source_admin_http_fixtures import _server
 
+from news_bulletin_playlist import playlist_import
 from news_bulletin_playlist.managed_state import ManagedState, ManagedStateStore
 from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists import (
@@ -369,8 +370,21 @@ def test_import_and_edit_page_work_without_oauth_services(tmp_path, monkeypatch)
         monkeypatch.setattr(ManagedStateStore, "save", real_save)
         monkeypatch.setattr(server.RequestHandlerClass, "managed_admin_service", None)
         monkeypatch.setattr(server.RequestHandlerClass, "source_admin_service", None)
+        retired_reads = []
+        read_retired = playlist_import.retired_source_ids
+
+        def count_retired(store):
+            result = read_retired(store)
+            retired_reads.append(result)
+            return result
+
+        monkeypatch.setattr(playlist_import, "retired_source_ids", count_retired)
         page = preview(server, cookie, document)
+        assert retired_reads == [frozenset()]
+        retired_reads.clear()
         assert _request(server, "POST", V3 + "/apply", cookie=cookie, form=form(page))[0] == 200
+        # Apply keeps its independent early stale check and full preview validation.
+        assert retired_reads == [frozenset(), frozenset()]
         draft = owner.load_readonly().templates[0]
         before = _files(tmp_path)
         status, headers, page = _request(

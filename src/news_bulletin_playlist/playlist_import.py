@@ -385,9 +385,8 @@ class PlaylistImportService:
         self, bundle: PlaylistBundle, state: ManagedState, pending: ProvisioningIntent | None
     ) -> PlaylistImportPreview:
         sources = effective_sources(self.store.catalog, state)
-        rows = plan_source_preview_rows(
-            bundle.sources, sources, retired_ids=retired_source_ids(self.store)
-        )
+        retired_ids = retired_source_ids(self.store)
+        rows = plan_source_preview_rows(bundle.sources, sources, retired_ids=retired_ids)
         source_preview = SourceImportPreview(
             rows,
             source_import_fingerprint(
@@ -395,7 +394,7 @@ class PlaylistImportService:
                 sources,
                 pending,
                 self.store.catalog,
-                retired_ids=retired_source_ids(self.store),
+                retired_ids=retired_ids,
             ),
             state.schema_version,
         )

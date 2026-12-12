@@ -14,6 +14,7 @@ from _legacy_dataset import legacy_root
 from _legacy_dataset import migrated_root as _root
 from _source_admin_http_fixtures import _server
 
+from news_bulletin_playlist import source_import
 from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
 from news_bulletin_playlist.managed_provisioning import ProvisioningJournal
 from news_bulletin_playlist.managed_state import (
@@ -225,12 +226,24 @@ def test_owner_delete_cleanup_failure_retires_id_before_reimport(
             ConfigurationSynchronization(),
             ProvisioningJournal(root / "managed-playlist-provisioning.json"),
         )
+        retired_reads = []
+        read_retired = source_import.retired_source_ids
+
+        def count_retired(store: ManagedStateStore) -> frozenset[SourceId]:
+            result = read_retired(store)
+            retired_reads.append(result)
+            return result
+
+        monkeypatch.setattr(source_import, "retired_source_ids", count_retired)
         plan = importer.preview(document)
+        assert retired_reads == [frozenset({original.id})]
         assert plan.creates == 1
         assert plan.rows[0].local_id == SourceId(str(original.id) + "_2")
+        retired_reads.clear()
         result = importer.apply(
             document, plan.fingerprint, keep_local=frozenset(), confirm_v8=False
         )
+        assert retired_reads == [frozenset({original.id})]
         assert result.created == 1
         assert result.rows[0].local_id in {s.id for s in store.catalog.sources}
         assert original.id not in {s.id for s in store.catalog.sources}
