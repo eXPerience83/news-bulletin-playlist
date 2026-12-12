@@ -29,6 +29,7 @@ from news_bulletin_playlist.diagnostics import (
     DiagnosticEventStore,
     DiagnosticSeverity,
 )
+from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT, LIVE_SCRIPT_PATH
 from news_bulletin_playlist.diagnostics_runtime import (
     DiagnosticOperationalHealthHandler,
     _diagnostic_display_timezone,
@@ -219,6 +220,9 @@ def test_diagnostics_page_contains_only_sanitized_event_fields() -> None:
     assert "write_decision=preserved" in payload
     assert "/admin/diagnostics/export.zip?" in payload
     assert "limit=500" in payload
+    assert f'<script src="{LIVE_SCRIPT_PATH}" defer></script>' in payload
+    assert 'id="diagnostic-live-controls" hidden' in payload
+    assert 'data-url="/admin/diagnostics/live?hours=24&amp;limit=200"' in payload
     assert SECRET not in payload
 
 
@@ -757,6 +761,15 @@ def test_live_diagnostics_poll_is_bounded_private_and_passive(
             thread.join(timeout=2)
 
     try:
+        status, headers, page = get("/admin/diagnostics?hours=all&limit=2")
+        assert status == 200 and headers["Cache-Control"] == "no-store"
+        assert "script-src 'self'; connect-src 'self'" in headers["Content-Security-Policy"]
+        assert LIVE_SCRIPT_PATH.encode() in page
+        status, headers, script = get(LIVE_SCRIPT_PATH, authenticated=False)
+        assert status == 200 and script == LIVE_SCRIPT
+        assert headers["Content-Type"] == "text/javascript; charset=utf-8"
+        assert headers["X-Content-Type-Options"] == "nosniff"
+        assert "script-src" not in headers["Content-Security-Policy"]
         monkeypatch.setattr(manager, "resolve_session", resolve)
         monkeypatch.setattr(manager, "issue_csrf_token", forbidden_csrf)
         live = "/admin/diagnostics/live?hours=all&severity=WARNING&source=rne&limit=2"

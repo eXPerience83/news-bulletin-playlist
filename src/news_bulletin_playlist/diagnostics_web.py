@@ -21,6 +21,7 @@ from news_bulletin_playlist.diagnostics import (
     DiagnosticRetentionStatus,
     DiagnosticSeverity,
 )
+from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.engine import EngineCycleResult
 from news_bulletin_playlist.spotify_metrics import (
     SpotifyRequestMetric,
@@ -146,6 +147,10 @@ def render_diagnostics_page(
     """Render authenticated diagnostics directly inside the shared administration shell."""
 
     rows = _diagnostic_rows(events, display_timezone=display_timezone)
+    live_href = html.escape("/admin/diagnostics/live?" + filters.query_string(), quote=True)
+    reload_href = html.escape("/admin/diagnostics?" + filters.query_string(), quote=True)
+    stale = html.escape(tr("Refresh failed. Showing the last available events."), quote=True)
+    expired = html.escape(tr("Session unavailable. Reload diagnostics to continue."), quote=True)
     export_href = "/admin/diagnostics/export.zip?" + filters.query_string(include_limit=False)
     severity_value = "" if filters.severity is None else filters.severity.value
     source_value = "" if filters.source_id is None else filters.source_id
@@ -206,6 +211,22 @@ def render_diagnostics_page(
     </div>
     <p class="section-note">{tr_html("Times shown in")} {html.escape(timezone_label)}</p>
   </div>
+  <div id="diagnostic-live-controls" hidden
+       lang="{current_language()}"
+       data-url="{live_href}"
+       data-pause="{html.escape(tr("Pause auto-refresh"), quote=True)}"
+       data-resume="{html.escape(tr("Resume auto-refresh"), quote=True)}"
+       data-stale="{stale}" data-expired="{expired}">
+    <button id="diagnostic-live-toggle" class="button" type="button">
+      {tr_html("Pause auto-refresh")}
+    </button>
+    <span class="muted">{tr_html("Last refreshed (browser time)")}:
+      <time id="diagnostic-live-time">—</time></span>
+    <p id="diagnostic-live-status" role="status"></p>
+    <a id="diagnostic-live-reload" class="button" hidden
+       href="{reload_href}">{tr_html("Reload diagnostics")}</a>
+  </div>
+  <p class="muted">{tr_html("Container logs remain separate in TrueNAS View Logs.")}</p>
   <div class="card table-card"><div class="table-scroll">
     <table>
       <thead><tr>
@@ -231,6 +252,7 @@ def render_diagnostics_page(
             "diagnostic evidence."
         ),
         body_html=body,
+        script_src=LIVE_SCRIPT_PATH,
     )
 
 

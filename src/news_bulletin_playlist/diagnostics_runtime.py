@@ -33,6 +33,7 @@ from news_bulletin_playlist.diagnostics import (
     DiagnosticEvent,
     DiagnosticSeverity,
 )
+from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT, LIVE_SCRIPT_PATH
 from news_bulletin_playlist.diagnostics_web import (
     DiagnosticFilters,
     build_diagnostic_bundle,
@@ -322,6 +323,9 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             return
         if parsed.path == "/admin/sources/inspection-report.json":
             self._serve_source_report()
+            return
+        if parsed.path == LIVE_SCRIPT_PATH and not parsed.query and not parsed.fragment:
+            self._reply(HTTPStatus.OK, LIVE_SCRIPT, content_type="text/javascript; charset=utf-8")
             return
         if parsed.path == "/admin/diagnostics/live":
             self._serve_diagnostics_live(parsed.query)
@@ -1946,17 +1950,21 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         except RuntimeError:
             self._diagnostic_history_unavailable()
             return
-        self._reply(
-            HTTPStatus.OK,
-            render_diagnostics_page(
-                events=events,
-                filters=filters,
-                display_timezone=self.diagnostic_timezone,
-                timezone_label=self.diagnostic_timezone_label,
-                spotify_metrics=self._spotify_metrics(),
-                inspection_hold=self.inspection_hold,
-            ),
+        page = render_diagnostics_page(
+            events=events,
+            filters=filters,
+            display_timezone=self.diagnostic_timezone,
+            timezone_label=self.diagnostic_timezone_label,
+            spotify_metrics=self._spotify_metrics(),
+            inspection_hold=self.inspection_hold,
         )
+        # Only the successful diagnostics document needs script and fetch permissions.
+        previous_policy = self._content_security_policy
+        self._content_security_policy = previous_policy + "; script-src 'self'; connect-src 'self'"
+        try:
+            self._reply(HTTPStatus.OK, page)
+        finally:
+            self._content_security_policy = previous_policy
 
     def _serve_diagnostics_live(self, query: str) -> None:
         security = self._require_admin_transport()

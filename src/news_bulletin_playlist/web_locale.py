@@ -21,6 +21,19 @@ _SPANISH = {
     "Playlists": "Listas de reproducción",
     "Sources": "Emisoras",
     "Diagnostics": "Diagnósticos",
+    "Pause auto-refresh": "Pausar actualización automática",
+    "Resume auto-refresh": "Reanudar actualización automática",
+    "Last refreshed (browser time)": "Última actualización (hora del navegador)",
+    "Refresh failed. Showing the last available events.": (
+        "No se pudo actualizar. Se muestran los últimos eventos disponibles."
+    ),
+    "Session unavailable. Reload diagnostics to continue.": (
+        "Sesión no disponible. Recarga los diagnósticos para continuar."
+    ),
+    "Reload diagnostics": "Recargar diagnósticos",
+    "Container logs remain separate in TrueNAS View Logs.": (
+        "Los registros del contenedor se consultan por separado en TrueNAS View Logs."
+    ),
     "Administration": "Administración",
     "Logout": "Cerrar sesión",
     "Status": "Estado",
