@@ -15,6 +15,8 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from news_bulletin_playlist import __version__
 from news_bulletin_playlist.admin_web import render_admin_shell
 from news_bulletin_playlist.diagnostics import (
+    DEFAULT_DIAGNOSTIC_MAX_EVENTS,
+    DEFAULT_DIAGNOSTIC_RETENTION_DAYS,
     MAX_DIAGNOSTIC_EXPORT_EVENTS,
     MAX_DIAGNOSTIC_QUERY_LIMIT,
     DiagnosticEvent,
@@ -143,6 +145,9 @@ def render_diagnostics_page(
     timezone_label: str = "UTC",
     spotify_metrics: SpotifyRequestMetricsSnapshot | None = None,
     inspection_hold: bool = False,
+    retention_days: int = DEFAULT_DIAGNOSTIC_RETENTION_DAYS,
+    max_events: int = DEFAULT_DIAGNOSTIC_MAX_EVENTS,
+    notice: str | None = None,
 ) -> bytes:
     """Render authenticated diagnostics directly inside the shared administration shell."""
 
@@ -171,8 +176,23 @@ def render_diagnostics_page(
         "schema failure may be retained only as a separate file in the authenticated ZIP.",
         limit=MAX_DIAGNOSTIC_QUERY_LIMIT,
     )
+    retention = tr_html(
+        "Retention: {days} days · max {events} events",
+        days=retention_days,
+        events=f"{max_events:,}",
+    )
+    clear_link = (
+        ""
+        if inspection_hold
+        else (
+            '<a class="button button-danger" href="/admin/diagnostics/clear">'
+            f"{tr_html('Clear diagnostic history')}</a>"
+        )
+    )
+    notice_html = f'<p class="notice" role="status">{tr_html(notice)}</p>' if notice else ""
     body = f"""
 {inspection_notice}
+{notice_html}
 <section class="section card admin-panel" aria-labelledby="diagnostic-filters-heading">
   <h2 id="diagnostic-filters-heading">{tr_html("Filters")}</h2>
   <form class="filter-form" method="get" action="/admin/diagnostics">
@@ -197,8 +217,9 @@ def render_diagnostics_page(
     <button class="button" type="submit">{tr_html("Apply filters")}</button>
   </form>
   <p class="muted">{privacy_note}</p>
+  <p class="muted">{retention}</p>
   <p><a class="button" href="{html.escape(export_href, quote=True)}">
-     {tr_html("Download sanitized diagnostics ZIP")}</a></p>
+     {tr_html("Download sanitized diagnostics ZIP")}</a> {clear_link}</p>
 </section>
 <section class="section card admin-panel" aria-labelledby="spotify-request-metrics-heading">
   {metrics}
@@ -253,6 +274,34 @@ def render_diagnostics_page(
         ),
         body_html=body,
         script_src=LIVE_SCRIPT_PATH,
+    )
+
+
+def render_clear_diagnostics_page(*, csrf_token: str) -> bytes:
+    """Deliberate server-rendered confirmation with no live-update script."""
+    warning = tr_html(
+        "This permanently removes all stored diagnostic events, regardless of current filters. "
+        "Playlist and source data, settings, Spotify authorization and Docker logs are unchanged."
+    )
+    body = f"""
+<section class="section card admin-panel">
+  <p class="warning">{warning}</p>
+  <p>{tr_html("Download a sanitized ZIP first if you need to keep the history.")}</p>
+  <form method="post" action="/admin/diagnostics/clear">
+    <input type="hidden" name="csrf_token" value="{html.escape(csrf_token, quote=True)}">
+    <input type="hidden" name="confirm" value="clear">
+    <button class="button button-danger" type="submit">
+      {tr_html("Clear diagnostic history")}
+    </button>
+    <a class="button" href="/admin/diagnostics">{tr_html("Cancel")}</a>
+  </form>
+</section>
+"""
+    return render_admin_shell(
+        title="Clear diagnostic history",
+        active_tab="diagnostics",
+        intro="Confirm the diagnostic history reset.",
+        body_html=body,
     )
 
 

@@ -547,6 +547,15 @@ class DiagnosticEventStore:
             self._delete_overflow(connection, self.max_events)
         return event_id
 
+    def clear_history(self) -> int:
+        """Delete only the durable diagnostic stream; retain SQLite and its sequence."""
+        try:
+            with self._connection("clear diagnostic history", immediate=True) as connection:
+                removed = connection.execute("DELETE FROM diagnostic_events").rowcount
+        except sqlite3.Error as exc:
+            raise PersistenceError("clear diagnostic history failed") from exc
+        return max(removed, 0)
+
     def list_events(
         self,
         *,

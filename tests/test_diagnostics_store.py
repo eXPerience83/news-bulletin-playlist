@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -370,3 +371,91 @@ def test_historical_metadata_outcome_remains_readable_without_rewriting(
         assert connection.execute(
             "SELECT details_json FROM diagnostic_events WHERE event_id = ?", (event_id,)
         ).fetchone() == (historical_json,)
+
+
+def test_clear_history_preserves_other_tables_and_retention(tmp_path: Path) -> None:
+    operational, diagnostics = _stores(tmp_path, max_events=2)
+    with sqlite3.connect(diagnostics.path) as connection:
+        connection.execute("CREATE TABLE unrelated_fixture (value TEXT NOT NULL)")
+        connection.execute("INSERT INTO unrelated_fixture VALUES ('untouched')")
+    first = diagnostics.record(
+        occurred_at=NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_completed",
+    )
+    assert diagnostics.clear_history() == 1
+    assert diagnostics.list_events() == ()
+    assert diagnostics.clear_history() == 0
+    assert operational.format_version() == DATABASE_FORMAT_VERSION
+    with sqlite3.connect(diagnostics.path) as connection:
+        assert connection.execute("SELECT value FROM unrelated_fixture").fetchall() == [
+            ("untouched",)
+        ]
+    for seconds in range(3):
+        event_id = diagnostics.record(
+            occurred_at=NOW + timedelta(seconds=seconds),
+            severity=DiagnosticSeverity.INFO,
+            component="engine",
+            event_name="cycle_completed",
+        )
+        assert event_id > first
+    assert len(diagnostics.list_events()) == 2
+
+
+def test_clear_history_rolls_back_on_delete_failure(tmp_path: Path) -> None:
+    _, diagnostics = _stores(tmp_path)
+    diagnostics.record(
+        occurred_at=NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_completed",
+    )
+    before = diagnostics.list_events()
+    with sqlite3.connect(diagnostics.path) as connection:
+        connection.execute(
+            "CREATE TRIGGER reject_clear BEFORE DELETE ON diagnostic_events "
+            "BEGIN SELECT RAISE(ABORT, 'fixture'); END"
+        )
+    with pytest.raises(PersistenceError, match="clear diagnostic history failed"):
+        diagnostics.clear_history()
+    assert diagnostics.list_events() == before
+
+
+def test_clear_history_serializes_with_concurrent_writer(tmp_path: Path) -> None:
+    _, diagnostics = _stores(tmp_path)
+    diagnostics.record(
+        occurred_at=NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="before_clear",
+    )
+    started = threading.Event()
+    results: list[int] = []
+
+    def clear() -> None:
+        started.set()
+        results.append(diagnostics.clear_history())
+
+    with sqlite3.connect(diagnostics.path) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        writer.execute(
+            "INSERT INTO diagnostic_events "
+            "(occurred_at, severity, component, event_name, details_json) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (NOW.isoformat(timespec="microseconds"), "INFO", "engine", "concurrent", "{}"),
+        )
+        thread = threading.Thread(target=clear)
+        thread.start()
+        assert started.wait(timeout=2)
+        writer.commit()
+    thread.join(timeout=6)
+    assert not thread.is_alive()
+    assert results == [2]
+    diagnostics.record(
+        occurred_at=NOW + timedelta(seconds=1),
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="after_clear",
+    )
+    assert [event.event_name for event in diagnostics.list_events()] == ["after_clear"]

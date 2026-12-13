@@ -7,12 +7,13 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
+import pytest
 from _html import assert_valid_admin_html
 from _http_handler import HandlerCaptureMixin, captured_response, initialize_handler_capture
 
 from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
-from news_bulletin_playlist.diagnostics import DiagnosticEventStore
+from news_bulletin_playlist.diagnostics import DiagnosticEventStore, DiagnosticSeverity
 from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.diagnostics_runtime import DiagnosticOperationalHealthHandler
 from news_bulletin_playlist.engine import (
@@ -731,3 +732,101 @@ def test_held_login_stays_available_but_discloses_inspection(tmp_path: Path) -> 
     assert "Todas las escrituras de" in body
     assert 'action="/admin/login"' in body
     assert "<fieldset disabled>" not in body
+
+
+def test_clear_diagnostics_confirmation_and_one_use_csrf(tmp_path: Path) -> None:
+    path = "/admin/diagnostics/clear"
+    handler = _Handler(tmp_path=tmp_path, path=path, service=None)
+    store = handler.diagnostic_store
+    store.record(
+        occurred_at=_NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_completed",
+    )
+    handler.do_GET()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.OK
+    body = response.payload.decode()
+    assert_valid_admin_html(body)
+    assert "<script" not in body
+    assert "regardless of current filters" in body
+    assert len(store.list_events()) == 1
+    token = re.search(r'name="csrf_token" value="([^"]+)"', body)
+    assert token is not None
+    handler._form = {"csrf_token": ["wrong"], "confirm": ["clear"]}
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+    assert len(store.list_events()) == 1
+
+    handler._form = {"csrf_token": [token[1]], "confirm": ["clear"]}
+    handler.inspection_hold = True
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.LOCKED
+    assert len(store.list_events()) == 1
+    handler.inspection_hold = False
+    handler.do_POST()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.SEE_OTHER
+    assert response.extra_headers["Location"] == "/admin/diagnostics?notice=cleared"
+    events = store.list_events()
+    assert len(events) == 1
+    assert events[0].event_name == "diagnostic_history_cleared"
+    assert events[0].details == {"outcome": "applied", "removed_count": 1}
+
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+    assert store.list_events() == events
+
+    handler.path = "/admin/diagnostics?notice=cleared"
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert "Diagnostic history cleared." in body
+    assert "Retention: 30 days · max 100,000 events" in body
+    assert 'href="/admin/diagnostics/clear"' in body
+    assert 'href="/admin/diagnostics/export.zip?' in body
+    live_url = re.search(r'data-url="([^"]+)"', body)
+    assert live_url is not None
+    assert "notice=cleared" not in live_url[1]
+
+
+def test_clear_diagnostics_requires_authentication(tmp_path: Path) -> None:
+    handler = _Handler(
+        tmp_path=tmp_path, path="/admin/diagnostics/clear", service=None, password=None
+    )
+    handler.do_GET()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+
+
+def test_clear_diagnostics_audit_failure_does_not_repeat_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/diagnostics/clear", service=None)
+    store = handler.diagnostic_store
+    store.record(
+        occurred_at=_NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_completed",
+    )
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    token = re.search(r'name="csrf_token" value="([^"]+)"', body)
+    assert token is not None
+
+    def fail_record(**kwargs):
+        from news_bulletin_playlist.persistence import PersistenceError
+
+        raise PersistenceError(_SECRET)
+
+    monkeypatch.setattr(store, "record", fail_record)
+    handler._form = {"csrf_token": [token[1]], "confirm": ["clear"]}
+    handler.do_POST()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.SEE_OTHER
+    assert response.extra_headers["Location"] == "/admin/diagnostics?notice=cleared-no-audit"
+    assert store.list_events() == ()
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN

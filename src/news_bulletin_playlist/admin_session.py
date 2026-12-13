@@ -207,6 +207,7 @@ class AdminSessionManager:
         session_id: str,
         *,
         now: datetime | None = None,
+        fresh: bool = False,
     ) -> str:
         observed_at = _as_utc(now or datetime.now(UTC))
         with self._lock:
@@ -215,7 +216,8 @@ class AdminSessionManager:
             if session is None:
                 raise RuntimeError("administration session is unavailable")
             if (
-                session.csrf_token is not None
+                not fresh
+                and session.csrf_token is not None
                 and session.csrf_expires_at is not None
                 and observed_at < session.csrf_expires_at
             ):

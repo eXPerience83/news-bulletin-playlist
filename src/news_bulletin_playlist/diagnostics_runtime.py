@@ -38,6 +38,7 @@ from news_bulletin_playlist.diagnostics_web import (
     DiagnosticFilters,
     build_diagnostic_bundle,
     parse_diagnostic_filters,
+    render_clear_diagnostics_page,
     render_diagnostics_fragment,
     render_diagnostics_page,
 )
@@ -327,6 +328,9 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         if parsed.path == LIVE_SCRIPT_PATH and not parsed.query and not parsed.fragment:
             self._reply(HTTPStatus.OK, LIVE_SCRIPT, content_type="text/javascript; charset=utf-8")
             return
+        if parsed.path == "/admin/diagnostics/clear":
+            self._serve_clear_diagnostics(parsed.query, parsed.fragment)
+            return
         if parsed.path == "/admin/diagnostics/live":
             self._serve_diagnostics_live(parsed.query)
             return
@@ -399,6 +403,9 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             "/admin/sources/public-release-mode",
         }:
             self._handle_source_mutation(path)
+            return
+        if path == "/admin/diagnostics/clear":
+            self._handle_clear_diagnostics()
             return
         if path == "/admin/sources/delete":
             self._handle_source_delete()
@@ -1942,8 +1949,20 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
     def _serve_diagnostics(self, query: str) -> None:
         if self._require_admin() is None:
             return
+        store = self.diagnostic_store
+        if store is None:
+            self._diagnostic_history_unavailable()
+            return
+        notices = {
+            "notice=cleared": "Diagnostic history cleared.",
+            "notice=clear-failed": "Diagnostic history could not be cleared.",
+            "notice=cleared-no-audit": (
+                "History cleared, but the audit event could not be recorded."
+            ),
+        }
+        notice = notices.get(query)
         try:
-            filters, events, _ = self._diagnostic_events(query)
+            filters, events, _ = self._diagnostic_events("" if notice is not None else query)
         except ValueError:
             self._invalid_diagnostic_filters()
             return
@@ -1957,6 +1976,9 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             timezone_label=self.diagnostic_timezone_label,
             spotify_metrics=self._spotify_metrics(),
             inspection_hold=self.inspection_hold,
+            retention_days=store.retention_days,
+            max_events=store.max_events,
+            notice=notice,
         )
         # Only the successful diagnostics document needs script and fetch permissions.
         previous_policy = self._content_security_policy
@@ -1965,6 +1987,64 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             self._reply(HTTPStatus.OK, page)
         finally:
             self._content_security_policy = previous_policy
+
+    def _serve_clear_diagnostics(self, query: str, fragment: str) -> None:
+        security = self._require_admin()
+        if security is None:
+            return
+        if query or fragment:
+            self._invalid_diagnostic_filters()
+            return
+        if self.inspection_hold:
+            self._inspection_locked()
+            return
+        if self.diagnostic_store is None:
+            self._diagnostic_history_unavailable()
+            return
+        self._reply(
+            HTTPStatus.OK,
+            render_clear_diagnostics_page(csrf_token=security.fresh_csrf_token()),
+        )
+
+    def _handle_clear_diagnostics(self) -> None:
+        security = self._require_admin()
+        if security is None:
+            return
+        store = self.diagnostic_store
+        if store is None:
+            self._diagnostic_history_unavailable()
+            return
+        try:
+            if self.path != "/admin/diagnostics/clear":
+                raise ValueError
+            form = self._read_form()
+            if set(form) != {"csrf_token", "confirm"} or form["confirm"] != ["clear"]:
+                raise ValueError
+            token = single_form_value(form, "csrf_token")
+        except ValueError:
+            self._source_error(HTTPStatus.BAD_REQUEST, "Invalid diagnostic history confirmation")
+            return
+        if not token.isascii() or not security.consume_csrf_token(token):
+            self._source_error(HTTPStatus.FORBIDDEN, "Administration form validation failed")
+            return
+        try:
+            removed = store.clear_history()
+        except PersistenceError:
+            notice = "clear-failed"
+        else:
+            emitted = self._admin_diagnostics().emit(
+                occurred_at=datetime.now(UTC),
+                severity=DiagnosticSeverity.INFO,
+                component="admin",
+                event_name="diagnostic_history_cleared",
+                details={"outcome": "applied", "removed_count": removed},
+            )
+            notice = "cleared" if emitted else "cleared-no-audit"
+        self._reply(
+            HTTPStatus.SEE_OTHER,
+            b"",
+            extra_headers={"Location": f"/admin/diagnostics?notice={notice}"},
+        )
 
     def _serve_diagnostics_live(self, query: str) -> None:
         security = self._require_admin_transport()

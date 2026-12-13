@@ -21,6 +21,29 @@ _SPANISH = {
     "Playlists": "Listas de reproducción",
     "Sources": "Emisoras",
     "Diagnostics": "Diagnósticos",
+    "Retention: {days} days · max {events} events": (
+        "Retención: {days} días · máximo {events} eventos"
+    ),
+    "Clear diagnostic history": "Borrar historial de diagnósticos",
+    "Cancel": "Cancelar",
+    "Confirm the diagnostic history reset.": "Confirma el borrado del historial de diagnósticos.",
+    (
+        "This permanently removes all stored diagnostic events, regardless of current filters. "
+        "Playlist and source data, settings, Spotify authorization and Docker logs are unchanged."
+    ): (
+        "Se eliminan definitivamente todos los eventos almacenados, independientemente de los "
+        "filtros. Las listas, emisoras, ajustes, autorización de Spotify y logs de Docker "
+        "no se modifican."
+    ),
+    "Download a sanitized ZIP first if you need to keep the history.": (
+        "Descarga antes un ZIP sin datos sensibles si necesitas conservar el historial."
+    ),
+    "Diagnostic history cleared.": "Historial de diagnósticos borrado.",
+    "Diagnostic history could not be cleared.": "No se pudo borrar el historial de diagnósticos.",
+    "History cleared, but the audit event could not be recorded.": (
+        "Historial borrado, pero no se pudo registrar el evento de auditoría."
+    ),
+    "Invalid diagnostic history confirmation": "Confirmación de borrado no válida",
     "Pause auto-refresh": "Pausar actualización automática",
     "Resume auto-refresh": "Reanudar actualización automática",
     "Last refreshed (browser time)": "Última actualización (hora del navegador)",
