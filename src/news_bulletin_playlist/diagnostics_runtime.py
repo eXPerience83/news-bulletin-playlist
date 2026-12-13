@@ -2003,7 +2003,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             return
         self._reply(
             HTTPStatus.OK,
-            render_clear_diagnostics_page(csrf_token=security.fresh_csrf_token()),
+            render_clear_diagnostics_page(csrf_token=security.issue_diagnostic_clear_token()),
         )
 
     def _handle_clear_diagnostics(self) -> None:
@@ -2024,7 +2024,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
         except ValueError:
             self._source_error(HTTPStatus.BAD_REQUEST, "Invalid diagnostic history confirmation")
             return
-        if not token.isascii() or not security.consume_csrf_token(token):
+        if not token.isascii() or not security.consume_diagnostic_clear_token(token):
             self._source_error(HTTPStatus.FORBIDDEN, "Administration form validation failed")
             return
         try:

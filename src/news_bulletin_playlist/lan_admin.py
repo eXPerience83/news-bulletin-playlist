@@ -151,10 +151,11 @@ class _SessionBoundSecurity(AdminSecurity):
         set_current_admin_csrf_token(token)
         return token
 
-    def fresh_csrf_token(self) -> str:
-        token = self._manager.issue_csrf_token(self._session_id, fresh=True)
-        set_current_admin_csrf_token(token)
-        return token
+    def issue_diagnostic_clear_token(self) -> str:
+        return self._manager.issue_csrf_token(self._session_id, diagnostic_clear=True)
+
+    def consume_diagnostic_clear_token(self, token: str) -> bool:
+        return self._manager.consume_csrf_token(self._session_id, token, diagnostic_clear=True)
 
     def consume_csrf_token(self, token: str, *, now: datetime | None = None) -> bool:
         return self._manager.consume_csrf_token(self._session_id, token, now=now)
