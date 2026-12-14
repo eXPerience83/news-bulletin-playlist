@@ -25,6 +25,7 @@ from news_bulletin_playlist.engine import (
 )
 from news_bulletin_playlist.engine_runtime import (
     ConfigurationSynchronization,
+    EngineLifecycleController,
     _load_scheduler_interval,
 )
 from news_bulletin_playlist.lan_admin import LanAdminSecurity, build_engine_runtime_auth
@@ -895,6 +896,13 @@ def test_scheduler_interval_admin_form_and_provider_free_save(
     handler = _Handler(tmp_path=tmp_path, path="/admin/", service=_service(tmp_path))
     config = _load_scheduler_interval(tmp_path, {"NEWS_PLAYLIST_INTERVAL_SECONDS": "900"})
     handler.scheduler_interval_config = config
+
+    class NoCycle:
+        def run_cycle(self) -> EngineCycleResult:
+            pytest.fail("Cadence-only POST must not start a provider cycle")
+
+    lifecycle = EngineLifecycleController(NoCycle(), interval=config.setting.interval)
+    handler.engine_lifecycle = lifecycle
     handler.do_GET()
     body = captured_response(handler).payload.decode()
     assert_valid_admin_html(body)
@@ -935,6 +943,8 @@ def test_scheduler_interval_admin_form_and_provider_free_save(
     assert response.extra_headers["Location"] == "/admin/?notice=scheduler-interval-saved"
     assert config.setting.seconds == 1200
     assert config.setting.source == "saved"
+    assert lifecycle.interval == timedelta(seconds=1200)
+    assert lifecycle.scheduler is None
     assert _load_scheduler_interval(tmp_path, {}).setting == config.setting
     event = handler.diagnostic_store.list_events()[0]
     assert event.event_name == "scheduler_interval_saved"

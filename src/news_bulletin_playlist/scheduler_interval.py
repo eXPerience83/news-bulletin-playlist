@@ -77,7 +77,9 @@ class SchedulerIntervalStore:
         try:
             with _locked_root(self.root) as fd:
                 if self._load_locked(fd) != expected:
-                    raise SchedulerIntervalError("Stored scheduler interval changed; restart and inspect")
+                    raise SchedulerIntervalError(
+                        "Stored scheduler interval changed; restart and inspect"
+                    )
                 if expected == seconds:
                     # An explicit repeat can confirm directory durability after an
                     # earlier observed-but-unconfirmed rename without replacing it.
@@ -101,7 +103,9 @@ class SchedulerIntervalStore:
                     # Never retry an ambiguous publish. Read back once under the same lock.
                     if self._load_locked(fd) == seconds:
                         return False
-                    raise SchedulerIntervalError("Scheduler interval publication not confirmed") from None
+                    raise SchedulerIntervalError(
+                        "Scheduler interval publication not confirmed"
+                    ) from None
                 return True
         except OSError, DataRootIOError:
             raise SchedulerIntervalError("Scheduler interval data root is unavailable") from None

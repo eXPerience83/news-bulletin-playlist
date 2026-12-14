@@ -671,10 +671,6 @@ class OperationalHealthHandler(LanAdminHandler):
     operational_status: OperationalStatus | None = None
     engine_lifecycle: EngineLifecycleController | None = None
     scheduler_interval_config: SchedulerIntervalConfiguration | None = None
-
-    def _scheduler_interval_setting(self) -> SchedulerIntervalSetting | None:
-        config = self.scheduler_interval_config
-        return None if config is None else config.setting
     auth_synchronization: AuthSynchronization | None = None
     configuration_synchronization: ConfigurationSynchronization | None = None
     managed_admin_service: ManagedAdminService | None = None
@@ -684,6 +680,10 @@ class OperationalHealthHandler(LanAdminHandler):
     diagnostic_store: DiagnosticEventStore | None = None
     spotify_request_metrics: SpotifyRequestMetrics | None = None
     operational_diagnostics: OperationalDiagnostics | None = None
+
+    def _scheduler_interval_setting(self) -> SchedulerIntervalSetting | None:
+        config = self.scheduler_interval_config
+        return None if config is None else config.setting
 
     def _inspection_locked(self) -> None:
         self._reply(

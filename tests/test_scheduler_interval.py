@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,10 @@ from pathlib import Path
 import pytest
 
 from news_bulletin_playlist.engine import EngineCycleResult, EngineScheduler, OperationalStatus
-from news_bulletin_playlist.engine_runtime import EngineLifecycleController, _load_scheduler_interval
+from news_bulletin_playlist.engine_runtime import (
+    EngineLifecycleController,
+    _load_scheduler_interval,
+)
 from news_bulletin_playlist.scheduler_interval import (
     INTERVAL_FILENAME,
     SchedulerIntervalError,
@@ -74,8 +78,6 @@ def test_uncertain_directory_sync_is_read_back_without_replacing_again(
     real_fsync = os.fsync
 
     def fail_directory(fd: int) -> None:
-        import stat
-
         if stat.S_ISDIR(os.fstat(fd).st_mode):
             raise OSError("fixture")
         real_fsync(fd)
@@ -123,9 +125,7 @@ class _Status(OperationalStatus):
         super().__init__(configured=True)
         self.finished = threading.Event()
 
-    def finish_cycle(
-        self, result: EngineCycleResult, *, next_run_at: datetime | None
-    ) -> None:
+    def finish_cycle(self, result: EngineCycleResult, *, next_run_at: datetime | None) -> None:
         super().finish_cycle(result, next_run_at=next_run_at)
         self.finished.set()
 
