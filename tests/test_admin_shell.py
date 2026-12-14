@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -7,12 +8,13 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
+import pytest
 from _html import assert_valid_admin_html
 from _http_handler import HandlerCaptureMixin, captured_response, initialize_handler_capture
 
 from news_bulletin_playlist.admin_credential import AdminCredential, AdminCredentialStore
 from news_bulletin_playlist.catalog import BUILTIN_CATALOG
-from news_bulletin_playlist.diagnostics import DiagnosticEventStore
+from news_bulletin_playlist.diagnostics import DiagnosticEventStore, DiagnosticSeverity
 from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.diagnostics_runtime import DiagnosticOperationalHealthHandler
 from news_bulletin_playlist.engine import (
@@ -27,6 +29,8 @@ from news_bulletin_playlist.managed_admin import ManagedAdminService
 from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
 from news_bulletin_playlist.managed_state import ManagedStateStore
 from news_bulletin_playlist.models import OrderingPolicy, SourceId
+from news_bulletin_playlist.persistence import PersistenceError
+from news_bulletin_playlist.runtime_diagnostics import OperationalDiagnostics
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 from news_bulletin_playlist.web_ui import web_preferences
@@ -731,3 +735,151 @@ def test_held_login_stays_available_but_discloses_inspection(tmp_path: Path) -> 
     assert "Todas las escrituras de" in body
     assert 'action="/admin/login"' in body
     assert "<fieldset disabled>" not in body
+
+
+def _clear_confirmation_token(body: str) -> str:
+    token = re.search(
+        r'action="/admin/diagnostics/clear">\s*<input type="hidden" name="csrf_token" '
+        r'value="([^"]+)"',
+        body,
+    )
+    assert token is not None
+    return token[1]
+
+
+def test_clear_diagnostics_confirmation_and_one_use_csrf(tmp_path: Path) -> None:
+    path = "/admin/diagnostics/clear"
+    handler = _Handler(tmp_path=tmp_path, path=path, service=None)
+    store = handler.diagnostic_store
+    store.record(
+        occurred_at=_NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_completed",
+    )
+    handler.do_GET()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.OK
+    body = response.payload.decode()
+    assert_valid_admin_html(body)
+    assert "<script" not in body
+    assert "regardless of current filters" in body
+    assert len(store.list_events()) == 1
+    token = _clear_confirmation_token(body)
+    logout = re.search(
+        r'action="/admin/logout"><input type="hidden" name="csrf_token" value="([^"]+)"',
+        body,
+    )
+    assert logout is not None
+    assert logout[1] != token
+    handler._form = {"csrf_token": [logout[1]], "confirm": ["clear"]}
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+    assert len(store.list_events()) == 1
+    handler._form = {"csrf_token": ["wrong"], "confirm": ["clear"]}
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+    assert len(store.list_events()) == 1
+
+    for invalid in ({}, {"confirm": ["cancel"]}, {"confirm": ["clear", "clear"]}):
+        handler._form = {"csrf_token": [token], **invalid}
+        handler.do_POST()
+        assert captured_response(handler).status == HTTPStatus.BAD_REQUEST
+        assert len(store.list_events()) == 1
+
+    handler._form = {"csrf_token": [token], "confirm": ["clear"]}
+    handler.inspection_hold = True
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.LOCKED
+    assert len(store.list_events()) == 1
+    handler.inspection_hold = False
+    handler.do_POST()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.SEE_OTHER
+    assert response.extra_headers["Location"] == "/admin/diagnostics?notice=cleared"
+    events = store.list_events()
+    assert len(events) == 1
+    assert events[0].event_name == "diagnostic_history_cleared"
+    assert events[0].details == {"outcome": "applied", "removed_count": 1}
+
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+    assert store.list_events() == events
+
+    handler.path = "/admin/diagnostics?notice=cleared"
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert "Diagnostic history cleared." in body
+    assert "Retention: 30 days · max 100,000 events" in body
+    assert 'href="/admin/diagnostics/clear"' in body
+    assert 'href="/admin/diagnostics/export.zip?' in body
+    live_url = re.search(r'data-url="([^"]+)"', body)
+    assert live_url is not None
+    assert "notice=cleared" not in live_url[1]
+
+
+def test_clear_diagnostics_requires_authentication(tmp_path: Path) -> None:
+    handler = _Handler(
+        tmp_path=tmp_path, path="/admin/diagnostics/clear", service=None, password=None
+    )
+    handler.do_GET()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+
+
+@pytest.mark.parametrize(
+    "sentinel",
+    [
+        "access-token-fixture-sentinel",
+        "refresh-token-fixture-sentinel",
+        "authorization-code-fixture-sentinel",
+        "pkce-verifier-fixture-sentinel",
+    ],
+)
+def test_clear_diagnostics_audit_failure_does_not_repeat_delete(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    sentinel: str,
+) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/diagnostics/clear", service=None)
+    store = handler.diagnostic_store
+    store.record(
+        occurred_at=_NOW,
+        severity=DiagnosticSeverity.INFO,
+        component="engine",
+        event_name="cycle_completed",
+    )
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    token = _clear_confirmation_token(body)
+
+    def fail_record(**kwargs):
+        raise PersistenceError(sentinel)
+
+    logger = logging.getLogger("test.diagnostics.clear")
+    handler.operational_diagnostics = OperationalDiagnostics(store, logger=logger)
+    monkeypatch.setattr(store, "record", fail_record)
+    handler._form = {"csrf_token": [token], "confirm": ["clear"]}
+    handler.do_POST()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.SEE_OTHER
+    assert response.extra_headers["Location"] == "/admin/diagnostics?notice=cleared-no-audit"
+    assert sentinel.encode() not in response.payload
+    assert sentinel not in str(response.extra_headers)
+    assert store.list_events() == ()
+    handler.do_POST()
+    replay = captured_response(handler)
+    assert replay.status == HTTPStatus.FORBIDDEN
+    assert sentinel.encode() not in replay.payload
+    handler.path = "/admin/diagnostics?notice=cleared-no-audit"
+    handler.do_GET()
+    notice = captured_response(handler).payload
+    assert b"History cleared, but the audit event could not be recorded." in notice
+    assert sentinel.encode() not in notice
+    out, err = capsys.readouterr()
+    assert "diagnostic_persistence_failed" in caplog.text
+    assert sentinel not in out + err + caplog.text
+    assert store.list_events() == ()

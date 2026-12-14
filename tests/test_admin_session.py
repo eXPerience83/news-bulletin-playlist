@@ -18,6 +18,7 @@ from news_bulletin_playlist.admin_credential import AdminCredential, AdminCreden
 from news_bulletin_playlist.admin_session import (
     ADMIN_SESSION_ABSOLUTE_TTL,
     ADMIN_SESSION_COOKIE,
+    ADMIN_SESSION_CSRF_TTL,
     ADMIN_SESSION_IDLE_TTL,
     AdminSessionManager,
     admin_session_manager_for,
@@ -132,6 +133,30 @@ def test_csrf_is_scoped_to_one_session_and_one_use() -> None:
     assert not manager.consume_csrf_token(second, first_token, now=_NOW)
     assert manager.consume_csrf_token(first, first_token, now=_NOW)
     assert not manager.consume_csrf_token(first, first_token, now=_NOW)
+
+
+def test_diagnostic_clear_token_is_fresh_and_independent_of_other_forms() -> None:
+    manager = AdminSessionManager()
+    session = manager.create_session(now=_NOW)
+    other = manager.create_session(now=_NOW)
+    normal = manager.issue_csrf_token(session, now=_NOW)
+    first = manager.issue_csrf_token(session, now=_NOW, diagnostic_clear=True)
+    clear = manager.issue_csrf_token(session, now=_NOW, diagnostic_clear=True)
+
+    assert len({normal, first, clear}) == 3
+    assert manager.issue_csrf_token(session, now=_NOW) == normal
+    assert not manager.consume_csrf_token(session, first, now=_NOW, diagnostic_clear=True)
+    assert not manager.consume_csrf_token(other, clear, now=_NOW, diagnostic_clear=True)
+    assert not manager.consume_csrf_token(session, clear, now=_NOW)
+    assert not manager.consume_csrf_token(session, normal, now=_NOW, diagnostic_clear=True)
+    assert manager.consume_csrf_token(session, normal, now=_NOW)
+    assert manager.consume_csrf_token(session, clear, now=_NOW, diagnostic_clear=True)
+    assert not manager.consume_csrf_token(session, clear, now=_NOW, diagnostic_clear=True)
+
+    expired = manager.issue_csrf_token(session, now=_NOW, diagnostic_clear=True)
+    assert not manager.consume_csrf_token(
+        session, expired, now=_NOW + ADMIN_SESSION_CSRF_TTL, diagnostic_clear=True
+    )
 
 
 def test_failed_login_tracking_is_bounded_and_discards_inactive_clients() -> None:

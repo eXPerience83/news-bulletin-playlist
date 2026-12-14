@@ -38,6 +38,8 @@ class _AdminSession:
     last_seen_at: datetime
     csrf_token: str | None = None
     csrf_expires_at: datetime | None = None
+    diagnostic_clear_token: str | None = None
+    diagnostic_clear_expires_at: datetime | None = None
     source_inspection: SourceInspectionContext | None = None
     source_import: SourceImportContext | None = None
 
@@ -207,6 +209,7 @@ class AdminSessionManager:
         session_id: str,
         *,
         now: datetime | None = None,
+        diagnostic_clear: bool = False,
     ) -> str:
         observed_at = _as_utc(now or datetime.now(UTC))
         with self._lock:
@@ -214,6 +217,12 @@ class AdminSessionManager:
             session = self._sessions.get(session_id)
             if session is None:
                 raise RuntimeError("administration session is unavailable")
+            if diagnostic_clear:
+                # One fresh, action-scoped confirmation per session, independent of other forms.
+                token = secrets.token_urlsafe(32)
+                session.diagnostic_clear_token = token
+                session.diagnostic_clear_expires_at = observed_at + ADMIN_SESSION_CSRF_TTL
+                return token
             if (
                 session.csrf_token is not None
                 and session.csrf_expires_at is not None
@@ -231,6 +240,7 @@ class AdminSessionManager:
         token: str,
         *,
         now: datetime | None = None,
+        diagnostic_clear: bool = False,
     ) -> bool:
         observed_at = _as_utc(now or datetime.now(UTC))
         with self._lock:
@@ -238,14 +248,22 @@ class AdminSessionManager:
             session = self._sessions.get(session_id)
             if session is None:
                 return False
-            expected = session.csrf_token
-            expires_at = session.csrf_expires_at
+            if diagnostic_clear:
+                expected = session.diagnostic_clear_token
+                expires_at = session.diagnostic_clear_expires_at
+            else:
+                expected = session.csrf_token
+                expires_at = session.csrf_expires_at
             if expected is None or expires_at is None:
                 return False
             if observed_at >= expires_at or not hmac.compare_digest(token, expected):
                 return False
-            session.csrf_token = None
-            session.csrf_expires_at = None
+            if diagnostic_clear:
+                session.diagnostic_clear_token = None
+                session.diagnostic_clear_expires_at = None
+            else:
+                session.csrf_token = None
+                session.csrf_expires_at = None
             return True
 
     def invalid_login_delay(self, client_id: str, *, now: datetime | None = None) -> float:
