@@ -1451,6 +1451,20 @@ class EngineScheduler:
         self.clock = clock or _utc_now
         self.process_stop_event = process_stop_event
         self._wake_event = threading.Event()
+        self._cadence_lock = threading.Lock()
+        self._deadline: float | None = None
+
+    def set_interval(self, interval: timedelta) -> None:
+        """Re-arm a waiting cycle without requesting an immediate provider cycle."""
+        if interval <= timedelta(0):
+            raise ValueError("engine interval must be positive")
+        with self._cadence_lock:
+            if interval == self.interval:
+                return
+            self.interval = interval
+            if self._deadline is not None:
+                self._deadline = time.monotonic() + interval.total_seconds()
+                self.status.set_next_run(as_utc(self.clock()) + interval)
 
     def _stop_requested(self, scheduler_stop: threading.Event) -> bool:
         process_stop = self.process_stop_event
@@ -1487,22 +1501,30 @@ class EngineScheduler:
                 self.status.finish_cycle(result, next_run_at=None)
                 break
 
-            self.status.finish_cycle(
-                result,
-                next_run_at=as_utc(self.clock()) + self.interval,
-            )
+            with self._cadence_lock:
+                self._deadline = time.monotonic() + self.interval.total_seconds()
+                self.status.finish_cycle(
+                    result,
+                    next_run_at=as_utc(self.clock()) + self.interval,
+                )
             self._wait_for_wake_or_stop(stop_event)
 
-        self.status.set_next_run(None)
+        with self._cadence_lock:
+            self._deadline = None
+            self.status.set_next_run(None)
 
     def _wait_for_wake_or_stop(self, stop_event: threading.Event) -> None:
-        deadline = time.monotonic() + self.interval.total_seconds()
         while not self._stop_requested(stop_event):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return
+            with self._cadence_lock:
+                assert self._deadline is not None
+                remaining = self._deadline - time.monotonic()
+                if remaining <= 0:
+                    self._deadline = None
+                    return
             if self._wake_event.wait(min(remaining, 0.25)):
-                self._wake_event.clear()
+                with self._cadence_lock:
+                    self._wake_event.clear()
+                    self._deadline = None
                 return
 
 

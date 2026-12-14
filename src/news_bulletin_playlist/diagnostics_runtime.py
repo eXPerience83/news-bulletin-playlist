@@ -51,6 +51,7 @@ from news_bulletin_playlist.managed_admin import (
 from news_bulletin_playlist.managed_admin_web import (
     duration_minutes_from_form,
     playlist_id_from_form,
+    scheduler_interval_summary,
     single_form_value,
 )
 from news_bulletin_playlist.managed_provisioning import (
@@ -66,6 +67,7 @@ from news_bulletin_playlist.migrated_covers import MigratedCoverError
 from news_bulletin_playlist.models import ParserId
 from news_bulletin_playlist.owner_inventory_export import OwnerExportError, export_owner_inventory
 from news_bulletin_playlist.persistence import PersistenceError
+from news_bulletin_playlist.scheduler_interval import SchedulerIntervalSetting
 from news_bulletin_playlist.playlist_bundle import PlaylistBundleError
 from news_bulletin_playlist.playlist_import import (
     LinkedPlaylistImportPlan,
@@ -1834,6 +1836,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             status=self.operational_status,
             build_revision=self.build_revision,
             inspection_hold=self.inspection_hold,
+            scheduler_interval=self._scheduler_interval_setting(),
         )
         self._reply(
             HTTPStatus.OK if ready else HTTPStatus.SERVICE_UNAVAILABLE,
@@ -1979,6 +1982,7 @@ class DiagnosticOperationalHealthHandler(engine_runtime.OperationalHealthHandler
             retention_days=store.retention_days,
             max_events=store.max_events,
             notice=notice,
+            scheduler_interval=self._scheduler_interval_setting(),
         )
         # Only the successful diagnostics document needs script and fetch permissions.
         previous_policy = self._content_security_policy
@@ -2243,6 +2247,7 @@ def _safe_operational_status_page(
     status: OperationalStatus | None,
     build_revision: str = "dev",
     inspection_hold: bool = False,
+    scheduler_interval: SchedulerIntervalSetting | None = None,
 ) -> bytes:
     snapshot = (
         OperationalStatus(configured=False).snapshot() if status is None else status.snapshot()
@@ -2266,6 +2271,11 @@ def _safe_operational_status_page(
     cycle_started = "—" if cycle is None else _format_time(cycle.started_at)
     cycle_finished = "—" if cycle is None else _format_time(cycle.finished_at)
     next_run = "—" if snapshot.next_run_at is None else _format_time(snapshot.next_run_at)
+    cadence = (
+        ""
+        if scheduler_interval is None
+        else f'<p class="card-meta">{scheduler_interval_summary(scheduler_interval)}</p>'
+    )
     source_rows = _safe_source_rows(cycle)
     playlist_rows = _safe_playlist_rows(cycle)
     spotify_label = tr(authorization_state_label(spotify_state))
@@ -2367,6 +2377,7 @@ def _safe_operational_status_page(
             <p class="card-label">{tr("Engine")}</p>
             <p class="card-value">{status_badge(engine_label, tone=engine_tone)}</p>
             <p class="card-meta">{tr("Next run")}: {next_run}</p>
+            {cadence}
           </article>
           <article class="card summary-card">
             <p class="card-label">{tr("Last cycle")}</p>

@@ -57,6 +57,7 @@ _ALLOWED_DETAIL_KEYS = frozenset(
         "exception_class",
         "filter_rejected_count",
         "duration_seconds",
+        "interval_seconds",
         "eligibility_reason",
         "failure_class",
         "failure_reason",

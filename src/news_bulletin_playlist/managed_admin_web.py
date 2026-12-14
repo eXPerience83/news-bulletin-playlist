@@ -35,10 +35,58 @@ from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
 from news_bulletin_playlist.playlist_examples import example_draft_id, resolve_example_sources
 from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists_web import portable_controls
+from news_bulletin_playlist.scheduler_interval import (
+    MAX_INTERVAL_SECONDS,
+    MIN_INTERVAL_SECONDS,
+    SchedulerIntervalSetting,
+)
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.authorization_display import authorization_state_label
 from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 from news_bulletin_playlist.web_ui import status_badge
+
+
+def scheduler_interval_summary(setting: SchedulerIntervalSetting) -> str:
+    sources = {
+        "saved": "Saved setting",
+        "environment": "Deployment environment",
+        "default": "Built-in default",
+        "override": "Runtime override",
+    }
+    return tr_html(
+        "Scheduler interval: {seconds} seconds · {source}",
+        seconds=setting.seconds,
+        source=tr(sources[setting.source]),
+    )
+
+
+def _scheduler_controls(
+    setting: SchedulerIntervalSetting | None, *, csrf_token: str, inspection_hold: bool
+) -> str:
+    if setting is None:
+        return ""
+    form = (
+        ""
+        if inspection_hold
+        else f"""
+<form method="post" action="/admin/scheduler/interval" class="filter-form">
+  {_hidden_input("csrf_token", csrf_token)}
+  <label>{tr_html("Interval (seconds)")}
+    <input type="number" name="interval_seconds" min="{MIN_INTERVAL_SECONDS}"
+           max="{MAX_INTERVAL_SECONDS}" step="1" value="{setting.seconds}" required>
+  </label>
+  <button class="button" type="submit">{tr_html("Save scheduler interval")}</button>
+</form>
+<p class="muted">{tr_html("Saving re-arms the wait without starting a Spotify cycle.")}</p>
+"""
+    )
+    return f"""
+<section class="section card admin-panel" aria-labelledby="scheduler-interval-heading">
+  <h2 id="scheduler-interval-heading">{tr_html("Scheduler interval")}</h2>
+  <p>{scheduler_interval_summary(setting)}</p>
+  {form}
+</section>
+"""
 
 
 def render_managed_admin_page(
@@ -54,6 +102,7 @@ def render_managed_admin_page(
     error: str | None = None,
     inspection_hold: bool = False,
     owner_catalog_editable: bool = False,
+    scheduler_interval: SchedulerIntervalSetting | None = None,
 ) -> bytes:
     """Render playlist policy and lifecycle controls in the shared admin shell."""
 
@@ -243,6 +292,9 @@ def render_managed_admin_page(
                 else ""
             ),
             _provisioning_recovery(snapshot.provisioning_intent, csrf_token=csrf_token),
+            _scheduler_controls(
+                scheduler_interval, csrf_token=csrf_token, inspection_hold=inspection_hold
+            ),
             f"""
 <section class="section admin-section" aria-labelledby="active-playlists-heading">
   <div class="section-head">

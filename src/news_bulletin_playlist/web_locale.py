@@ -1756,6 +1756,32 @@ _SPANISH = {
     "Authorization state": "Estado de autorización",
     "Engine": "Motor",
     "Next run": "Próxima ejecución",
+    "Scheduler interval": "Intervalo del motor",
+    "Scheduler interval: {seconds} seconds · {source}": (
+        "Intervalo del motor: {seconds} segundos · {source}"
+    ),
+    "Saved setting": "Ajuste guardado",
+    "Deployment environment": "Configuración del despliegue",
+    "Built-in default": "Valor predeterminado",
+    "Runtime override": "Valor de ejecución",
+    "Interval (seconds)": "Intervalo (segundos)",
+    "Save scheduler interval": "Guardar intervalo del motor",
+    "Saving re-arms the wait without starting a Spotify cycle.": (
+        "Guardar reprograma la espera sin iniciar un ciclo de Spotify."
+    ),
+    "Scheduler interval saved locally.": "Intervalo del motor guardado localmente.",
+    (
+        "Scheduler interval applied, but disk durability could not be confirmed. "
+        "Inspect the saved setting before restarting."
+    ): (
+        "Intervalo aplicado, pero no se pudo confirmar su persistencia en disco. "
+        "Comprueba el ajuste guardado antes de reiniciar."
+    ),
+    "Scheduler settings unavailable": "Ajustes del motor no disponibles",
+    "Invalid scheduler interval": "Intervalo del motor no válido",
+    "Scheduler interval save could not be confirmed; inspect state": (
+        "No se pudo confirmar el guardado del intervalo; comprueba el estado"
+    ),
     "Last cycle": "Último ciclo",
     "Started {start} · ended {end}": "Inicio {start} · fin {end}",
     "Skip to main content": "Saltar al contenido principal",
