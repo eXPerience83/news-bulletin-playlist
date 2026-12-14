@@ -51,7 +51,6 @@ from news_bulletin_playlist.managed_admin import (
 from news_bulletin_playlist.managed_admin_web import (
     duration_minutes_from_form,
     playlist_id_from_form,
-    scheduler_interval_summary,
     single_form_value,
 )
 from news_bulletin_playlist.managed_provisioning import (
@@ -67,7 +66,6 @@ from news_bulletin_playlist.migrated_covers import MigratedCoverError
 from news_bulletin_playlist.models import ParserId
 from news_bulletin_playlist.owner_inventory_export import OwnerExportError, export_owner_inventory
 from news_bulletin_playlist.persistence import PersistenceError
-from news_bulletin_playlist.scheduler_interval import SchedulerIntervalSetting
 from news_bulletin_playlist.playlist_bundle import PlaylistBundleError
 from news_bulletin_playlist.playlist_import import (
     LinkedPlaylistImportPlan,
@@ -101,6 +99,8 @@ from news_bulletin_playlist.runtime import (
     DEFAULT_HEALTH_PORT,
     _data_dir_ready,
 )
+from news_bulletin_playlist.scheduler_interval import SchedulerIntervalSetting
+from news_bulletin_playlist.scheduler_interval_web import scheduler_interval_summary
 from news_bulletin_playlist.source_admin import (
     EngineCycleBusyError,
     NoSourcesToExportError,

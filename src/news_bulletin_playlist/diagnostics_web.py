@@ -25,8 +25,8 @@ from news_bulletin_playlist.diagnostics import (
 )
 from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.engine import EngineCycleResult
-from news_bulletin_playlist.managed_admin_web import scheduler_interval_summary
 from news_bulletin_playlist.scheduler_interval import SchedulerIntervalSetting
+from news_bulletin_playlist.scheduler_interval_web import scheduler_interval_summary
 from news_bulletin_playlist.spotify_metrics import (
     SpotifyRequestMetric,
     SpotifyRequestMetricsSnapshot,

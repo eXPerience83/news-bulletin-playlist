@@ -58,7 +58,9 @@ class SchedulerIntervalStore:
                 raise ValueError("Invalid cadence record")
             return parse_interval_seconds(raw[:-1].decode("ascii"))
         except OSError, DataRootIOError, ValueError:
-            raise SchedulerIntervalError("Stored scheduler interval is invalid or unreadable") from None
+            raise SchedulerIntervalError(
+                "Stored scheduler interval is invalid or unreadable"
+            ) from None
 
     def load(self) -> int | None:
         try:
@@ -77,6 +79,12 @@ class SchedulerIntervalStore:
                 if self._load_locked(fd) != expected:
                     raise SchedulerIntervalError("Stored scheduler interval changed; restart and inspect")
                 if expected == seconds:
+                    # An explicit repeat can confirm directory durability after an
+                    # earlier observed-but-unconfirmed rename without replacing it.
+                    try:
+                        os.fsync(fd)
+                    except OSError:
+                        return False
                     return True
                 try:
                     with tempfile.NamedTemporaryFile(

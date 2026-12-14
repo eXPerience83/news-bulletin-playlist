@@ -824,7 +824,7 @@ class OperationalHealthHandler(LanAdminHandler):
         try:
             if self.path != "/admin/scheduler/interval":
                 raise ValueError
-            form = self._read_form(max_bytes=4096)
+            form = self._read_form()
             if set(form) != {"csrf_token", "interval_seconds"}:
                 raise ValueError
             token = single_form_value(form, "csrf_token")
@@ -1594,6 +1594,8 @@ def serve(
         ) from exc
     # The durable inspection fence still precedes provider reconciliation.
     inspection_hold = startup_gate(data_dir, requested=inspect_requested)
+    scheduler_interval_config = _load_scheduler_interval(data_dir, env, override=interval)
+    scheduler_interval = scheduler_interval_config.setting.interval
     database_path = initialize_runtime_storage(data_dir)
     store = SQLiteStore(database_path)
     diagnostic_candidate = DiagnosticEventStore(database_path)
@@ -1637,8 +1639,6 @@ def serve(
             "or explicit LAN development authorization"
         )
 
-    scheduler_interval_config = _load_scheduler_interval(data_dir, env, override=interval)
-    scheduler_interval = scheduler_interval_config.setting.interval
     auth_synchronization = AuthSynchronization()
     configuration_synchronization = ConfigurationSynchronization()
     cycle_synchronization = EngineCycleSynchronization()
