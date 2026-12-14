@@ -44,9 +44,10 @@ def test_interval_precedence_and_no_implicit_migration(tmp_path: Path) -> None:
     assert configured.save(1200)
     assert (tmp_path / INTERVAL_FILENAME).read_bytes() == b"1200\n"
     assert _load_scheduler_interval(tmp_path, env).setting == configured.setting
-    assert _load_scheduler_interval(
-        tmp_path, {"NEWS_PLAYLIST_INTERVAL_SECONDS": "invalid"}
-    ).setting == configured.setting
+    assert (
+        _load_scheduler_interval(tmp_path, {"NEWS_PLAYLIST_INTERVAL_SECONDS": "invalid"}).setting
+        == configured.setting
+    )
     assert _load_scheduler_interval(tmp_path, {}).setting == configured.setting
     with pytest.raises(SchedulerIntervalError, match="changed"):
         default.save(600)
