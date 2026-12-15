@@ -17,7 +17,8 @@ does not create that file or replace the deployment fallback.
 The Web UI accepts whole seconds from 60 through 2,147,483,647 (a technical input bound,
 not a recommendation). Keep the normal production cadence at 600 seconds. A change while
 idle re-arms the full new delay from the save; a change during a cycle takes effect on its
-completion. The existing worker is retained, no extra cycle or Spotify request is triggered
+completion. Saving the same interval preserves the existing deadline. The existing worker is
+retained, no extra cycle or Spotify request is triggered
 by saving cadence, and independent authorization/configuration wakes remain unchanged.
 The effective cadence and its source are visible in Admin, Diagnostics and status. An invalid
 saved file blocks startup rather than silently reverting to an environment/default value.

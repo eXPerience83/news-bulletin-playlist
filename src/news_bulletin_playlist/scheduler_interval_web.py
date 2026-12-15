@@ -43,7 +43,7 @@ def render_scheduler_controls(
   </label>
   <button class="button" type="submit">{tr_html("Save scheduler interval")}</button>
 </form>
-<p class="muted">{tr_html("Saving re-arms the wait without starting a Spotify cycle.")}</p>
+<p class="muted">{tr_html("Changing the interval re-arms the wait without starting a Spotify cycle.")}</p>
 """
     )
     return f"""

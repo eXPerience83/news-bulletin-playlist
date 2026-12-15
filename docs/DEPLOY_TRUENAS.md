@@ -71,7 +71,7 @@ environment:
   NEWS_PLAYLIST_INTERVAL_SECONDS: "600"
 ```
 
-The runtime rejects values below 60 seconds so a configuration mistake cannot create a tight retry loop. The normal production recommendation remains **600 seconds**. After an explicit authenticated Admin cadence save, the durable `/data/scheduler-interval-v1` file takes precedence over this environment fallback. Saving the interval re-arms the existing sequential scheduler without requesting an immediate cycle. See [operational cadence](OPERATION_CADENCE.md) for precedence, durability and re-arm semantics.
+The runtime rejects values below 60 seconds so a configuration mistake cannot create a tight retry loop. The normal production recommendation remains **600 seconds**. After an explicit authenticated Admin cadence save, the durable `/data/scheduler-interval-v1` file takes precedence over this environment fallback. Changing the interval to a different value re-arms the existing sequential scheduler without requesting an immediate cycle. See [operational cadence](OPERATION_CADENCE.md) for precedence, durability and re-arm semantics.
 
 There is no cron job, one-container-per-playlist model or overlapping worker pool. A cycle must finish before the next begins. A successful Spotify authorization callback or managed configuration change wakes the scheduler so the engine can retry promptly rather than waiting for the full interval.
 

@@ -1766,8 +1766,8 @@ _SPANISH = {
     "Runtime override": "Valor de ejecución",
     "Interval (seconds)": "Intervalo (segundos)",
     "Save scheduler interval": "Guardar intervalo del motor",
-    "Saving re-arms the wait without starting a Spotify cycle.": (
-        "Guardar reprograma la espera sin iniciar un ciclo de Spotify."
+    "Changing the interval re-arms the wait without starting a Spotify cycle.": (
+        "Cambiar el intervalo reprograma la espera sin iniciar un ciclo de Spotify."
     ),
     "Scheduler interval saved locally.": "Intervalo del motor guardado localmente.",
     (
