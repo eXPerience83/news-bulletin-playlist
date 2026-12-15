@@ -90,6 +90,14 @@ from news_bulletin_playlist.runtime import (
     initialize_runtime_storage,
 )
 from news_bulletin_playlist.runtime_diagnostics import OperationalDiagnostics
+from news_bulletin_playlist.scheduler_interval import (
+    SchedulerIntervalConfiguration,
+    SchedulerIntervalError,
+    SchedulerIntervalSetting,
+    SchedulerIntervalStore,
+    parse_interval_seconds,
+)
+from news_bulletin_playlist.scheduler_interval_web import render_scheduler_settings_page
 from news_bulletin_playlist.source_admin import SourceAdminService
 from news_bulletin_playlist.source_audit_jobs import SourceAuditJobs
 from news_bulletin_playlist.spotify.auth import (
@@ -130,6 +138,11 @@ _MIN_RUNTIME_INTERVAL = timedelta(minutes=1)
 _SCHEDULER_SHUTDOWN_WAIT_SECONDS = 10.0
 _BUNDLED_COVER_DIR = Path("/opt/news-bulletin-playlist/covers")
 _ADMIN_NOTICE_MESSAGES = {
+    "scheduler-interval-saved": "Scheduler interval saved locally.",
+    "scheduler-interval-uncertain": (
+        "Scheduler interval applied, but disk durability could not be confirmed. "
+        "Inspect the saved setting before restarting."
+    ),
     "playlist-activated": "Playlist activated successfully.",
     "playlist-activated-cover-pending": (
         "Spotify playlist created with initial project attribution, but its cover "
@@ -301,6 +314,17 @@ class EngineLifecycleController:
                     self._start_scheduler_locked()
                 return
             self._request_scheduler_stop_locked()
+
+    def set_interval(self, interval: timedelta) -> None:
+        """Update the existing scheduler or its future start, without reconciling."""
+        if interval < _MIN_RUNTIME_INTERVAL:
+            raise ValueError("Scheduler interval must be at least 60 seconds")
+        with self._lock:
+            if self._inspection_held or self._process_stopping():
+                return
+            self.interval = interval
+            if self._scheduler is not None:
+                self._scheduler.set_interval(interval)
 
     def wake(self) -> None:
         with self._lock:
@@ -647,6 +671,7 @@ class OperationalHealthHandler(LanAdminHandler):
     )
     operational_status: OperationalStatus | None = None
     engine_lifecycle: EngineLifecycleController | None = None
+    scheduler_interval_config: SchedulerIntervalConfiguration | None = None
     auth_synchronization: AuthSynchronization | None = None
     configuration_synchronization: ConfigurationSynchronization | None = None
     managed_admin_service: ManagedAdminService | None = None
@@ -656,6 +681,10 @@ class OperationalHealthHandler(LanAdminHandler):
     diagnostic_store: DiagnosticEventStore | None = None
     spotify_request_metrics: SpotifyRequestMetrics | None = None
     operational_diagnostics: OperationalDiagnostics | None = None
+
+    def _scheduler_interval_setting(self) -> SchedulerIntervalSetting | None:
+        config = self.scheduler_interval_config
+        return None if config is None else config.setting
 
     def _inspection_locked(self) -> None:
         self._reply(
@@ -694,6 +723,9 @@ class OperationalHealthHandler(LanAdminHandler):
             parsed = urllib.parse.urlsplit(self.path)
         except ValueError:
             self._reply(HTTPStatus.BAD_REQUEST, tr("Invalid request").encode("utf-8"))
+            return
+        if parsed.path == "/admin/scheduler/interval":
+            self._handle_scheduler_interval()
             return
         if parsed.path == "/admin/owner-covers/upload":
             self._handle_owner_cover_upload()
@@ -765,6 +797,10 @@ class OperationalHealthHandler(LanAdminHandler):
             self._serve_bundled_cover(parsed.path)
             return
 
+        if parsed.path == "/admin/settings":
+            self._serve_scheduler_settings(parsed.query)
+            return
+
         if parsed.path == "/admin/" and self.managed_admin_service is not None:
             self._serve_managed_admin(parsed.query)
             return
@@ -781,6 +817,78 @@ class OperationalHealthHandler(LanAdminHandler):
             return
 
         super().do_GET()
+
+    def _serve_scheduler_settings(self, query: str) -> None:
+        security = self._require_admin()
+        if security is None:
+            return
+        setting = self._scheduler_interval_setting()
+        if setting is None:
+            self._managed_error(HTTPStatus.SERVICE_UNAVAILABLE, "Scheduler settings unavailable")
+            return
+        values = urllib.parse.parse_qs(query, keep_blank_values=True).get("notice", [])
+        notice = None
+        if len(values) == 1 and values[0] in {
+            "scheduler-interval-saved",
+            "scheduler-interval-uncertain",
+        }:
+            notice = _ADMIN_NOTICE_MESSAGES.get(values[0])
+        self._reply(
+            HTTPStatus.OK,
+            render_scheduler_settings_page(
+                setting,
+                csrf_token=security.issue_csrf_token(),
+                inspection_hold=self.inspection_hold,
+                lan_mode=self._is_lan_admin_mode(),
+                notice=notice,
+            ),
+        )
+
+    def _handle_scheduler_interval(self) -> None:
+        security = self._require_admin()
+        if security is None:
+            return
+        config = self.scheduler_interval_config
+        if config is None:
+            self._managed_error(HTTPStatus.SERVICE_UNAVAILABLE, "Scheduler settings unavailable")
+            return
+        try:
+            if self.path != "/admin/scheduler/interval":
+                raise ValueError
+            form = self._read_form()
+            if set(form) != {"csrf_token", "interval_seconds"}:
+                raise ValueError
+            token = single_form_value(form, "csrf_token")
+            seconds = parse_interval_seconds(single_form_value(form, "interval_seconds"))
+        except ValueError:
+            self._managed_error(HTTPStatus.BAD_REQUEST, "Invalid scheduler interval")
+            return
+        if not token.isascii() or not security.consume_csrf_token(token):
+            self._managed_error(HTTPStatus.FORBIDDEN, "Administration form validation failed")
+            return
+        try:
+            durable = config.save(seconds)
+        except SchedulerIntervalError:
+            self._managed_error(
+                HTTPStatus.CONFLICT, "Scheduler interval save could not be confirmed; inspect state"
+            )
+            return
+        lifecycle = self.engine_lifecycle
+        if lifecycle is not None:
+            lifecycle.set_interval(config.setting.interval)
+        self._admin_diagnostics().emit(
+            occurred_at=datetime.now(UTC),
+            severity=DiagnosticSeverity.INFO if durable else DiagnosticSeverity.WARNING,
+            component="admin",
+            event_name="scheduler_interval_saved",
+            details={"interval_seconds": seconds, "outcome": "applied"},
+        )
+        notice = "scheduler-interval-saved" if durable else "scheduler-interval-uncertain"
+        self._reply(
+            HTTPStatus.SEE_OTHER,
+            b"",
+            extra_headers={"Location": f"/admin/settings?notice={notice}"},
+        )
 
     def _serve_managed_admin(self, query: str = "") -> None:
         security = self._require_admin()
@@ -1518,6 +1626,8 @@ def serve(
         ) from exc
     # The durable inspection fence still precedes provider reconciliation.
     inspection_hold = startup_gate(data_dir, requested=inspect_requested)
+    scheduler_interval_config = _load_scheduler_interval(data_dir, env, override=interval)
+    scheduler_interval = scheduler_interval_config.setting.interval
     database_path = initialize_runtime_storage(data_dir)
     store = SQLiteStore(database_path)
     diagnostic_candidate = DiagnosticEventStore(database_path)
@@ -1561,7 +1671,6 @@ def serve(
             "or explicit LAN development authorization"
         )
 
-    scheduler_interval = interval if interval is not None else _runtime_interval(env)
     auth_synchronization = AuthSynchronization()
     configuration_synchronization = ConfigurationSynchronization()
     cycle_synchronization = EngineCycleSynchronization()
@@ -1624,6 +1733,7 @@ def serve(
     handler_type.spotify_auth = spotify_auth
     handler_type.operational_status = status
     handler_type.engine_lifecycle = lifecycle
+    handler_type.scheduler_interval_config = scheduler_interval_config
     handler_type.auth_synchronization = auth_synchronization
     handler_type.configuration_synchronization = configuration_synchronization
     handler_type.managed_admin_service = managed_admin_service
@@ -1699,6 +1809,7 @@ def serve(
         if lifecycle is not None:
             shutdown_complete = lifecycle.shutdown() is not False
         handler_type.engine_lifecycle = None
+        handler_type.scheduler_interval_config = None
         handler_type.auth_synchronization = None
         handler_type.configuration_synchronization = None
         handler_type.managed_admin_service = None
@@ -1791,6 +1902,21 @@ def _load_runtime_config(data_dir: Path, environ: Mapping[str, str]) -> EngineCo
     return load_effective_config(data_dir, environ)
 
 
+def _load_scheduler_interval(
+    data_dir: Path, environ: Mapping[str, str], *, override: timedelta | None = None
+) -> SchedulerIntervalConfiguration:
+    store = SchedulerIntervalStore(data_dir)
+    saved = store.load()
+    if override is not None:
+        setting = SchedulerIntervalSetting(override, "override")
+    elif saved is not None:
+        setting = SchedulerIntervalSetting(timedelta(seconds=saved), "saved")
+    else:
+        source = "environment" if environ.get(_INTERVAL_SECONDS_ENV, "").strip() else "default"
+        setting = SchedulerIntervalSetting(_runtime_interval(environ), source)
+    return SchedulerIntervalConfiguration(store, saved_seconds=saved, setting=setting)
+
+
 def _runtime_interval(environ: Mapping[str, str]) -> timedelta:
     raw = environ.get(_INTERVAL_SECONDS_ENV)
     if raw is None or not raw.strip():
@@ -1799,7 +1925,10 @@ def _runtime_interval(environ: Mapping[str, str]) -> timedelta:
         seconds = int(raw)
     except ValueError as exc:
         raise RuntimeError(f"{_INTERVAL_SECONDS_ENV} must be an integer") from exc
-    interval = timedelta(seconds=seconds)
+    try:
+        interval = timedelta(seconds=seconds)
+    except OverflowError as exc:
+        raise RuntimeError(f"{_INTERVAL_SECONDS_ENV} is too large") from exc
     if interval < _MIN_RUNTIME_INTERVAL:
         raise RuntimeError(f"{_INTERVAL_SECONDS_ENV} must be at least 60 seconds")
     return interval

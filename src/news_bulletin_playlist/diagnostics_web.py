@@ -25,6 +25,8 @@ from news_bulletin_playlist.diagnostics import (
 )
 from news_bulletin_playlist.diagnostics_live import LIVE_SCRIPT_PATH
 from news_bulletin_playlist.engine import EngineCycleResult
+from news_bulletin_playlist.scheduler_interval import SchedulerIntervalSetting
+from news_bulletin_playlist.scheduler_interval_web import scheduler_interval_summary
 from news_bulletin_playlist.spotify_metrics import (
     SpotifyRequestMetric,
     SpotifyRequestMetricsSnapshot,
@@ -148,6 +150,7 @@ def render_diagnostics_page(
     retention_days: int = DEFAULT_DIAGNOSTIC_RETENTION_DAYS,
     max_events: int = DEFAULT_DIAGNOSTIC_MAX_EVENTS,
     notice: str | None = None,
+    scheduler_interval: SchedulerIntervalSetting | None = None,
 ) -> bytes:
     """Render authenticated diagnostics directly inside the shared administration shell."""
 
@@ -162,6 +165,11 @@ def render_diagnostics_page(
     playlist_value = "" if filters.playlist_id is None else filters.playlist_id
     hours_value = "all" if filters.hours is None else str(filters.hours)
     metrics = _spotify_metrics_section(spotify_metrics)
+    cadence = (
+        ""
+        if scheduler_interval is None
+        else f'<p class="muted">{scheduler_interval_summary(scheduler_interval)}</p>'
+    )
     hold_note = tr_html(
         "Startup inspection hold is active. This installation is not production-ready; "
         "configuration and Spotify writes remain locked."
@@ -218,6 +226,7 @@ def render_diagnostics_page(
   </form>
   <p class="muted">{privacy_note}</p>
   <p class="muted">{retention}</p>
+  {cadence}
   <p><a class="button" href="{html.escape(export_href, quote=True)}">
      {tr_html("Download sanitized diagnostics ZIP")}</a> {clear_link}</p>
 </section>

@@ -8,8 +8,26 @@ A ten-minute engine tick does not mean every source catalogue is read every ten 
 
 The long-lived application process on TrueNAS owns playlist maintenance.
 
-It runs one cycle immediately after startup and then every 600 seconds by default. The interval is
-configured with `NEWS_PLAYLIST_INTERVAL_SECONDS`.
+It runs one cycle immediately after startup and then waits 600 seconds by default after each
+completed cycle. The global cadence is editable in authenticated Admin Settings (`/admin/settings`).
+Precedence:
+an explicitly saved operator setting in `/data/scheduler-interval-v1`, then
+`NEWS_PLAYLIST_INTERVAL_SECONDS`, then 600 seconds. Until the first explicit save, the runtime
+does not create that file or replace the deployment fallback.
+
+The Web UI accepts whole seconds from 60 through 2,147,483,647 (a technical input bound,
+not a recommendation). Keep the normal production cadence at 600 seconds. A change while
+idle re-arms the full new delay from the save; a change during a cycle takes effect on its
+completion. Saving the same interval preserves the existing deadline. The existing worker is
+retained, no extra cycle or Spotify request is triggered
+by saving cadence, and independent authorization/configuration wakes remain unchanged.
+The effective cadence and its source are visible in Admin, Diagnostics and status. An invalid
+saved file blocks startup rather than silently reverting to an environment/default value.
+An uncertain disk publication is reported separately; inspect the saved file before restart.
+
+This setting is installation-local: retain the file with the rest of the durable data root;
+it is intentionally not a source/playlist portable ZIP or owner-inventory property. Existing
+portable configuration formats and Spotify state are not altered.
 
 Each cycle:
 

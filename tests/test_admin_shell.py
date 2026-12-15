@@ -23,7 +23,11 @@ from news_bulletin_playlist.engine import (
     PlaylistCycleOutcome,
     SourceCycleOutcome,
 )
-from news_bulletin_playlist.engine_runtime import ConfigurationSynchronization
+from news_bulletin_playlist.engine_runtime import (
+    ConfigurationSynchronization,
+    EngineLifecycleController,
+    _load_scheduler_interval,
+)
 from news_bulletin_playlist.lan_admin import LanAdminSecurity, build_engine_runtime_auth
 from news_bulletin_playlist.managed_admin import ManagedAdminService
 from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
@@ -31,6 +35,7 @@ from news_bulletin_playlist.managed_state import ManagedStateStore
 from news_bulletin_playlist.models import OrderingPolicy, SourceId
 from news_bulletin_playlist.persistence import PersistenceError
 from news_bulletin_playlist.runtime_diagnostics import OperationalDiagnostics
+from news_bulletin_playlist.scheduler_interval import INTERVAL_FILENAME
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.v11_managed_adapter import open_managed_state_store
 from news_bulletin_playlist.web_ui import web_preferences
@@ -883,3 +888,130 @@ def test_clear_diagnostics_audit_failure_does_not_repeat_delete(
     assert "diagnostic_persistence_failed" in caplog.text
     assert sentinel not in out + err + caplog.text
     assert store.list_events() == ()
+
+
+def test_scheduler_interval_admin_form_and_provider_free_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/", service=_service(tmp_path))
+    config = _load_scheduler_interval(tmp_path, {"NEWS_PLAYLIST_INTERVAL_SECONDS": "900"})
+    handler.scheduler_interval_config = config
+
+    class NoCycle:
+        def run_cycle(self) -> EngineCycleResult:
+            pytest.fail("Cadence-only POST must not start a provider cycle")
+
+    lifecycle = EngineLifecycleController(NoCycle(), interval=config.setting.interval)
+    handler.engine_lifecycle = lifecycle
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert_valid_admin_html(body)
+    assert 'action="/admin/scheduler/interval"' not in body
+    assert 'href="/admin/settings"' in body
+    handler.path = "/admin/settings"
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert_valid_admin_html(body)
+    assert 'href="/admin/settings" aria-current="page"' in body
+    assert "Scheduler interval: 900 seconds · Deployment environment" in body
+    assert 'name="interval_seconds" min="60"' in body
+    token = re.search(
+        r'action="/admin/scheduler/interval" class="filter-form">\s*'
+        r'<input type="hidden" name="csrf_token" value="([^"]+)"',
+        body,
+    )
+    assert token is not None
+
+    def unexpected_provider_state():
+        pytest.fail("Cadence-only POST must not touch provider state")
+
+    monkeypatch.setattr(handler, "_spotify_state", unexpected_provider_state)
+    handler.path = "/admin/scheduler/interval"
+    for invalid in ("59", "0", "abc", "2147483648"):
+        handler._form = {"csrf_token": [token[1]], "interval_seconds": [invalid]}
+        handler.do_POST()
+        assert captured_response(handler).status == HTTPStatus.BAD_REQUEST
+        assert not (tmp_path / INTERVAL_FILENAME).exists()
+
+    handler._form = {"csrf_token": ["wrong"], "interval_seconds": ["1200"]}
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+    assert not (tmp_path / INTERVAL_FILENAME).exists()
+
+    handler._form = {"csrf_token": [token[1]], "interval_seconds": ["1200"]}
+    handler.inspection_hold = True
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.LOCKED
+    assert not (tmp_path / INTERVAL_FILENAME).exists()
+    handler.inspection_hold = False
+    handler.do_POST()
+    response = captured_response(handler)
+    assert response.status == HTTPStatus.SEE_OTHER
+    assert response.extra_headers["Location"] == "/admin/settings?notice=scheduler-interval-saved"
+    assert config.setting.seconds == 1200
+    assert config.setting.source == "saved"
+    assert lifecycle.interval == timedelta(seconds=1200)
+    assert lifecycle.scheduler is None
+    assert _load_scheduler_interval(tmp_path, {}).setting == config.setting
+    event = handler.diagnostic_store.list_events()[0]
+    assert event.event_name == "scheduler_interval_saved"
+    assert event.details == {"interval_seconds": 1200, "outcome": "applied"}
+
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.FORBIDDEN
+
+    handler.path = response.extra_headers["Location"]
+    handler.do_GET()
+    assert "Scheduler interval saved locally." in captured_response(handler).payload.decode()
+    body = captured_response(handler).payload.decode()
+    assert "Scheduler interval: 1200 seconds · Saved setting" in body
+
+
+def test_scheduler_interval_status_and_inspection_are_read_only(tmp_path: Path) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/", service=_service(tmp_path))
+    handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
+    handler.inspection_hold = True
+    handler.path = "/admin/settings"
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert "Scheduler interval: 600 seconds · Built-in default" in body
+    assert "This installation is not production-ready" in body
+    assert 'action="/admin/scheduler/interval"' not in body
+    handler.path = "/"
+    handler.do_GET()
+    assert b"Scheduler interval: 600 seconds" in captured_response(handler).payload
+    handler.path = "/admin/diagnostics"
+    handler.do_GET()
+    assert b"Scheduler interval: 600 seconds" in captured_response(handler).payload
+    assert not (tmp_path / INTERVAL_FILENAME).exists()
+
+
+def test_scheduler_interval_post_requires_session(tmp_path: Path) -> None:
+    handler = _Handler(
+        tmp_path=tmp_path, path="/admin/scheduler/interval", service=None, password=None
+    )
+    handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
+    handler._form = {"csrf_token": ["wrong"], "interval_seconds": ["1200"]}
+    handler.do_POST()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+    assert not (tmp_path / INTERVAL_FILENAME).exists()
+
+
+def test_scheduler_settings_requires_session_and_supports_spanish(tmp_path: Path) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/settings", service=None, password=None)
+    handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
+    handler.do_GET()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+
+    handler = _Handler(tmp_path=tmp_path, path="/admin/settings", service=_service(tmp_path))
+    handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
+    cookie = handler.headers["Cookie"]
+    handler.headers.replace_header("Cookie", f"{cookie}; news_playlist_language=es")
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert_valid_admin_html(body)
+    assert 'href="/admin/settings" aria-current="page">Ajustes' in body
+    assert "Intervalo del motor: 600 segundos" in body
+    handler.path = "/appearance?theme=green&view=settings"
+    handler.do_GET()
+    assert captured_response(handler).extra_headers["Location"] == "/admin/settings"
