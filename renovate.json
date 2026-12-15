@@ -118,14 +118,15 @@
       "groupName": null
     },
     {
-      "description": "Require registry timestamp for ordinary Docker Hub Python version updates",
+      "description": "Require registry timestamp for ordinary Docker Hub Python and frontend version updates",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "python",
         "library/python",
-        "docker.io/library/python"
+        "docker.io/library/python",
+        "docker/dockerfile"
       ],
       "matchUpdateTypes": [
         "major",
@@ -155,14 +156,14 @@
       "internalChecksFilter": "strict"
     },
     {
-      "description": "Keep the declared CI Python minor selection owner-managed; the workflows intentionally use 3.15",
+      "description": "Require owner approval for the intentional CI Python minor selection; do not suppress vulnerability proposals",
       "matchManagers": [
         "github-actions"
       ],
       "matchDepNames": [
         "python"
       ],
-      "enabled": false
+      "dependencyDashboardApproval": true
     },
     {
       "description": "Keep Docker Python major and minor migrations owner-reviewed",
