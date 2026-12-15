@@ -9,7 +9,7 @@ from news_bulletin_playlist.admin_session import current_admin_csrf_token
 from news_bulletin_playlist.web_locale import current_language, tr
 from news_bulletin_playlist.web_ui import render_preferences, web_ui_styles
 
-AdminTab = Literal["playlists", "sources", "diagnostics"]
+AdminTab = Literal["playlists", "sources", "diagnostics", "settings"]
 
 _ADMIN_UI_STYLES = """
 .admin-shell {
@@ -351,6 +351,7 @@ def render_admin_shell(
         ("playlists", "Playlists", "/admin/"),
         ("sources", "Sources", "/admin/sources"),
         ("diagnostics", "Diagnostics", "/admin/diagnostics"),
+        ("settings", "Settings", "/admin/settings"),
     )
     navigation = "".join(
         _admin_tab(label=tr(label), href=href, active=key == active_tab)

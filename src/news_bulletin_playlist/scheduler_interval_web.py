@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import html
 
+from news_bulletin_playlist.admin_web import render_admin_shell, render_lan_warning
 from news_bulletin_playlist.scheduler_interval import (
     MAX_INTERVAL_SECONDS,
     MIN_INTERVAL_SECONDS,
     SchedulerIntervalSetting,
 )
-from news_bulletin_playlist.web_locale import tr, tr_html
+from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 
 
 def scheduler_interval_summary(setting: SchedulerIntervalSetting) -> str:
@@ -55,3 +56,30 @@ def render_scheduler_controls(
   {form}
 </section>
 """
+
+
+def render_scheduler_settings_page(
+    setting: SchedulerIntervalSetting,
+    *,
+    csrf_token: str,
+    inspection_hold: bool,
+    lan_mode: bool,
+    notice: str | None,
+) -> bytes:
+    language = ' lang="es"' if current_language() == "es" else ""
+    hold_note = tr_html(
+        "Startup inspection hold is active. This installation is not production-ready; "
+        "configuration and Spotify writes remain locked."
+    )
+    hold = f'<p class="warning" role="alert">{hold_note}</p>' if inspection_hold else ""
+    feedback = f'<p class="notice" role="status">{tr_html(notice)}</p>' if notice else ""
+    controls = render_scheduler_controls(
+        setting, csrf_token=csrf_token, inspection_hold=inspection_hold
+    )
+    return render_admin_shell(
+        title="Settings",
+        active_tab="settings",
+        intro="Manage installation-wide settings.",
+        body_html=(render_lan_warning() if lan_mode else "")
+        + f"<div{language}>{hold}{feedback}{controls}</div>",
+    )

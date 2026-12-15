@@ -35,8 +35,6 @@ from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
 from news_bulletin_playlist.playlist_examples import example_draft_id, resolve_example_sources
 from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists_web import portable_controls
-from news_bulletin_playlist.scheduler_interval import SchedulerIntervalSetting
-from news_bulletin_playlist.scheduler_interval_web import render_scheduler_controls
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.authorization_display import authorization_state_label
 from news_bulletin_playlist.web_locale import current_language, tr, tr_html
@@ -56,7 +54,6 @@ def render_managed_admin_page(
     error: str | None = None,
     inspection_hold: bool = False,
     owner_catalog_editable: bool = False,
-    scheduler_interval: SchedulerIntervalSetting | None = None,
 ) -> bytes:
     """Render playlist policy and lifecycle controls in the shared admin shell."""
 
@@ -246,9 +243,6 @@ def render_managed_admin_page(
                 else ""
             ),
             _provisioning_recovery(snapshot.provisioning_intent, csrf_token=csrf_token),
-            render_scheduler_controls(
-                scheduler_interval, csrf_token=csrf_token, inspection_hold=inspection_hold
-            ),
             f"""
 <section class="section admin-section" aria-labelledby="active-playlists-heading">
   <div class="section-head">

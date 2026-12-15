@@ -906,6 +906,13 @@ def test_scheduler_interval_admin_form_and_provider_free_save(
     handler.do_GET()
     body = captured_response(handler).payload.decode()
     assert_valid_admin_html(body)
+    assert 'action="/admin/scheduler/interval"' not in body
+    assert 'href="/admin/settings"' in body
+    handler.path = "/admin/settings"
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert_valid_admin_html(body)
+    assert 'href="/admin/settings" aria-current="page"' in body
     assert "Scheduler interval: 900 seconds · Deployment environment" in body
     assert 'name="interval_seconds" min="60"' in body
     token = re.search(
@@ -940,7 +947,7 @@ def test_scheduler_interval_admin_form_and_provider_free_save(
     handler.do_POST()
     response = captured_response(handler)
     assert response.status == HTTPStatus.SEE_OTHER
-    assert response.extra_headers["Location"] == "/admin/?notice=scheduler-interval-saved"
+    assert response.extra_headers["Location"] == "/admin/settings?notice=scheduler-interval-saved"
     assert config.setting.seconds == 1200
     assert config.setting.source == "saved"
     assert lifecycle.interval == timedelta(seconds=1200)
@@ -953,14 +960,22 @@ def test_scheduler_interval_admin_form_and_provider_free_save(
     handler.do_POST()
     assert captured_response(handler).status == HTTPStatus.FORBIDDEN
 
+    handler.path = response.extra_headers["Location"]
+    handler.do_GET()
+    assert "Scheduler interval saved locally." in captured_response(handler).payload.decode()
+    body = captured_response(handler).payload.decode()
+    assert "Scheduler interval: 1200 seconds · Saved setting" in body
+
 
 def test_scheduler_interval_status_and_inspection_are_read_only(tmp_path: Path) -> None:
     handler = _Handler(tmp_path=tmp_path, path="/admin/", service=_service(tmp_path))
     handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
     handler.inspection_hold = True
+    handler.path = "/admin/settings"
     handler.do_GET()
     body = captured_response(handler).payload.decode()
     assert "Scheduler interval: 600 seconds · Built-in default" in body
+    assert "This installation is not production-ready" in body
     assert 'action="/admin/scheduler/interval"' not in body
     handler.path = "/"
     handler.do_GET()
@@ -980,3 +995,23 @@ def test_scheduler_interval_post_requires_session(tmp_path: Path) -> None:
     handler.do_POST()
     assert captured_response(handler).status == HTTPStatus.SEE_OTHER
     assert not (tmp_path / INTERVAL_FILENAME).exists()
+
+
+def test_scheduler_settings_requires_session_and_supports_spanish(tmp_path: Path) -> None:
+    handler = _Handler(tmp_path=tmp_path, path="/admin/settings", service=None, password=None)
+    handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
+    handler.do_GET()
+    assert captured_response(handler).status == HTTPStatus.SEE_OTHER
+
+    handler = _Handler(tmp_path=tmp_path, path="/admin/settings", service=_service(tmp_path))
+    handler.scheduler_interval_config = _load_scheduler_interval(tmp_path, {})
+    cookie = handler.headers["Cookie"]
+    handler.headers.replace_header("Cookie", f"{cookie}; news_playlist_language=es")
+    handler.do_GET()
+    body = captured_response(handler).payload.decode()
+    assert_valid_admin_html(body)
+    assert 'href="/admin/settings" aria-current="page">Ajustes' in body
+    assert "Intervalo del motor: 600 segundos" in body
+    handler.path = "/appearance?theme=green&view=settings"
+    handler.do_GET()
+    assert captured_response(handler).extra_headers["Location"] == "/admin/settings"

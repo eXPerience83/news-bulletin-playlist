@@ -97,6 +97,7 @@ from news_bulletin_playlist.scheduler_interval import (
     SchedulerIntervalStore,
     parse_interval_seconds,
 )
+from news_bulletin_playlist.scheduler_interval_web import render_scheduler_settings_page
 from news_bulletin_playlist.source_admin import SourceAdminService
 from news_bulletin_playlist.source_audit_jobs import SourceAuditJobs
 from news_bulletin_playlist.spotify.auth import (
@@ -796,6 +797,10 @@ class OperationalHealthHandler(LanAdminHandler):
             self._serve_bundled_cover(parsed.path)
             return
 
+        if parsed.path == "/admin/settings":
+            self._serve_scheduler_settings(parsed.query)
+            return
+
         if parsed.path == "/admin/" and self.managed_admin_service is not None:
             self._serve_managed_admin(parsed.query)
             return
@@ -812,6 +817,32 @@ class OperationalHealthHandler(LanAdminHandler):
             return
 
         super().do_GET()
+
+    def _serve_scheduler_settings(self, query: str) -> None:
+        security = self._require_admin()
+        if security is None:
+            return
+        setting = self._scheduler_interval_setting()
+        if setting is None:
+            self._managed_error(HTTPStatus.SERVICE_UNAVAILABLE, "Scheduler settings unavailable")
+            return
+        values = urllib.parse.parse_qs(query, keep_blank_values=True).get("notice", [])
+        notice = None
+        if len(values) == 1 and values[0] in {
+            "scheduler-interval-saved",
+            "scheduler-interval-uncertain",
+        }:
+            notice = _ADMIN_NOTICE_MESSAGES.get(values[0])
+        self._reply(
+            HTTPStatus.OK,
+            render_scheduler_settings_page(
+                setting,
+                csrf_token=security.issue_csrf_token(),
+                inspection_hold=self.inspection_hold,
+                lan_mode=self._is_lan_admin_mode(),
+                notice=notice,
+            ),
+        )
 
     def _handle_scheduler_interval(self) -> None:
         security = self._require_admin()
@@ -854,7 +885,9 @@ class OperationalHealthHandler(LanAdminHandler):
         )
         notice = "scheduler-interval-saved" if durable else "scheduler-interval-uncertain"
         self._reply(
-            HTTPStatus.SEE_OTHER, b"", extra_headers={"Location": f"/admin/?notice={notice}"}
+            HTTPStatus.SEE_OTHER,
+            b"",
+            extra_headers={"Location": f"/admin/settings?notice={notice}"},
         )
 
     def _serve_managed_admin(self, query: str = "") -> None:
@@ -907,7 +940,6 @@ class OperationalHealthHandler(LanAdminHandler):
             state=state,
             inspection_hold=self.inspection_hold,
             owner_catalog_editable=isinstance(service.store, ForwardOnlyManagedStateStore),
-            scheduler_interval=self._scheduler_interval_setting(),
         )
         self._reply(HTTPStatus.OK, payload)
 

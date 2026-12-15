@@ -9,7 +9,8 @@ A ten-minute engine tick does not mean every source catalogue is read every ten 
 The long-lived application process on TrueNAS owns playlist maintenance.
 
 It runs one cycle immediately after startup and then waits 600 seconds by default after each
-completed cycle. The global cadence is editable in authenticated Admin (/admin/). Precedence:
+completed cycle. The global cadence is editable in authenticated Admin Settings (`/admin/settings`).
+Precedence:
 an explicitly saved operator setting in `/data/scheduler-interval-v1`, then
 `NEWS_PLAYLIST_INTERVAL_SECONDS`, then 600 seconds. Until the first explicit save, the runtime
 does not create that file or replace the deployment fallback.

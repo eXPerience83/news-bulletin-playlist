@@ -30,6 +30,7 @@ _THEME_VIEWS = {
     "playlists": "/admin/",
     "sources": "/admin/sources",
     "diagnostics": "/admin/diagnostics",
+    "settings": "/admin/settings",
 }
 _CURRENT_THEME: ContextVar[str] = ContextVar("news_playlist_theme", default="system")
 

@@ -21,6 +21,8 @@ _SPANISH = {
     "Playlists": "Listas de reproducción",
     "Sources": "Emisoras",
     "Diagnostics": "Diagnósticos",
+    "Settings": "Ajustes",
+    "Manage installation-wide settings.": "Gestiona los ajustes generales de la instalación.",
     "Retention: {days} days · max {events} events": (
         "Retención: {days} días · máximo {events} eventos"
     ),
