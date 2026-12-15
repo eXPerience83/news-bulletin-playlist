@@ -9,6 +9,10 @@
     "enabled": true
   },
   "timezone": "Europe/Madrid",
+  "schedule": [
+    "* 0-5 * * 1"
+  ],
+  "updateNotScheduled": false,
   "rebaseWhen": "behind-base-branch",
   "prConcurrentLimit": 5,
   "automerge": false,
@@ -27,7 +31,6 @@
         "action"
       ],
       "matchUpdateTypes": [
-        "digest",
         "patch",
         "minor"
       ],
@@ -47,6 +50,55 @@
       "groupName": null
     },
     {
+      "description": "Require verified 72-hour maturity for GitHub release and tag version updates",
+      "matchDatasources": [
+        "github-releases",
+        "github-tags",
+        "github-release-attachments"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "description": "Require verified 72-hour maturity for GitHub Actions version updates",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "description": "Keep Action digest refreshes separate; verify exact commit maturity if timestamp unavailable or tag retargeted",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "groupName": "GitHub Actions digest updates",
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "internalChecksFilter": "strict"
+    },
+    {
       "description": "Require verified 72-hour release maturity for ordinary PyPI updates",
       "matchDatasources": [
         "pypi"
@@ -64,6 +116,70 @@
         "digest"
       ],
       "groupName": null
+    },
+    {
+      "description": "Require registry timestamp for ordinary Docker Hub Python and frontend version updates",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python",
+        "library/python",
+        "docker.io/library/python",
+        "docker/dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "description": "Delay Docker Hub digest refreshes where timestamps exist; verify the exact artifact before merge",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python",
+        "library/python",
+        "docker.io/library/python",
+        "docker/dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "internalChecksFilter": "strict"
+    },
+    {
+      "description": "Require owner approval for the intentional CI Python minor selection; do not suppress vulnerability proposals",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "python"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Keep Docker Python major and minor migrations owner-reviewed",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python",
+        "library/python",
+        "docker.io/library/python"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "dependencyDashboardApproval": true
     }
   ],
   "customManagers": [
