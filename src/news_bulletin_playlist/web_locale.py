@@ -22,6 +22,13 @@ _SPANISH = {
     "Sources": "Emisoras",
     "Diagnostics": "Diagnósticos",
     "Settings": "Ajustes",
+    "Spotify playlist exceeds 100 items: {count} reported at {time}. {state}.": (
+        "La lista de Spotify supera los 100 elementos: {count} indicados a las {time}. {state}."
+    ),
+    "Cleanup pending": "Limpieza pendiente",
+    "Cleanup attempted": "Limpieza intentada",
+    "Cleanup blocked": "Limpieza bloqueada",
+    "Playlist overflow status unavailable": "Estado de desbordamiento de la lista no disponible",
     "Manage installation-wide settings.": "Gestiona los ajustes generales de la instalación.",
     "Retention: {days} days · max {events} events": (
         "Retención: {days} días · máximo {events} eventos"

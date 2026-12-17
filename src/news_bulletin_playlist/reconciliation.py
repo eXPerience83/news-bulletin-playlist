@@ -90,6 +90,7 @@ class ReconciliationEvidence:
     pending_snapshot_resolution: PendingSnapshotResolution | None = None
     unavailable_media_count: int = 0
     unavailable_media_phase: UnavailableMediaPhase | None = None
+    observe_count: Callable[[int], None] | None = None
 
 
 PlaylistMutationGuard = Callable[[], AbstractContextManager[None]]
@@ -237,6 +238,7 @@ def _reconcile_playlist_items(
             playlist_id,
             allow_unavailable=True,
             phase="prewrite",
+            observe_count=evidence.observe_count,
         )
         _note_unavailable_media(evidence, current, UnavailableMediaPhase.PREWRITE)
 
@@ -279,6 +281,7 @@ def _reconcile_playlist_items(
                 playlist_id,
                 allow_unavailable=True,
                 phase="prewrite",
+                observe_count=evidence.observe_count,
             )
             snapshot_after = _read_current_snapshot(client, playlist_id, phase="prewrite")
             if snapshot_before == snapshot_after and stable_current.slots == desired:
@@ -352,7 +355,9 @@ def _reconcile_playlist_items(
         except SpotifyApiError as exc:
             if exc.status < 500:
                 evidence.mutation_outcome = MutationOutcome.REJECTED
-            if exc.status >= 500 and _ambiguous_write_applied(client, playlist_id, desired):
+            if exc.status >= 500 and _ambiguous_write_applied(
+                client, playlist_id, desired, observe_count=evidence.observe_count
+            ):
                 qualified = _attest_ambiguous_write(
                     client,
                     playlist_id,
@@ -362,6 +367,7 @@ def _reconcile_playlist_items(
                     logical_playlist_id=logical_playlist_id,
                     updated_at=attestation_updated_at,
                     pending_journal=pending_journal,
+                    observe_count=evidence.observe_count,
                 )
                 return _PlaylistItemsReconciliationResult(
                     wrote=True,
@@ -373,7 +379,9 @@ def _reconcile_playlist_items(
                 + (" (write_outcome=unknown)" if exc.status >= 500 else "")
             ) from exc
         except SpotifyTransportError as exc:
-            if _ambiguous_write_applied(client, playlist_id, desired):
+            if _ambiguous_write_applied(
+                client, playlist_id, desired, observe_count=evidence.observe_count
+            ):
                 qualified = _attest_ambiguous_write(
                     client,
                     playlist_id,
@@ -383,6 +391,7 @@ def _reconcile_playlist_items(
                     logical_playlist_id=logical_playlist_id,
                     updated_at=attestation_updated_at,
                     pending_journal=pending_journal,
+                    observe_count=evidence.observe_count,
                 )
                 return _PlaylistItemsReconciliationResult(
                     wrote=True,
@@ -399,6 +408,7 @@ def _reconcile_playlist_items(
         playlist_id,
         allow_unavailable=allow_degraded_readback,
         phase="readback",
+        observe_count=evidence.observe_count,
     )
     _note_unavailable_media(evidence, readback, UnavailableMediaPhase.READBACK)
     if not _visible_positions_match(readback.slots, desired):
@@ -455,6 +465,7 @@ def _reconcile_playlist_items(
                         playlist_id,
                         allow_unavailable=False,
                         phase="readback",
+                        observe_count=evidence.observe_count,
                     )
                     if stable_readback.slots != desired:
                         raise SpotifyReconciliationError(
@@ -572,6 +583,8 @@ def _ambiguous_write_applied(
     client: SpotifyPlaylistClient,
     playlist_id: str,
     desired: Sequence[str],
+    *,
+    observe_count: Callable[[int], None] | None = None,
 ) -> bool:
     """Resolve a mutating transport/5xx outcome only through a complete exact readback."""
     try:
@@ -580,6 +593,7 @@ def _ambiguous_write_applied(
             playlist_id,
             allow_unavailable=False,
             phase="readback",
+            observe_count=observe_count,
         )
     except SpotifyApiError, SpotifyTransportError, SpotifyReconciliationError:
         return False
@@ -596,6 +610,7 @@ def _attest_ambiguous_write(
     logical_playlist_id: PlaylistId | None,
     updated_at: datetime | None,
     pending_journal: PendingSnapshotJournal | None,
+    observe_count: Callable[[int], None] | None = None,
 ) -> bool:
     if store is None or logical_playlist_id is None or updated_at is None:
         return False
@@ -606,6 +621,7 @@ def _attest_ambiguous_write(
             playlist_id,
             allow_unavailable=False,
             phase="readback",
+            observe_count=observe_count,
         )
         snapshot_after = _read_current_snapshot(client, playlist_id, phase="readback")
     except SpotifyApiError, SpotifyTransportError, SpotifyReconciliationError:
@@ -714,6 +730,7 @@ def _resolve_pending_confirmation(
             playlist_id,
             allow_unavailable=False,
             phase="prewrite",
+            observe_count=evidence.observe_count,
         )
         stable_snapshot = _read_current_snapshot(client, playlist_id, phase="prewrite")
         if stable_current.slots == tuple(desired) and stable_snapshot == current_snapshot:
@@ -828,6 +845,7 @@ def _read_spotify_playlist(
     *,
     allow_unavailable: bool,
     phase: str,
+    observe_count: Callable[[int], None] | None = None,
 ) -> _SpotifyPlaylistRead:
     slots: list[str | None] = []
     offset = 0
@@ -870,7 +888,7 @@ def _read_spotify_playlist(
                 )
                 if overflow_slots:
                     slots.append(overflow_slots[0])
-            return _SpotifyPlaylistRead(tuple(slots))
+            return _finish_playlist_read(slots, expected_total, observe_count)
 
     overflow_slots = _read_overflow_item(
         client,
@@ -882,6 +900,22 @@ def _read_spotify_playlist(
     )
     if overflow_slots:
         slots.append(overflow_slots[0])
+    return _finish_playlist_read(slots, expected_total, observe_count)
+
+
+def _finish_playlist_read(
+    slots: list[str | None],
+    expected_total: int | None,
+    observe_count: Callable[[int], None] | None,
+) -> _SpotifyPlaylistRead:
+    # A validated terminal read proves a count within the limit. Above the limit,
+    # the existing physical overflow probe must actually have returned a slot.
+    if (
+        observe_count is not None
+        and expected_total is not None
+        and (len(slots) > _MANAGED_PLAYLIST_MAX_ITEMS or len(slots) == expected_total)
+    ):
+        observe_count(min(expected_total, 2**31 - 1))
     return _SpotifyPlaylistRead(tuple(slots))
 
 

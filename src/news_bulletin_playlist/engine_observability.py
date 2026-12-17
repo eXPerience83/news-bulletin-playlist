@@ -338,6 +338,37 @@ class InstrumentedEngineCycleRunner:
             playlist_id=str(playlist.playlist_id),
             details=details,
         )
+        if playlist.overflow_observed_count is not None:
+            cleanup_state = (
+                "blocked" if not playlist.ok else ("attempted" if playlist.wrote else "pending")
+            )
+            overflow_details: dict[str, str | int | bool | None] = {
+                "limit": 100,
+                "overflow_cleanup": cleanup_state,
+                "overflow_cleared": playlist.overflow_cleared,
+            }
+            if playlist.overflow_observed_count < 2**31 - 1:
+                overflow_details["observed_total"] = playlist.overflow_observed_count
+            else:
+                overflow_details["returned_count"] = 101
+            self.diagnostics.emit(
+                occurred_at=occurred_at,
+                severity=DiagnosticSeverity.WARNING,
+                component="playlist",
+                event_name="playlist_overflow_observed",
+                cycle_id=cycle_id,
+                playlist_id=str(playlist.playlist_id),
+                details=overflow_details,
+            )
+        if playlist.overflow_status_unavailable:
+            self.diagnostics.emit(
+                occurred_at=occurred_at,
+                severity=DiagnosticSeverity.WARNING,
+                component="playlist",
+                event_name="playlist_overflow_state_unavailable",
+                cycle_id=cycle_id,
+                playlist_id=str(playlist.playlist_id),
+            )
         self._emit_duration_profiles(
             playlist.duration_decisions,
             playlist_id=str(playlist.playlist_id),

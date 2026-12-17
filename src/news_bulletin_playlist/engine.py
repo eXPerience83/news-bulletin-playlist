@@ -31,10 +31,11 @@ from news_bulletin_playlist.partial_reconciliation import (
     clear_partial_add_intent,
     reconcile_partial_additions,
 )
-from news_bulletin_playlist.persistence import PersistenceError, SQLiteStore
+from news_bulletin_playlist.persistence import PersistenceError, PlaylistOverflow, SQLiteStore
 from news_bulletin_playlist.reconciliation import (
     MutationOutcome,
     PlaylistReconciliationResult,
+    ReconciliationEvidence,
     SpotifyPlaylistClient,
     SpotifyReconciliationError,
     reconcile_spotify_playlist,
@@ -246,6 +247,72 @@ class PlaylistCycleOutcome:
     blocked_source_ids: tuple[SourceId, ...] = ()
     block_reason: str | None = None
     partial_added_count: int = 0
+    overflow: PlaylistOverflow | None = None
+    overflow_observed_count: int | None = None
+    overflow_cleared: bool = False
+    overflow_status_unavailable: bool = False
+
+
+@dataclass(slots=True)
+class _PhysicalPlaylistObservation:
+    last_count: int | None = None
+    overflow_count: int | None = None
+
+    def record(self, count: int) -> None:
+        self.last_count = count
+        if count > 100:
+            self.overflow_count = count
+
+
+def _overflow_cleanup_state(outcome: PlaylistCycleOutcome) -> str:
+    if not outcome.ok:
+        return "blocked"
+    return "attempted" if outcome.wrote else "pending"
+
+
+def _with_playlist_overflow(
+    store: SQLiteStore,
+    outcome: PlaylistCycleOutcome,
+    playlist: PlaylistDefinition,
+    observation: _PhysicalPlaylistObservation,
+    *,
+    now: datetime,
+) -> PlaylistCycleOutcome:
+    cleanup_state = _overflow_cleanup_state(outcome)
+    unavailable = False
+    try:
+        overflow = store.update_playlist_overflow(
+            playlist.id,
+            destination_id=playlist.destination.external_id,
+            count=observation.last_count,
+            observed_at=now,
+            cleanup_state=cleanup_state,
+        )
+    except PersistenceError:
+        # Feedback must never turn a verified provider operation into a retry.
+        unavailable = True
+        overflow = (
+            PlaylistOverflow(
+                playlist.destination.external_id, observation.last_count, now, cleanup_state
+            )
+            if observation.last_count is not None and observation.last_count > 100
+            else None
+        )
+    if overflow is not None and not outcome.ok:
+        overflow = replace(overflow, cleanup_state="blocked")
+    return replace(
+        outcome,
+        overflow=overflow,
+        overflow_observed_count=observation.overflow_count,
+        overflow_cleared=(
+            observation.overflow_count is not None
+            and observation.last_count is not None
+            and observation.last_count <= 100
+            and overflow is None
+            and not unavailable
+        ),
+        overflow_status_unavailable=unavailable,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -441,12 +508,15 @@ class EngineRunner:
                 )
 
         playlist_outcomes: list[PlaylistCycleOutcome] = []
+        physical: dict[PlaylistId, tuple[PlaylistDefinition, _PhysicalPlaylistObservation]] = {}
         episodes = self.first_journal.list_episodes()
         sources = {source.id: source for source in self.config.sources}
 
         for playlist in self.config.playlists:
             if not playlist.enabled:
                 continue
+            observation = _PhysicalPlaylistObservation()
+            physical[playlist.id] = (playlist, observation)
 
             if not self._playlist_sources_ready(playlist, now=started_at):
                 partial_evidence = self._partial_catalogue_evidence(
@@ -473,6 +543,7 @@ class EngineRunner:
                             client,
                             session,
                             now=started_at,
+                            observe_count=observation.record,
                         )
                         if partial_outcome is not None:
                             playlist_outcomes.append(partial_outcome)
@@ -564,11 +635,18 @@ class EngineRunner:
                 client,
                 session,
                 now=started_at,
+                observe_count=observation.record,
             )
             playlist_outcomes.append(outcome)
             if outcome.stale_escalation or not outcome.ok:
                 episodes = self.first_journal.list_episodes()
 
+        playlist_outcomes = [
+            _with_playlist_overflow(
+                self.store, outcome, *physical[outcome.playlist_id], now=started_at
+            )
+            for outcome in playlist_outcomes
+        ]
         with suppress(PersistenceError):
             self.first_journal.prune(before=started_at - SPOTIFY_FIRST_STATE_RETENTION)
         with suppress(PersistenceError):
@@ -931,6 +1009,7 @@ class EngineRunner:
         session: ProviderAuthorizationSession,
         *,
         now: datetime,
+        observe_count: Callable[[int], None] | None = None,
     ) -> PlaylistCycleOutcome | None:
         """Insert verified new items without evictions/replacement when a source is partial."""
         blocked_sources = tuple(allowed)
@@ -959,6 +1038,7 @@ class EngineRunner:
                     session.authorization_context,
                 ),
                 before_write=_abort_partial_write_if_stopping,
+                observe_count=observe_count,
             )
         except (
             SpotifyReconciliationError,
@@ -1061,6 +1141,7 @@ class EngineRunner:
         session: ProviderAuthorizationSession,
         *,
         now: datetime,
+        observe_count: Callable[[int], None] | None = None,
     ) -> PlaylistCycleOutcome:
         desired = build.desired
         stale_escalation = False
@@ -1077,6 +1158,7 @@ class EngineRunner:
                 ),
                 prepare_write=lambda _current: self._rebuild_desired(playlist, now=now),
                 snapshot_attested_prewrite=True,
+                evidence=ReconciliationEvidence(observe_count=observe_count),
             )
         except SpotifyReconciliationError as exc:
             retry = self._stale_rejection_retry(
@@ -1086,6 +1168,7 @@ class EngineRunner:
                 session,
                 exc,
                 now=now,
+                observe_count=observe_count,
             )
             if retry is None:
                 return self._record_playlist_failure(
@@ -1193,6 +1276,7 @@ class EngineRunner:
         exc: SpotifyReconciliationError,
         *,
         now: datetime,
+        observe_count: Callable[[int], None] | None = None,
     ) -> tuple[PlaylistReconciliationResult, SpotifyFirstDesiredBuild] | None:
         if _caused_by_http_status(exc) != 400:
             return None
@@ -1245,6 +1329,7 @@ class EngineRunner:
                 ),
                 prepare_write=lambda _current: self._rebuild_desired(playlist, now=now),
                 snapshot_attested_prewrite=False,
+                evidence=ReconciliationEvidence(observe_count=observe_count),
             )
             return result, build
         except (

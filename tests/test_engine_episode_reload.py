@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -107,6 +108,7 @@ def _playlist_outcome(
 
 def _runner(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     *,
     stale_first: bool,
     failed_first: bool = False,
@@ -116,11 +118,13 @@ def _runner(
         SimpleNamespace(
             id="playlist-a",
             enabled=True,
+            destination=SimpleNamespace(external_id="destination-a"),
             source_selection=SimpleNamespace(explicit=(source.id,)),
         ),
         SimpleNamespace(
             id="playlist-b",
             enabled=True,
+            destination=SimpleNamespace(external_id="destination-b"),
             source_selection=SimpleNamespace(explicit=(source.id,)),
         ),
     )
@@ -146,6 +150,8 @@ def _runner(
         sources=(source,), playlists=playlists
     )
     runner.clock = lambda: NOW
+    runner.store = SQLiteStore(tmp_path / "state.sqlite3")
+    runner.store.initialize()
     runner.public_detector = SimpleNamespace(observe_sources=lambda *args, **kwargs: object())
     runner.first_journal = journal  # type: ignore[assignment]
     runner.auth = _Auth()  # type: ignore[assignment]
@@ -167,8 +173,9 @@ def _runner(
         _session: ProviderAuthorizationSession,
         *,
         now: datetime,
+        observe_count: Callable[[int], None] | None = None,
     ) -> PlaylistCycleOutcome:
-        del now
+        del now, observe_count
         is_first = playlist.id == "playlist-a"
         stale_escalation = stale_first and is_first
         failed = failed_first and is_first
@@ -186,8 +193,9 @@ def _runner(
 
 def test_ordinary_reconciliation_does_not_reload_full_episode_catalogue(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    runner, journal, builds = _runner(monkeypatch, stale_first=False)
+    runner, journal, builds = _runner(monkeypatch, tmp_path, stale_first=False)
 
     result = runner._run_cycle()
 
@@ -201,8 +209,9 @@ def test_ordinary_reconciliation_does_not_reload_full_episode_catalogue(
 
 def test_stale_escalation_reloads_catalogue_for_later_playlist(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    runner, journal, builds = _runner(monkeypatch, stale_first=True)
+    runner, journal, builds = _runner(monkeypatch, tmp_path, stale_first=True)
 
     result = runner._run_cycle()
 
@@ -215,9 +224,11 @@ def test_stale_escalation_reloads_catalogue_for_later_playlist(
 
 def test_failed_reconciliation_reloads_catalogue_for_later_playlist(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     runner, journal, builds = _runner(
         monkeypatch,
+        tmp_path,
         stale_first=False,
         failed_first=True,
     )

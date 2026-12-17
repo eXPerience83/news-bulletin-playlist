@@ -33,7 +33,7 @@ from news_bulletin_playlist.managed_admin import ManagedAdminService
 from news_bulletin_playlist.managed_admin_web import render_managed_admin_page
 from news_bulletin_playlist.managed_state import ManagedStateStore
 from news_bulletin_playlist.models import OrderingPolicy, SourceId
-from news_bulletin_playlist.persistence import PersistenceError
+from news_bulletin_playlist.persistence import PersistenceError, PlaylistOverflow
 from news_bulletin_playlist.runtime_diagnostics import OperationalDiagnostics
 from news_bulletin_playlist.scheduler_interval import INTERVAL_FILENAME
 from news_bulletin_playlist.spotify.auth import AuthorizationState
@@ -1015,3 +1015,37 @@ def test_scheduler_settings_requires_session_and_supports_spanish(tmp_path: Path
     handler.path = "/appearance?theme=green&view=settings"
     handler.do_GET()
     assert captured_response(handler).extra_headers["Location"] == "/admin/settings"
+
+
+def test_playlist_overflow_is_visible_for_current_destination_after_restart(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    template = BUILTIN_CATALOG.playlist("spain_spanish_news")
+    managed = service.activate(
+        template_id=template.id,
+        display_name=template.display_name,
+        description=template.description,
+        cover_id=template.cover_id,
+        source_ids=template.default_source_ids,
+        access_token="setup-token",
+    )
+    overflow = PlaylistOverflow(managed.destination.external_id, 125, _NOW, "blocked")
+
+    def render(value: PlaylistOverflow) -> str:
+        return render_managed_admin_page(
+            snapshot=service.snapshot(),
+            state=service.store.load(),
+            catalog=BUILTIN_CATALOG,
+            spotify_state=AuthorizationState.CONNECTED,
+            csrf_token="csrf",
+            last_cycle=None,
+            playlist_overflows={managed.id: value},
+            lan_mode=False,
+        ).decode()
+
+    body = render(overflow)
+    assert_valid_admin_html(body)
+    assert "Spotify playlist exceeds 100 items: 125" in body
+    assert "Cleanup blocked" in body
+    assert "Spotify playlist exceeds 100 items" not in render(
+        replace(overflow, destination_id="old-destination")
+    )
