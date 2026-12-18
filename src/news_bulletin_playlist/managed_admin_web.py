@@ -76,6 +76,7 @@ def render_managed_admin_page(
                     if playlist_overflows is None
                     else playlist_overflows.get((playlist.id, playlist.destination.external_id))
                 ),
+                overflow_map_loaded=playlist_overflows is not None,
                 overflow_load_failed=overflow_load_failed,
                 custom_sources=state.sources,
                 sources=sources,
@@ -488,6 +489,7 @@ def _managed_card(
     csrf_token: str,
     last_cycle: EngineCycleResult | None,
     stored_overflow: PlaylistOverflow | None = None,
+    overflow_map_loaded: bool = False,
     overflow_load_failed: bool = False,
     custom_sources: tuple[ManagedSource, ...],
     sources: tuple[SourceDefinition, ...],
@@ -518,6 +520,7 @@ def _managed_card(
     overflow = stored_overflow
     if (
         outcome is not None
+        and (not overflow_map_loaded or outcome.overflow_status_unavailable)
         and outcome.overflow is not None
         and outcome.overflow.destination_id == playlist.destination.external_id
         and (overflow is None or outcome.overflow.observed_at >= overflow.observed_at)

@@ -590,7 +590,11 @@ def _safe_status_document(cycle: EngineCycleResult | None) -> dict[str, object]:
                     **(
                         {
                             "overflow": {
-                                "observed_count": playlist.overflow.observed_count,
+                                "observed_count": (
+                                    ">100"
+                                    if playlist.overflow.observed_count >= 2**31 - 1
+                                    else playlist.overflow.observed_count
+                                ),
                                 "observed_at": _timestamp(playlist.overflow.observed_at),
                                 "cleanup_state": playlist.overflow.cleanup_state,
                             }
