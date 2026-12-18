@@ -50,11 +50,12 @@ class PlaylistOverflow:
 
 _OVERFLOW_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS spotify_playlist_overflow (
-    playlist_id TEXT PRIMARY KEY,
+    playlist_id TEXT NOT NULL,
     destination_id TEXT NOT NULL,
     observed_count INTEGER NOT NULL CHECK (observed_count > 100),
     observed_at TEXT NOT NULL,
-    cleanup_state TEXT NOT NULL CHECK (cleanup_state IN ('pending', 'attempted', 'blocked'))
+    cleanup_state TEXT NOT NULL CHECK (cleanup_state IN ('pending', 'attempted', 'blocked')),
+    PRIMARY KEY (playlist_id, destination_id)
 )
 """
 
@@ -420,7 +421,7 @@ class SQLiteStore:
             updated_at=_parse_timestamp(_row_str(row, "updated_at")),
         )
 
-    def playlist_overflows(self) -> dict[PlaylistId, PlaylistOverflow]:
+    def playlist_overflows(self) -> dict[tuple[PlaylistId, str], PlaylistOverflow]:
         """Read only active overflow evidence, independently of diagnostic retention."""
         with self._connection("read playlist overflow") as connection:
             if "spotify_playlist_overflow" not in self._application_tables(connection):
@@ -429,7 +430,12 @@ class SQLiteStore:
                 "SELECT playlist_id, destination_id, observed_count, observed_at, cleanup_state "
                 "FROM spotify_playlist_overflow"
             ).fetchall()
-        return {PlaylistId(_row_str(row, "playlist_id")): _overflow_from_row(row) for row in rows}
+        return {
+            (PlaylistId(_row_str(row, "playlist_id")), _row_str(row, "destination_id")): (
+                _overflow_from_row(row)
+            )
+            for row in rows
+        }
 
     def update_playlist_overflow(
         self,
@@ -450,8 +456,7 @@ class SQLiteStore:
                     INSERT INTO spotify_playlist_overflow (
                         playlist_id, destination_id, observed_count, observed_at, cleanup_state
                     ) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(playlist_id) DO UPDATE SET
-                        destination_id = excluded.destination_id,
+                    ON CONFLICT(playlist_id, destination_id) DO UPDATE SET
                         observed_count = excluded.observed_count,
                         observed_at = excluded.observed_at,
                         cleanup_state = excluded.cleanup_state

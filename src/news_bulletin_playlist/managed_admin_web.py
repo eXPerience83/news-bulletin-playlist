@@ -51,7 +51,8 @@ def render_managed_admin_page(
     last_cycle: EngineCycleResult | None,
     lan_mode: bool,
     state: ManagedState,
-    playlist_overflows: Mapping[PlaylistId, PlaylistOverflow] | None = None,
+    playlist_overflows: Mapping[tuple[PlaylistId, str], PlaylistOverflow] | None = None,
+    overflow_load_failed: bool = False,
     notice: str | None = None,
     error: str | None = None,
     inspection_hold: bool = False,
@@ -71,8 +72,11 @@ def render_managed_admin_page(
                 csrf_token=csrf_token,
                 last_cycle=last_cycle,
                 stored_overflow=(
-                    None if playlist_overflows is None else playlist_overflows.get(playlist.id)
+                    None
+                    if playlist_overflows is None
+                    else playlist_overflows.get((playlist.id, playlist.destination.external_id))
                 ),
+                overflow_load_failed=overflow_load_failed,
                 custom_sources=state.sources,
                 sources=sources,
                 state=state,
@@ -484,6 +488,7 @@ def _managed_card(
     csrf_token: str,
     last_cycle: EngineCycleResult | None,
     stored_overflow: PlaylistOverflow | None = None,
+    overflow_load_failed: bool = False,
     custom_sources: tuple[ManagedSource, ...],
     sources: tuple[SourceDefinition, ...],
     state: ManagedState,
@@ -522,7 +527,7 @@ def _managed_card(
     if overflow is not None and overflow.destination_id == playlist.destination.external_id:
         badge = status_badge(playlist_overflow_warning(overflow), tone="warning")
         overflow_note = f'<p role="alert"{language}>{badge}</p>'
-    if outcome is not None and outcome.overflow_status_unavailable:
+    if overflow_load_failed or (outcome is not None and outcome.overflow_status_unavailable):
         badge = status_badge(tr("Playlist overflow status unavailable"), tone="warning")
         overflow_note += f'<p role="alert"{language}>{badge}</p>'
     spotify_url = "https://open.spotify.com/playlist/" + urllib.parse.quote(

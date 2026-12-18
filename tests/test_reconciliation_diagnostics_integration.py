@@ -274,6 +274,6 @@ def test_immediate_overflow_cleanup_emits_one_bounded_event(tmp_path: Path) -> N
     assert events[0].details == {
         "limit": 100,
         "observed_total": 125,
-        "overflow_cleanup": "attempted",
-        "overflow_cleared": True,
+        "write_decision": "applied",
+        "verification_outcome": "verified",
     }

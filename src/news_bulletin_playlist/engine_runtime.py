@@ -932,9 +932,12 @@ class OperationalHealthHandler(LanAdminHandler):
         notice_values = urllib.parse.parse_qs(query, keep_blank_values=True).get("notice", [])
         notice = _ADMIN_NOTICE_MESSAGES.get(notice_values[0]) if len(notice_values) == 1 else None
         overflows = None
+        overflow_load_failed = False
         if self.playlist_overflow_store is not None:
-            with suppress(PersistenceError):
+            try:
                 overflows = self.playlist_overflow_store.playlist_overflows()
+            except PersistenceError:
+                overflow_load_failed = True
         payload = render_managed_admin_page(
             snapshot=snapshot,
             catalog=service.catalog,
@@ -942,6 +945,7 @@ class OperationalHealthHandler(LanAdminHandler):
             csrf_token=security.issue_csrf_token(),
             last_cycle=last_cycle,
             playlist_overflows=overflows,
+            overflow_load_failed=overflow_load_failed,
             lan_mode=self._is_lan_admin_mode(),
             notice=notice,
             state=state,

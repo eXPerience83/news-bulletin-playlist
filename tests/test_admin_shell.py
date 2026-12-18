@@ -1030,7 +1030,7 @@ def test_playlist_overflow_is_visible_for_current_destination_after_restart(tmp_
     )
     overflow = PlaylistOverflow(managed.destination.external_id, 125, _NOW, "blocked")
 
-    def render(value: PlaylistOverflow) -> str:
+    def render(value: PlaylistOverflow, *, load_failed: bool = False) -> str:
         return render_managed_admin_page(
             snapshot=service.snapshot(),
             state=service.store.load(),
@@ -1038,7 +1038,8 @@ def test_playlist_overflow_is_visible_for_current_destination_after_restart(tmp_
             spotify_state=AuthorizationState.CONNECTED,
             csrf_token="csrf",
             last_cycle=None,
-            playlist_overflows={managed.id: value},
+            playlist_overflows={(managed.id, value.destination_id): value},
+            overflow_load_failed=load_failed,
             lan_mode=False,
         ).decode()
 
@@ -1048,4 +1049,8 @@ def test_playlist_overflow_is_visible_for_current_destination_after_restart(tmp_
     assert "Cleanup blocked" in body
     assert "Spotify playlist exceeds 100 items" not in render(
         replace(overflow, destination_id="old-destination")
+    )
+    assert "Playlist overflow status unavailable" not in body
+    assert "Playlist overflow status unavailable" in render(
+        replace(overflow, destination_id="old-destination"), load_failed=True
     )

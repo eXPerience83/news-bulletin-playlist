@@ -127,7 +127,17 @@ def test_warning_survives_restart_skip_failure_and_relink(tmp_path: Path) -> Non
         restarted, outcome, relinked, _PhysicalPlaylistObservation(), now=NOW
     )
     assert result.overflow is None
-    assert restarted.playlist_overflows()[playlist.id] == failed.overflow
+    assert (
+        restarted.playlist_overflows()[(playlist.id, playlist.destination.external_id)]
+        == failed.overflow
+    )
+    other = _PhysicalPlaylistObservation()
+    other.record(130)
+    _with_playlist_overflow(restarted, outcome, relinked, other, now=NOW)
+    returned = _with_playlist_overflow(
+        restarted, outcome, playlist, _PhysicalPlaylistObservation(), now=NOW
+    )
+    assert returned.overflow == failed.overflow
 
     recovered = _PhysicalPlaylistObservation()
     recovered.record(100)
@@ -139,7 +149,7 @@ def test_warning_survives_restart_skip_failure_and_relink(tmp_path: Path) -> Non
         now=NOW + timedelta(minutes=20),
     )
     assert result.overflow is None
-    assert restarted.playlist_overflows() == {}
+    assert set(restarted.playlist_overflows()) == {(playlist.id, "other")}
 
 
 def test_immediate_cleanup_preserves_diagnostic_evidence(tmp_path: Path) -> None:

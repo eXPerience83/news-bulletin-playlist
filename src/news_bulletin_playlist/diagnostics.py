@@ -42,8 +42,6 @@ _ALLOWED_DETAIL_KEYS = frozenset(
         "item_index",
         "expected_total",
         "observed_total",
-        "overflow_cleanup",
-        "overflow_cleared",
         "accepted_count",
         "applied_count",
         "backoff_source",
@@ -154,7 +152,6 @@ _ALLOWED_DETAIL_KEYS = frozenset(
     }
 )
 _ALLOWED_DETAIL_STRING_VALUES = {
-    "overflow_cleanup": frozenset({"pending", "attempted", "blocked"}),
     "catalogue_reason": frozenset(reason.value for reason in CatalogueValidationReason),
     "item_value_kind": frozenset(kind.value for kind in CatalogueItemValueKind),
     "public_release_mode": frozenset({"instant", "wall_time", "disabled"}),

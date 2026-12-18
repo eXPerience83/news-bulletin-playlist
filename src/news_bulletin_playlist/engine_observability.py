@@ -344,8 +344,10 @@ class InstrumentedEngineCycleRunner:
             )
             overflow_details: dict[str, str | int | bool | None] = {
                 "limit": 100,
-                "overflow_cleanup": cleanup_state,
-                "overflow_cleared": playlist.overflow_cleared,
+                "write_decision": {"blocked": "blocked", "attempted": "applied", "pending": "skipped"}[
+                    cleanup_state
+                ],
+                "verification_outcome": "verified" if playlist.overflow_cleared else "unavailable",
             }
             if playlist.overflow_observed_count < 2**31 - 1:
                 overflow_details["observed_total"] = playlist.overflow_observed_count
