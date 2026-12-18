@@ -342,11 +342,14 @@ class InstrumentedEngineCycleRunner:
             cleanup_state = (
                 "blocked" if not playlist.ok else ("attempted" if playlist.wrote else "pending")
             )
+            write_decision = {
+                "blocked": "blocked",
+                "attempted": "applied",
+                "pending": "skipped",
+            }[cleanup_state]
             overflow_details: dict[str, str | int | bool | None] = {
                 "limit": 100,
-                "write_decision": {"blocked": "blocked", "attempted": "applied", "pending": "skipped"}[
-                    cleanup_state
-                ],
+                "write_decision": write_decision,
                 "verification_outcome": "verified" if playlist.overflow_cleared else "unavailable",
             }
             if playlist.overflow_observed_count < 2**31 - 1:
