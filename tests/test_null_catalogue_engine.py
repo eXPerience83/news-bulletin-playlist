@@ -589,9 +589,7 @@ def test_latest_per_source_partial_preserves_history_until_authoritative_recover
 def test_partial_source_reports_physical_overflow_only_above_100(tmp_path, count):
     show = spotify_show_id(SOURCE)
     destination = [f"spotify:episode:{number:022d}" for number in range(200, 200 + count)]
-    client = Client(
-        {show: [_item(9), _item(1), None, _item(3)]}, {"dependent": destination}
-    )
+    client = Client({show: [_item(9), _item(1), None, _item(3)]}, {"dependent": destination})
     engine = runner(tmp_path, client)
     result = engine.run_cycle()
     outcome = result.playlists[0]

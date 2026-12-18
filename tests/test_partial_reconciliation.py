@@ -212,7 +212,6 @@ def test_stop_before_partial_post_does_not_leave_never_sent_intent(store):
     assert client.additions == [(uri(9),)]
 
 
-
 def test_partial_capacity_observes_physical_count_without_additional_calls(store):
     client = Client(tuple(uri(number) for number in range(125)))
     counts = []

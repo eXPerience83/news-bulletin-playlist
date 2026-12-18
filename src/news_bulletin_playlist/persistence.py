@@ -429,9 +429,7 @@ class SQLiteStore:
                 "SELECT playlist_id, destination_id, observed_count, observed_at, cleanup_state "
                 "FROM spotify_playlist_overflow"
             ).fetchall()
-        return {
-            PlaylistId(_row_str(row, "playlist_id")): _overflow_from_row(row) for row in rows
-        }
+        return {PlaylistId(_row_str(row, "playlist_id")): _overflow_from_row(row) for row in rows}
 
     def update_playlist_overflow(
         self,

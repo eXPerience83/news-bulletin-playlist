@@ -249,16 +249,12 @@ def reconcile_partial_additions(
         except SpotifyApiError as exc:
             if exc.status < 500:
                 journal.clear(playlist_id, expected)
-            elif _confirm_expected(
-                client, destination_id, expected, observe_count=observe_count
-            ):
+            elif _confirm_expected(client, destination_id, expected, observe_count=observe_count):
                 journal.clear(playlist_id, expected)
                 return PartialAddResult("added", len(additions), len(expected))
             raise
         except SpotifyTransportError:
-            if _confirm_expected(
-                client, destination_id, expected, observe_count=observe_count
-            ):
+            if _confirm_expected(client, destination_id, expected, observe_count=observe_count):
                 journal.clear(playlist_id, expected)
                 return PartialAddResult("added", len(additions), len(expected))
             raise
