@@ -520,7 +520,7 @@ def _managed_card(
     overflow = stored_overflow
     if (
         outcome is not None
-        and (not overflow_map_loaded or outcome.overflow_status_unavailable)
+        and not overflow_map_loaded
         and outcome.overflow is not None
         and outcome.overflow.destination_id == playlist.destination.external_id
         and (overflow is None or outcome.overflow.observed_at >= overflow.observed_at)
