@@ -8,6 +8,7 @@ on:
       - "compose.yaml"
       - "deploy/**"
       - "README.md"
+      - "LICENSE"
       - "assets/covers/spotify/**"
       - "src/**"
       - "pyproject.toml"
