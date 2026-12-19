@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import re
 import urllib.parse
 from collections.abc import Mapping
 
@@ -315,6 +316,9 @@ def render_managed_admin_page(
 """,
         )
     )
+    if inspection_hold:
+        body = _disable_inspection_forms(body)
+        actions = _disable_inspection_forms(actions)
     return render_admin_shell(
         title="Playlists",
         active_tab="playlists",
@@ -324,6 +328,16 @@ def render_managed_admin_page(
         ),
         body_html=body,
         actions_html=actions,
+    )
+
+
+def _disable_inspection_forms(markup: str) -> str:
+    """Disable controls in rendered POST forms, leaving read-only links available."""
+    return re.sub(
+        r'(<form method="post"[^>]*>)(.*?)(</form>)',
+        r'\1<fieldset disabled>\2</fieldset>\3',
+        markup,
+        flags=re.DOTALL,
     )
 
 
