@@ -210,3 +210,22 @@ def test_stop_before_partial_post_does_not_leave_never_sent_intent(store):
     # Intent was removed before a POST existed; a future cycle can now write.
     assert apply(client, store, (uri(9),)).status == "added"
     assert client.additions == [(uri(9),)]
+
+
+def test_partial_capacity_observes_physical_count_without_additional_calls(store):
+    client = Client(tuple(uri(number) for number in range(125)))
+    counts = []
+    result = reconcile_partial_additions(
+        client,
+        playlist_id=ID,
+        destination_id="dependent",
+        candidate_uris=(uri(200),),
+        max_items=100,
+        store=store,
+        mutation_guard=nullcontext,
+        observe_count=counts.append,
+    )
+    assert result.status == "capacity"
+    assert counts == [125]
+    assert client.reads == [("dependent", 50, 0), ("dependent", 50, 50), ("dependent", 1, 100)]
+    assert not client.additions and not client.writes

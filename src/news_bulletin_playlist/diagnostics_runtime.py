@@ -156,6 +156,7 @@ from news_bulletin_playlist.web_locale import current_language, tr, tr_html
 from news_bulletin_playlist.web_ui import (
     BadgeTone,
     appearance_selection,
+    playlist_overflow_warning,
     render_preferences,
     status_badge,
     web_preferences,
@@ -2523,10 +2524,23 @@ def _safe_playlist_rows(cycle: EngineCycleResult | None) -> str:
                 else (tr("updated") if playlist.wrote else tr("unchanged"))
             )
             write_tone = "accent" if playlist.wrote else "muted"
+        overflow_note = ""
+        if playlist.overflow is not None:
+            overflow_note = (
+                "<p>"
+                + status_badge(playlist_overflow_warning(playlist.overflow), tone="warning")
+                + "</p>"
+            )
+        if playlist.overflow_status_unavailable:
+            overflow_note += (
+                "<p>"
+                + status_badge(tr("Playlist overflow status unavailable"), tone="warning")
+                + "</p>"
+            )
         rows.append(
             "<tr>"
             f"<td><code>{html.escape(str(playlist.playlist_id))}</code></td>"
-            f"<td>{result}</td>"
+            f"<td>{result}{overflow_note}</td>"
             f"<td>{_format_optional_time(playlist.last_success_at)}</td>"
             f"<td>{html.escape(items)}</td>"
             f"<td>{status_badge(write, tone=write_tone)}</td>"

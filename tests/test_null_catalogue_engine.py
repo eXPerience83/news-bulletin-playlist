@@ -583,3 +583,26 @@ def test_latest_per_source_partial_preserves_history_until_authoritative_recover
     assert repeated.playlists[0].desired_fingerprint == recovered.playlists[0].desired_fingerprint
     assert client.writes == [("dependent", expected)]
     assert len(client.additions) == 1
+
+
+@pytest.mark.parametrize("count", [3, 125])
+def test_partial_source_reports_physical_overflow_only_above_100(tmp_path, count):
+    show = spotify_show_id(SOURCE)
+    destination = [f"spotify:episode:{number:022d}" for number in range(200, 200 + count)]
+    client = Client({show: [_item(9), _item(1), None, _item(3)]}, {"dependent": destination})
+    engine = runner(tmp_path, client)
+    result = engine.run_cycle()
+    outcome = result.playlists[0]
+    assert not outcome.ok
+    assert client.states["dependent"] == destination
+    assert not client.writes and not client.additions
+    if count > 100:
+        assert outcome.overflow is not None
+        assert outcome.overflow.observed_count == count
+        assert outcome.overflow.cleanup_state == "blocked"
+        assert outcome.overflow_observed_count == count
+        assert client.reads == [("dependent", 50, 0), ("dependent", 50, 50), ("dependent", 1, 100)]
+    else:
+        assert outcome.overflow is None
+        assert outcome.overflow_observed_count is None
+        assert client.reads == [("dependent", 50, 0)]

@@ -10,6 +10,7 @@ from http.cookies import CookieError, SimpleCookie
 from typing import Literal
 from urllib.parse import parse_qs
 
+from news_bulletin_playlist.persistence import PlaylistOverflow
 from news_bulletin_playlist.web_locale import LANGUAGE_LABELS, current_language, tr, web_locale
 
 BadgeTone = Literal["accent", "danger", "muted", "success", "warning"]
@@ -33,6 +34,20 @@ _THEME_VIEWS = {
     "settings": "/admin/settings",
 }
 _CURRENT_THEME: ContextVar[str] = ContextVar("news_playlist_theme", default="system")
+
+
+def playlist_overflow_warning(overflow: PlaylistOverflow) -> str:
+    count = str(overflow.observed_count)
+    if overflow.observed_count == 2**31 - 1:
+        count = ">100"
+    state = {
+        "pending": tr("Cleanup pending"),
+        "attempted": tr("Cleanup attempted"),
+        "blocked": tr("Cleanup blocked"),
+    }[overflow.cleanup_state]
+    return tr("Spotify playlist exceeds 100 items: {count} reported at {time}. {state}.").format(
+        count=count, time=overflow.observed_at.isoformat(timespec="seconds"), state=state
+    )
 
 
 @contextmanager

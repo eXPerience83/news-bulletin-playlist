@@ -32,13 +32,14 @@ from news_bulletin_playlist.managed_state import (
 )
 from news_bulletin_playlist.models import OrderingPolicy, PlaylistId, SourceDefinition, SourceId
 from news_bulletin_playlist.owner_template_records import OwnerTemplateSet
+from news_bulletin_playlist.persistence import PlaylistOverflow
 from news_bulletin_playlist.playlist_examples import example_draft_id, resolve_example_sources
 from news_bulletin_playlist.playlist_import_web import imported_draft_editor
 from news_bulletin_playlist.portable_playlists_web import portable_controls
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.spotify.authorization_display import authorization_state_label
 from news_bulletin_playlist.web_locale import current_language, tr, tr_html
-from news_bulletin_playlist.web_ui import status_badge
+from news_bulletin_playlist.web_ui import playlist_overflow_warning, status_badge
 
 
 def render_managed_admin_page(
@@ -50,6 +51,8 @@ def render_managed_admin_page(
     last_cycle: EngineCycleResult | None,
     lan_mode: bool,
     state: ManagedState,
+    playlist_overflows: Mapping[tuple[PlaylistId, str], PlaylistOverflow] | None = None,
+    overflow_load_failed: bool = False,
     notice: str | None = None,
     error: str | None = None,
     inspection_hold: bool = False,
@@ -68,6 +71,13 @@ def render_managed_admin_page(
                 catalog=catalog,
                 csrf_token=csrf_token,
                 last_cycle=last_cycle,
+                stored_overflow=(
+                    None
+                    if playlist_overflows is None
+                    else playlist_overflows.get((playlist.id, playlist.destination.external_id))
+                ),
+                overflow_map_loaded=playlist_overflows is not None,
+                overflow_load_failed=overflow_load_failed,
                 custom_sources=state.sources,
                 sources=sources,
                 state=state,
@@ -478,6 +488,9 @@ def _managed_card(
     catalog: BuiltInCatalog,
     csrf_token: str,
     last_cycle: EngineCycleResult | None,
+    stored_overflow: PlaylistOverflow | None = None,
+    overflow_map_loaded: bool = False,
+    overflow_load_failed: bool = False,
     custom_sources: tuple[ManagedSource, ...],
     sources: tuple[SourceDefinition, ...],
     state: ManagedState,
@@ -504,6 +517,22 @@ def _managed_card(
             applied=applied, desired=outcome.desired_count
         )
         cycle_counts = f'<p class="muted"{language}>{html.escape(counts)}</p>'
+    overflow = stored_overflow
+    if (
+        outcome is not None
+        and not overflow_map_loaded
+        and outcome.overflow is not None
+        and outcome.overflow.destination_id == playlist.destination.external_id
+        and (overflow is None or outcome.overflow.observed_at >= overflow.observed_at)
+    ):
+        overflow = outcome.overflow
+    overflow_note = ""
+    if overflow is not None and overflow.destination_id == playlist.destination.external_id:
+        badge = status_badge(playlist_overflow_warning(overflow), tone="warning")
+        overflow_note = f'<p role="alert"{language}>{badge}</p>'
+    if overflow_load_failed or (outcome is not None and outcome.overflow_status_unavailable):
+        badge = status_badge(tr("Playlist overflow status unavailable"), tone="warning")
+        overflow_note += f'<p role="alert"{language}>{badge}</p>'
     spotify_url = "https://open.spotify.com/playlist/" + urllib.parse.quote(
         playlist.destination.external_id,
         safe="",
@@ -523,6 +552,7 @@ def _managed_card(
   <h3>{html.escape(playlist.display_name)}</h3>
   <p{language}>{status_badge(tr("Suspended — invalid template"), tone="danger")}</p>
   <p{language}>{html.escape(quarantine_note)}</p>
+  {overflow_note}
   <p><a href="{html.escape(spotify_url, quote=True)}" target="_blank"
         rel="noopener noreferrer"{language}>{tr("Open unchanged Spotify playlist")}</a></p>
 </article>
@@ -584,6 +614,7 @@ def _managed_card(
       <p class="muted"{language}>{html.escape(policy_summary)}</p>
       <p class="muted"{language}>{tr("Playback order")}: {html.escape(order_label)}</p>
       {cycle_counts}
+      {overflow_note}
     </div>
   </div>
   {portable_controls("managed", str(playlist.id), playlist.portable_id)}

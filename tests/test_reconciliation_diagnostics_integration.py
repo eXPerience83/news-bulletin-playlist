@@ -237,3 +237,43 @@ def test_ambiguous_502_request_metrics_are_sanitized_in_store_ui_and_zip(
     for sentinel in sentinels:
         assert sentinel not in combined_text
         assert sentinel.encode() not in page + combined
+
+
+def test_immediate_overflow_cleanup_emits_one_bounded_event(tmp_path: Path) -> None:
+    store = DiagnosticEventStore(tmp_path / "state.sqlite3")
+    store.initialize()
+    result = EngineCycleResult(
+        started_at=NOW,
+        finished_at=NOW + timedelta(seconds=1),
+        ok=True,
+        sources=(),
+        playlists=(
+            PlaylistCycleOutcome(
+                playlist_id=PlaylistId("spain_spanish_news"),
+                ok=True,
+                desired_count=100,
+                applied_count=100,
+                wrote=True,
+                last_success_at=NOW,
+                overflow_observed_count=125,
+                overflow_cleared=True,
+            ),
+        ),
+    )
+    runner = InstrumentedEngineCycleRunner(
+        _Runner(result), OperationalDiagnostics(store), clock=lambda: NOW
+    )
+    runner.run_cycle()
+    events = [
+        event
+        for event in store.list_events(limit=20)
+        if event.event_name == "playlist_overflow_observed"
+    ]
+    assert len(events) == 1
+    assert events[0].playlist_id == "spain_spanish_news"
+    assert events[0].details == {
+        "limit": 100,
+        "observed_total": 125,
+        "write_decision": "applied",
+        "verification_outcome": "verified",
+    }
