@@ -335,7 +335,7 @@ def _disable_inspection_forms(markup: str) -> str:
     """Disable controls in rendered POST forms, leaving read-only links available."""
     return re.sub(
         r'(<form method="post"[^>]*>)(.*?)(</form>)',
-        r'\1<fieldset disabled>\2</fieldset>\3',
+        r"\1<fieldset disabled>\2</fieldset>\3",
         markup,
         flags=re.DOTALL,
     )
