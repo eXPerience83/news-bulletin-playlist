@@ -644,6 +644,8 @@ def test_spanish_admin_hold_preserves_safety_warning(tmp_path: Path) -> None:
     assert "ninguna escritura en Spotify." in body
     assert 'action="/admin/spotify/connect"' in body
     assert 'name="csrf_token" value="csrf"' in body
+    assert body.count("<fieldset disabled>") == body.count('<form method="post"') - 1
+    assert 'href="/admin/playlists/export-configuration.zip"' in body
 
 
 def test_spanish_draft_controls_keep_local_and_spotify_actions_separate(tmp_path: Path) -> None:
