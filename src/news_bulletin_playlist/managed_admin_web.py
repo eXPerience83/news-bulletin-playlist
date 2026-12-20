@@ -336,7 +336,8 @@ def _disable_inspection_forms(markup: str) -> str:
 
     def disable_control(match: re.Match[str]) -> str:
         tag = match.group()
-        if 'name="csrf_token"' in tag or re.search(r"\sdisabled\b", tag):
+        attributes = re.sub(r'"[^"]*"', '""', tag)
+        if 'name="csrf_token"' in tag or re.search(r"\sdisabled(?:\s|=|>)", attributes):
             return tag
         return tag[:-1] + " disabled>"
 
