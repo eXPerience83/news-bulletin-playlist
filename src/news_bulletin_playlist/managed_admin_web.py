@@ -333,12 +333,16 @@ def render_managed_admin_page(
 
 def _disable_inspection_forms(markup: str) -> str:
     """Disable controls in rendered POST forms, leaving read-only links available."""
-    return re.sub(
-        r'(<form method="post"[^>]*>)(.*?)(</form>)',
-        r"\1<fieldset disabled>\2</fieldset>\3",
-        markup,
-        flags=re.DOTALL,
-    )
+    def disable_control(match: re.Match[str]) -> str:
+        tag = match.group()
+        if 'name="csrf_token"' in tag or re.search(r"\sdisabled\b", tag):
+            return tag
+        return tag[:-1] + " disabled>"
+
+    def disable_form(match: re.Match[str]) -> str:
+        return re.sub(r"<(?:input|button|select|textarea)\b[^>]*>", disable_control, match.group())
+
+    return re.sub(r'<form method="post"[^>]*>.*?</form>', disable_form, markup, flags=re.DOTALL)
 
 
 def _owner_template_edit_form(
