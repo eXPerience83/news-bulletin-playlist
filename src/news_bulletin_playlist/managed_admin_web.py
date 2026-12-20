@@ -333,6 +333,7 @@ def render_managed_admin_page(
 
 def _disable_inspection_forms(markup: str) -> str:
     """Disable controls in rendered POST forms, leaving read-only links available."""
+
     def disable_control(match: re.Match[str]) -> str:
         tag = match.group()
         if 'name="csrf_token"' in tag or re.search(r"\sdisabled\b", tag):
