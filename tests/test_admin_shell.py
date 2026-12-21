@@ -655,7 +655,10 @@ def test_spanish_admin_hold_preserves_safety_warning(tmp_path: Path) -> None:
     assert 'action="/admin/spotify/connect"' in body
     assert 'name="csrf_token" value="csrf"' in body
     assert '<button class="button" type="submit" lang="es" disabled>' in body
-    assert 'value="Noticias disabled" disabled>' in body
+    assert re.search(
+        r'<input type="text" name="display_name"[^>]*value="Noticias disabled" disabled>',
+        body,
+    )
     assert "<fieldset disabled>" not in body
     assert 'href="/admin/playlists/export-configuration.zip"' in body
 
