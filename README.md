@@ -207,7 +207,7 @@ Production `/admin/` and the Spotify callback are intentionally fail-closed. Whe
 
 ## Development
 
-Development and GitHub CI target **Python 3.15**, and the current Docker runtime is pinned to **Python 3.15.2**. Package metadata also permits Python 3.14, but the current CI is not a Python 3.14 compatibility run. Runtime dependencies and development checks are declared in pyproject.toml; the development suite uses pytest, Ruff and mypy.
+Development and GitHub CI target **Python 3.15**; see the [CI workflow](.github/workflows/ci.yml) and applicable workflows for the selected versions. [Package metadata](pyproject.toml) also permits Python 3.14, but current CI is not a Python 3.14 compatibility run. Runtime dependencies and development checks are declared in pyproject.toml; the development suite uses pytest, Ruff and mypy.
 
 ```bash
 python3.15 -m venv .venv
@@ -227,7 +227,7 @@ python scripts/ruff_fix.py
 
 That helper runs `ruff check --fix .` followed by `ruff format .`; Ruff remains the single source of truth and no additional formatting tool or pre-commit dependency is required.
 
-CI runs `ruff check .`, `ruff format --check .`, mypy and pytest on **Python 3.15 only**. Ruff and mypy deliberately retain the Python 3.14 grammar/type minimum. The **unreleased Dockerfile in `main`** now pins Python **3.15.2**, while the previously published production image may differ; inspect the running image rather than inferring its interpreter from `main`. CI does not directly retest Python 3.14. A separate Container workflow validates the candidate Docker/Compose build. Edge publication is deliberate: **Publish edge AMD64** is manually dispatched from the current `main`, builds and smoke-tests that exact revision, and only after success promotes its immutable `sha-<full-main-sha>` digest to `edge` / `edge-amd64` in GHCR.
+CI runs `ruff check .`, `ruff format --check .`, mypy and pytest on **Python 3.15 only**. Ruff and mypy deliberately retain the Python 3.14 grammar/type minimum. The [Dockerfile](Dockerfile) at the reviewed revision defines the candidate image tag and digest. Identifying the deployed runtime requires independent evidence of the actual running image and digest; do not infer it from `main`. CI does not directly retest Python 3.14. A separate Container workflow validates the candidate Docker/Compose build. Edge publication is deliberate: **Publish edge AMD64** is manually dispatched from the current `main`, builds and smoke-tests that exact revision, and only after success promotes its immutable `sha-<full-main-sha>` digest to `edge` / `edge-amd64` in GHCR.
 
 ## Domain and configuration contract
 
