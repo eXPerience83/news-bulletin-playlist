@@ -179,9 +179,9 @@ has occurred.
   created SQLite intent table for uncertain Spotify POSTs.
 - Declared Python package support remains **3.14 and 3.15**; GitHub CI
   validates **3.15** while Ruff/mypy enforce the declared 3.14 lower bound.
-  The candidate Dockerfile at the reviewed revision defines its pinned image
+  The candidate Dockerfile at the reviewed revision defines its pinned Python base image
   tag and digest. The deployed runtime requires independent evidence of the
-  actual image and digest; production acceptance remains tracked in #494.
+  actual application image and its digest; production acceptance remains tracked in #494.
   No image promotion accompanies this candidate preparation.
 - Source and playlist import/export actions are local-only and authenticated.
   They do not include or migrate live Spotify destinations, secrets, history,

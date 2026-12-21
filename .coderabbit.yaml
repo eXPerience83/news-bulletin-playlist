@@ -91,7 +91,7 @@ reviews:
         Usa un parser compatible con 3.15 y la CI vigente. Revisa cualquier uso
         exclusivo de 3.15 frente al mínimo declarado y, para afirmaciones sobre
         producción, exige evidencia independiente de la imagen y digest efectivos.
-        Consulta `Dockerfile` en el SHA revisado para el tag y digest definidos
+        Consulta `Dockerfile` en el SHA revisado para el tag y digest de la imagen base de Python definidos
         por el código, no como prueba de despliegue. La aceptación sigue en #494.
         No propongas recuperar la matriz 3.14 salvo decisión explícita.
 
@@ -137,7 +137,7 @@ reviews:
         Mantén permisos mínimos y acciones de terceros fijadas por SHA completo.
         Consulta `.github/workflows/ci.yml` y los workflows aplicables: CI prueba
         solo Python 3.15. El runtime desplegado exige evidencia independiente;
-        el tag y digest del código están en `Dockerfile` del SHA revisado.
+        el tag y digest de la imagen base de Python están en `Dockerfile` del SHA revisado.
         GitHub Actions sirve para CI,
         watchdog y automatización del repositorio; no debe convertirse en el
         scheduler de producción que actualizará playlists.
@@ -151,7 +151,7 @@ reviews:
 
     - path: "Dockerfile"
       instructions: |
-        Revisa el tag y digest fijados en `Dockerfile` del SHA revisado y la
+        Revisa el tag y digest de la imagen base de Python fijados en `Dockerfile` del SHA revisado y la
         compatibilidad declarada en `pyproject.toml`. No infieras la imagen
         desplegada del Dockerfile; exige evidencia independiente y conserva el
         seguimiento de aceptación de producción #494. Mantén una imagen ligera,
