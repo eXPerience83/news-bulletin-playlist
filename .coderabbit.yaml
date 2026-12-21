@@ -79,19 +79,20 @@ reviews:
   path_instructions:
     - path: "**/*.py"
       instructions: |
-        CI y desarrollo usan SOLO CPython 3.15; NO existe matriz CI 3.14.
-        `pyproject.toml` conserva `>=3.14,<3.16` porque el Docker productivo
-        sigue fijado a Python 3.14.8 mientras se prepara una imagen 3.15
-        estable bajo #494. Ruff `py314` y mypy `python_version = 3.14`
-        son barreras deliberadas para la gramática mínima del Docker vigente,
-        NO señal de que CI vuelva a ejecutar 3.14.
+        CI y desarrollo usan SOLO CPython 3.15; consulta `.github/workflows/ci.yml`
+        y los workflows aplicables. `pyproject.toml` define la compatibilidad
+        declarada `>=3.14,<3.16` y los objetivos deliberados Ruff `py314` y mypy
+        `3.14` para el mínimo del paquete. CI no prueba 3.14 y las pruebas 3.15
+        no acreditan por sí solas su funcionamiento completo.
 
         PEP 758 permite `except A, B:` sin `as` desde 3.14; no señales como
         error una sintaxis válida solo por usar un parser antiguo.
 
-        Comprueba compatibilidad con parser 3.15 y CI actual; no asumas que
-        las pruebas 3.15 certifican la producción 3.14. Rechaza cambios que
-        requieran 3.15 en tiempo de ejecución hasta su promoción Docker.
+        Usa un parser compatible con 3.15 y la CI vigente. Revisa cualquier uso
+        exclusivo de 3.15 frente al mínimo declarado y, para afirmaciones sobre
+        producción, exige evidencia independiente de la imagen y digest efectivos.
+        Consulta `Dockerfile` en el SHA revisado para el tag y digest de la imagen base de Python definidos
+        por el código, no como prueba de despliegue. La aceptación sigue en #494.
         No propongas recuperar la matriz 3.14 salvo decisión explícita.
 
     - path: "src/news_bulletin_playlist/spotify/**"
@@ -134,7 +135,9 @@ reviews:
     - path: ".github/workflows/**"
       instructions: |
         Mantén permisos mínimos y acciones de terceros fijadas por SHA completo.
-        CI prueba solo Python 3.15; Docker productivo sigue fijado a 3.14.
+        Consulta `.github/workflows/ci.yml` y los workflows aplicables: CI prueba
+        solo Python 3.15. El runtime desplegado exige evidencia independiente;
+        el tag y digest de la imagen base de Python están en `Dockerfile` del SHA revisado.
         GitHub Actions sirve para CI,
         watchdog y automatización del repositorio; no debe convertirse en el
         scheduler de producción que actualizará playlists.
@@ -148,8 +151,12 @@ reviews:
 
     - path: "Dockerfile"
       instructions: |
-        Mantén la imagen productiva en CPython 3.14.8 hasta que #494 pruebe la candidata 3.15 estable, ligera, con usuario no-root, superficie
-        mínima, healthcheck y secretos fuera de la imagen. El runtime debe ser apto
+        Revisa el tag y digest de la imagen base de Python fijados en `Dockerfile` del SHA revisado y la
+        compatibilidad declarada en `pyproject.toml`. No infieras la imagen
+        desplegada del Dockerfile; exige evidencia independiente y conserva el
+        seguimiento de aceptación de producción #494. Mantén una imagen ligera,
+        con usuario no-root, superficie mínima, healthcheck y secretos fuera de
+        la imagen. El runtime debe ser apto
         para Docker/TrueNAS y escribir solo en almacenamiento persistente explícito.
 
     - path: "deploy/**"
