@@ -143,10 +143,17 @@ def clear_partial_add_intent(store: SQLiteStore, playlist_id: PlaylistId) -> Non
 
 
 def _stable_destination(
-    client: PartialAdditionClient, destination_id: str, *, phase: str
+    client: PartialAdditionClient,
+    destination_id: str,
+    *,
+    phase: str,
+    observe_count: Callable[[int], None] | None = None,
 ) -> tuple[str, tuple[str, ...]]:
     before = _read_current_snapshot(client, destination_id, phase=phase)
-    current = _read_spotify_playlist(client, destination_id, allow_unavailable=False, phase=phase)
+    counts: list[int] = []
+    current = _read_spotify_playlist(
+        client, destination_id, allow_unavailable=False, phase=phase, observe_count=counts.append
+    )
     after = _read_current_snapshot(client, destination_id, phase=phase)
     if before != after:
         raise SpotifyReconciliationError(
@@ -154,14 +161,22 @@ def _stable_destination(
         )
     if any(uri is None for uri in current.slots):
         raise SpotifyReconciliationError("partial addition destination contains unknown media")
+    if counts and observe_count is not None:
+        observe_count(counts[-1])
     return after, tuple(uri for uri in current.slots if uri is not None)
 
 
 def _confirm_expected(
-    client: PartialAdditionClient, destination_id: str, expected: tuple[str, ...]
+    client: PartialAdditionClient,
+    destination_id: str,
+    expected: tuple[str, ...],
+    *,
+    observe_count: Callable[[int], None] | None = None,
 ) -> bool:
     try:
-        _snapshot, observed = _stable_destination(client, destination_id, phase="readback")
+        _snapshot, observed = _stable_destination(
+            client, destination_id, phase="readback", observe_count=observe_count
+        )
         return observed == expected
     except SpotifyApiError, SpotifyTransportError, SpotifyReconciliationError:
         return False
@@ -177,6 +192,7 @@ def reconcile_partial_additions(
     store: SQLiteStore,
     mutation_guard: Callable[[], AbstractContextManager[None]],
     before_write: Callable[[], None] | None = None,
+    observe_count: Callable[[int], None] | None = None,
 ) -> PartialAddResult:
     """Append-only recovery, with exact prewrite/readback and a durable retry fence.
 
@@ -198,13 +214,17 @@ def reconcile_partial_additions(
         if pending is not None:
             if pending.destination_id != destination_id:
                 return PartialAddResult("pending")
-            if not _confirm_expected(client, destination_id, pending.expected_uris):
+            if not _confirm_expected(
+                client, destination_id, pending.expected_uris, observe_count=observe_count
+            ):
                 return PartialAddResult("pending")
             journal.clear(playlist_id, pending.expected_uris)
             # Deliberately stop after resolving an old POST; never chain inserts.
             return PartialAddResult("unchanged", remote_count=len(pending.expected_uris))
 
-        _snapshot, current = _stable_destination(client, destination_id, phase="prewrite")
+        _snapshot, current = _stable_destination(
+            client, destination_id, phase="prewrite", observe_count=observe_count
+        )
         if len(current) > max_items:
             return PartialAddResult("capacity", remote_count=len(current))
         existing = set(current)
@@ -229,12 +249,12 @@ def reconcile_partial_additions(
         except SpotifyApiError as exc:
             if exc.status < 500:
                 journal.clear(playlist_id, expected)
-            elif _confirm_expected(client, destination_id, expected):
+            elif _confirm_expected(client, destination_id, expected, observe_count=observe_count):
                 journal.clear(playlist_id, expected)
                 return PartialAddResult("added", len(additions), len(expected))
             raise
         except SpotifyTransportError:
-            if _confirm_expected(client, destination_id, expected):
+            if _confirm_expected(client, destination_id, expected, observe_count=observe_count):
                 journal.clear(playlist_id, expected)
                 return PartialAddResult("added", len(additions), len(expected))
             raise
@@ -243,7 +263,9 @@ def reconcile_partial_additions(
             raise SpotifyReconciliationError(
                 "partial addition POST lacked a valid snapshot; intent retained"
             )
-        post_snapshot, observed = _stable_destination(client, destination_id, phase="readback")
+        post_snapshot, observed = _stable_destination(
+            client, destination_id, phase="readback", observe_count=observe_count
+        )
         if observed != expected or post_snapshot != response["snapshot_id"]:
             raise SpotifyReconciliationError(
                 "partial addition readback/snapshot was not exact; intent retained"

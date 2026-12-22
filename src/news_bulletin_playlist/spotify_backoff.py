@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, Protocol, cast
 
 from news_bulletin_playlist.diagnostics import DiagnosticEventStore, DiagnosticSeverity
 from news_bulletin_playlist.persistence import PersistenceError, SQLiteStore
@@ -44,7 +44,6 @@ ON CONFLICT(singleton) DO UPDATE SET
 WHERE excluded.retry_not_before > spotify_rate_limit_backoff.retry_not_before
 """
 
-T = TypeVar("T")
 Clock = Callable[[], datetime]
 
 
@@ -441,7 +440,7 @@ class SpotifyRateLimitGuardClient:
     def upload_playlist_cover(self, playlist_id: str, jpeg_bytes: bytes) -> dict[str, object]:
         return self._call(lambda: self.client.upload_playlist_cover(playlist_id, jpeg_bytes))
 
-    def _call(self, operation: Callable[[], T]) -> T:
+    def _call(self, operation: Callable[[], dict[str, object]]) -> dict[str, object]:
         with self.journal._request_lock:
             observed = _as_utc(self.clock())
             state = self._cycle_limited

@@ -13,6 +13,7 @@ from news_bulletin_playlist.engine import (
     SourceCycleOutcome,
 )
 from news_bulletin_playlist.models import PlaylistId, SourceId
+from news_bulletin_playlist.persistence import PlaylistOverflow
 from news_bulletin_playlist.spotify.auth import AuthorizationState
 from news_bulletin_playlist.web_ui import status_badge, web_preferences
 
@@ -188,3 +189,28 @@ def test_public_write_badges_distinguish_updates_from_no_changes() -> None:
         rows = _safe_playlist_rows(cycle)
         assert f'class="badge badge-{tone}" role="status">{label}</span>' in rows
         assert 'class="badge badge-success" role="status">Success</span>' in rows
+
+
+def test_public_playlist_overflow_warns_independently_of_last_cycle_result() -> None:
+    cycle = EngineCycleResult(
+        started_at=NOW,
+        finished_at=NOW,
+        ok=True,
+        sources=(),
+        playlists=(
+            PlaylistCycleOutcome(
+                playlist_id=PlaylistId("spain_spanish_news"),
+                ok=True,
+                desired_count=100,
+                applied_count=100,
+                wrote=False,
+                last_success_at=NOW,
+                overflow=PlaylistOverflow("private-destination-id", 125, NOW, "pending"),
+            ),
+        ),
+    )
+    rows = _safe_playlist_rows(cycle)
+    assert "Spotify playlist exceeds 100 items: 125" in rows
+    assert "Cleanup pending" in rows
+    assert "private-destination-id" not in rows
+    assert "badge-warning" in rows

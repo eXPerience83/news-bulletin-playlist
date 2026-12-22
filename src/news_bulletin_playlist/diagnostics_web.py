@@ -587,6 +587,26 @@ def _safe_status_document(cycle: EngineCycleResult | None) -> dict[str, object]:
                     "applied_count": playlist.applied_count,
                     "wrote": playlist.wrote,
                     "last_success_at": _optional_timestamp(playlist.last_success_at),
+                    **(
+                        {
+                            "overflow": {
+                                "observed_count": (
+                                    ">100"
+                                    if playlist.overflow.observed_count >= 2**31 - 1
+                                    else playlist.overflow.observed_count
+                                ),
+                                "observed_at": _timestamp(playlist.overflow.observed_at),
+                                "cleanup_state": playlist.overflow.cleanup_state,
+                            }
+                        }
+                        if playlist.overflow is not None
+                        else {}
+                    ),
+                    **(
+                        {"overflow_status_unavailable": True}
+                        if playlist.overflow_status_unavailable
+                        else {}
+                    ),
                 }
                 for playlist in cycle.playlists
             ],

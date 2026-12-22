@@ -131,6 +131,7 @@ from news_bulletin_playlist.v11_managed_adapter import (
     open_managed_state_store,
 )
 from news_bulletin_playlist.web_locale import current_language, tr
+from news_bulletin_playlist.web_ui import playlist_overflow_warning
 
 _INTERVAL_SECONDS_ENV = "NEWS_PLAYLIST_INTERVAL_SECONDS"
 _SPOTIFY_INACTIVITY_HOURS_ENV = "NEWS_PLAYLIST_SPOTIFY_INACTIVITY_HOURS"
@@ -679,6 +680,7 @@ class OperationalHealthHandler(LanAdminHandler):
     source_admin_service: SourceAdminService | None = None
     source_audit_jobs: SourceAuditJobs | None = None
     diagnostic_store: DiagnosticEventStore | None = None
+    playlist_overflow_store: SQLiteStore | None = None
     spotify_request_metrics: SpotifyRequestMetrics | None = None
     operational_diagnostics: OperationalDiagnostics | None = None
 
@@ -929,12 +931,21 @@ class OperationalHealthHandler(LanAdminHandler):
         last_cycle = None if status is None else status.snapshot().last_cycle
         notice_values = urllib.parse.parse_qs(query, keep_blank_values=True).get("notice", [])
         notice = _ADMIN_NOTICE_MESSAGES.get(notice_values[0]) if len(notice_values) == 1 else None
+        overflows = None
+        overflow_load_failed = False
+        if self.playlist_overflow_store is not None:
+            try:
+                overflows = self.playlist_overflow_store.playlist_overflows()
+            except PersistenceError:
+                overflow_load_failed = True
         payload = render_managed_admin_page(
             snapshot=snapshot,
             catalog=service.catalog,
             spotify_state=self._spotify_state(),
             csrf_token=security.issue_csrf_token(),
             last_cycle=last_cycle,
+            playlist_overflows=overflows,
+            overflow_load_failed=overflow_load_failed,
             lan_mode=self._is_lan_admin_mode(),
             notice=notice,
             state=state,
@@ -1756,6 +1767,7 @@ def serve(
     )
     handler_type.source_audit_jobs = SourceAuditJobs()
     handler_type.diagnostic_store = diagnostic_store
+    handler_type.playlist_overflow_store = store
     handler_type.operational_diagnostics = diagnostics
     handler_type.spotify_request_metrics = request_metrics
     handler_type.inspection_hold = inspection_hold
@@ -1816,6 +1828,7 @@ def serve(
         handler_type.managed_admin_auth = None
         handler_type.source_admin_service = None
         handler_type.diagnostic_store = None
+        handler_type.playlist_overflow_store = None
         handler_type.spotify_request_metrics = None
         handler_type.inspection_hold = False
         if handlers_installed:
@@ -2091,6 +2104,12 @@ def _playlist_rows(cycle: EngineCycleResult | None) -> str:
                 "—" if playlist.wrote is None else ("updated" if playlist.wrote else "unchanged")
             )
             explanation = playlist.error
+        if playlist.overflow is not None:
+            warning = playlist_overflow_warning(playlist.overflow)
+            explanation = warning if explanation is None else f"{explanation}; {warning}"
+        if playlist.overflow_status_unavailable:
+            warning = tr("Playlist overflow status unavailable")
+            explanation = warning if explanation is None else f"{explanation}; {warning}"
         rows.append(
             "<tr>"
             f"<td><code>{html.escape(str(playlist.playlist_id))}</code></td>"
