@@ -19,7 +19,9 @@
   "vulnerabilityAlerts": {
     "enabled": true,
     "automerge": false,
-    "minimumReleaseAge": null
+    "minimumReleaseAge": null,
+    "schedule": [],
+    "dependencyDashboardApproval": false
   },
   "packageRules": [
     {
@@ -53,8 +55,7 @@
       "description": "Require verified 72-hour maturity for GitHub release and tag version updates",
       "matchDatasources": [
         "github-releases",
-        "github-tags",
-        "github-release-attachments"
+        "github-tags"
       ],
       "matchUpdateTypes": [
         "major",
@@ -163,7 +164,14 @@
       "matchDepNames": [
         "python"
       ],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "matchDepTypes": [
+        "uses-with"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ]
     },
     {
       "description": "Keep Docker Python major and minor migrations owner-reviewed",
@@ -180,6 +188,46 @@
         "minor"
       ],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Keep actions/checkout SHA changes individually reviewable for privileged pin tests",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "matchDepNames": [
+        "actions/checkout"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "major",
+        "minor",
+        "patch"
+      ],
+      "groupName": null,
+      "groupSlug": null
+    },
+    {
+      "description": "Keep actions/setup-python SHA changes individually reviewable for privileged pin tests",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "matchDepNames": [
+        "actions/setup-python"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "major",
+        "minor",
+        "patch"
+      ],
+      "groupName": null,
+      "groupSlug": null
     }
   ],
   "customManagers": [
