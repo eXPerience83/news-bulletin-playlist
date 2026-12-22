@@ -46,6 +46,12 @@ def login(server: HTTPServer, *, password: str = _TEST_ADMIN_PASSWORD, timeout: 
     return headers["Set-Cookie"].split(";", 1)[0]
 
 
+def wait_for_handler_completion(server: HTTPServer) -> None:
+    """Use a later request as a barrier for the single-threaded test server."""
+    status, _, _ = request(server, "GET", "/admin/login")
+    assert status == HTTPStatus.OK
+
+
 def csrf(body: bytes) -> str:
     match = re.search(rb'name="csrf_token" value="([^"]+)"', body)
     assert match is not None

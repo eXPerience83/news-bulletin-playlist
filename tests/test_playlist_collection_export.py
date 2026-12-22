@@ -9,6 +9,7 @@ import pytest
 from _admin_effect_guards import forbid_effects as _forbid_effects
 from _admin_http import login as _login
 from _admin_http import request as _request
+from _admin_http import wait_for_handler_completion as _wait_for_handler_completion
 from _file_snapshots import snapshot_files as _files
 from _playlist_template_fixtures import _draft
 from _portable_playlist_fixtures import OTHER_UUID, _ready, _service
@@ -107,6 +108,7 @@ def test_authenticated_offline_download(tmp_path, monkeypatch):
         store.save(_both())
         assert _request(server, "GET", EXPORT_ALL)[0] in {303, 401, 403}
         cookie = _login(server)
+        _wait_for_handler_completion(server)
         before = _files(tmp_path)
         _forbid_effects(monkeypatch, server.RequestHandlerClass.source_admin_service, server)
         status, headers, payload = _request(server, "GET", EXPORT_ALL, cookie=cookie)

@@ -9,6 +9,7 @@ import pytest
 from _admin_effect_guards import forbid_effects as _forbid_effects
 from _admin_http import login as _login
 from _admin_http import request as _request
+from _admin_http import wait_for_handler_completion as _wait_for_handler_completion
 from _file_snapshots import snapshot_files as _files
 from _legacy_dataset import migrated_root
 from _playlist_template_fixtures import _draft
@@ -180,6 +181,7 @@ def test_held_http_reads_once_and_fails_without_partial_attachment(tmp_path, mon
         handler = server.RequestHandlerClass
         assert _request(server, "GET", EXPORT)[0] in {303, 401, 403}
         cookie = _login(server)
+        _wait_for_handler_completion(server)
         handler.managed_admin_service = None
         handler.inspection_hold = True
         synchronization = handler.configuration_synchronization
