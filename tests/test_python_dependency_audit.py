@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/check_python_dependency_audit.py"
-NAMES = ["Babel", "Pillow", "pytest", "ruff", "mypy", "PyYAML", "pip", "transitive"]
+NAMES = ["Babel", "Pillow", "pytest", "ruff", "mypy", "PyYAML", "transitive"]
 
 
 def test_snapshot_and_report_coverage(tmp_path: Path) -> None:
@@ -80,3 +80,59 @@ def test_snapshot_and_report_coverage(tmp_path: Path) -> None:
     payload["Results"][0]["Packages"].pop()
     report.write_text(json.dumps(payload))
     assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    payload["Results"][0]["Packages"].append({"Name": "untracked", "Version": "1.2.3"})
+    report.write_text(json.dumps(payload))
+    assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    payload["Results"][0]["Packages"].pop()
+    findings[0]["InstalledVersion"] = "9.9.9"
+    report.write_text(json.dumps(payload))
+    assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+
+
+def test_snapshot_accepts_pip_when_installed(tmp_path: Path) -> None:
+    packages = [{"name": name, "version": "1.2.3"} for name in NAMES + ["pip"]]
+    packages.append({"name": "news-bulletin-playlist", "version": "0.3.0b1"})
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "snapshot"],
+        input=json.dumps(packages),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "pip==1.2.3" in result.stdout.splitlines()
+
+
+def test_snapshot_rejects_missing_or_duplicate_distributions() -> None:
+    base = [{"name": name, "version": "1.2.3"} for name in NAMES]
+    project = {"name": "news-bulletin-playlist", "version": "0.3.0b1"}
+    malformed = (
+        base,
+        base + [project, project],
+        base + [project, {"name": "Babel", "version": "1.2.3"}],
+        base + [project, {"name": "BABEL", "version": "1.2.3"}],
+        base + [project, {"name": "bad/name", "version": "1.2.3"}],
+        base + [project, {"name": "extra", "version": "not a version"}],
+    )
+    for packages in malformed:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "snapshot"],
+            input=json.dumps(packages),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode != 0
+
+
+def test_snapshot_installed_uses_current_interpreter_metadata() -> None:
+    result = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "snapshot-installed"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    rows = result.stdout.splitlines()
+    assert [row.split("==", 1)[0] for row in rows] == sorted(row.split("==", 1)[0] for row in rows)
+    assert "news-bulletin-playlist" not in result.stdout
+    assert "babel==" in result.stdout
+    assert "pytest==" in result.stdout

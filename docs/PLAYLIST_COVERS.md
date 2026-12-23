@@ -21,6 +21,12 @@ into 1000×1000 Spotify-ready JPEGs. The visual family is shared across language
 country/language labels and accents distinguish variants. Runtime image generation is deliberately
 out of scope: static curated assets are simpler to review, version and reproduce.
 
+The renderer installs its isolated `cover-renderer` dependency group with the uv version and
+72-hour resolution cutoff declared in `pyproject.toml`. CI also installs PT Sans Narrow and
+DejaVu fonts from Debian packages. Local comparisons must use those fonts and equivalent Cairo and
+JPEG libraries before claiming byte or pixel parity; changing the workflow can trigger a natural
+render on `main`, so generated changes need review before publication.
+
 ## Spotify upload contract
 
 Spotify custom playlist covers use `PUT /v1/playlists/{playlist_id}/images` with:

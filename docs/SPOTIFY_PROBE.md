@@ -119,9 +119,16 @@ From a PowerShell terminal opened in the cloned repository:
 .\scripts\run_spotify_probe.ps1 -ClientId 'YOUR_CLIENT_ID'
 ```
 
-The helper creates a local `.venv` if needed, installs the project, exposes the Client ID only for
-that process, starts the loopback callback listener and opens Spotify authorization in the default
-browser. The live authorization URL/state are not printed.
+The helper requires the official Windows uv distribution at the version declared in `pyproject.toml`
+and CPython 3.14. It creates or reuses only `.venv-spotify-probe`, installs the project with uv,
+and stops before OAuth if interpreter selection, environment creation or installation fails. The
+Linux GNU amd64 archive checksum in `pyproject.toml` does not apply to Windows. To recreate an old
+environment installed with pip, remove only `.venv-spotify-probe` deliberately, then rerun the
+helper; an incompatible existing probe environment is rejected instead of reused.
+
+The helper exposes the Client ID only for that process, starts the loopback callback listener and
+opens Spotify authorization in the default browser. The live authorization URL/state are not
+printed.
 
 Only after the read-only output has been reviewed should the write probe be run:
 

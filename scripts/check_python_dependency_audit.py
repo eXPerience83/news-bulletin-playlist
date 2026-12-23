@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import re
 import sys
 from pathlib import Path
 
-REQUIRED = {"babel", "pillow", "pytest", "ruff", "mypy", "pyyaml", "pip"}
+REQUIRED = {"babel", "pillow", "pytest", "ruff", "mypy", "pyyaml"}
 PROJECT = "news-bulletin-playlist"
 
 
@@ -29,6 +30,16 @@ def inventory(items: list[tuple[str, str]]) -> set[tuple[str, str]]:
 def snapshot() -> None:
     rows = json.load(sys.stdin)
     items = [pair(row["name"], row["version"]) for row in rows]
+    if sum(name == PROJECT for name, _ in items) != 1:
+        raise ValueError("Expected exactly one installed first-party package")
+    selected = inventory([(name, version) for name, version in items if name != PROJECT])
+    print("\n".join(f"{name}=={version}" for name, version in sorted(selected)))
+
+
+def snapshot_installed() -> None:
+    items = [
+        pair(dist.metadata.get("Name"), dist.version) for dist in importlib.metadata.distributions()
+    ]
     if sum(name == PROJECT for name, _ in items) != 1:
         raise ValueError("Expected exactly one installed first-party package")
     selected = inventory([(name, version) for name, version in items if name != PROJECT])
@@ -79,10 +90,12 @@ def report(requirements: Path, scan: Path) -> None:
 def main() -> None:
     if sys.argv[1:] == ["snapshot"]:
         snapshot()
+    elif sys.argv[1:] == ["snapshot-installed"]:
+        snapshot_installed()
     elif len(sys.argv) == 4 and sys.argv[1] == "report":
         report(Path(sys.argv[2]), Path(sys.argv[3]))
     else:
-        raise SystemExit("Usage: snapshot | report REQUIREMENTS REPORT")
+        raise SystemExit("Usage: snapshot | snapshot-installed | report REQUIREMENTS REPORT")
 
 
 if __name__ == "__main__":
