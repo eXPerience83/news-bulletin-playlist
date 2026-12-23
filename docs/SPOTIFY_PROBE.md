@@ -118,9 +118,15 @@ succeeds; an installation failure must stop the sequence before OAuth. The envir
 from the development `.venv`. If it was previously installed with pip or uses another Python
 version, remove only `.venv-spotify-probe` deliberately and recreate it.
 
-PowerShell:
+For a subsequent run, reuse the existing environment by running only the probe invocation
+with its explicit interpreter after confirming the previous installation succeeded. If the
+environment needs refreshing, remove only that dedicated environment deliberately and repeat
+setup. Do not run the probe after a failed setup.
+
+PowerShell (run the entire block together):
 
 ```powershell
+& {
 uv venv --python 3.14 .venv-spotify-probe
 if ($LASTEXITCODE -ne 0) { throw "Could not create the probe environment." }
 uv pip install --python .venv-spotify-probe\Scripts\python.exe -e .
@@ -130,6 +136,7 @@ try {
     .\.venv-spotify-probe\Scripts\python.exe -m news_bulletin_playlist.spotify.oauth_probe --callback-mode local --market ES
 } finally {
     Remove-Item Env:SPOTIFY_CLIENT_ID -ErrorAction SilentlyContinue
+}
 }
 ```
 

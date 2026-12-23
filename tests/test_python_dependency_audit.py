@@ -80,6 +80,7 @@ def test_snapshot_and_report_coverage(tmp_path: Path) -> None:
     payload["Results"][0]["Packages"].pop()
     report.write_text(json.dumps(payload))
     assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    payload["Results"][0]["Packages"].append({"Name": "transitive", "Version": "1.2.3"})
     payload["Results"][0]["Packages"].append({"Name": "untracked", "Version": "1.2.3"})
     report.write_text(json.dumps(payload))
     assert subprocess.run(command, capture_output=True, check=False).returncode != 0
@@ -87,6 +88,9 @@ def test_snapshot_and_report_coverage(tmp_path: Path) -> None:
     findings[0]["InstalledVersion"] = "9.9.9"
     report.write_text(json.dumps(payload))
     assert subprocess.run(command, capture_output=True, check=False).returncode != 0
+    findings[0]["InstalledVersion"] = "1.2.3"
+    report.write_text(json.dumps(payload))
+    subprocess.run(command, capture_output=True, check=True)
 
 
 def test_snapshot_accepts_pip_when_installed(tmp_path: Path) -> None:

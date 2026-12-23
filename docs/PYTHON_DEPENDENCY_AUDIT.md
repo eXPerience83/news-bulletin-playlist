@@ -8,9 +8,21 @@ Reference: https://trivy.dev/docs/latest/guide/coverage/language/python/
 
 ## Urgent dependency fixes
 
-An urgent security fix may use uv's package-scoped `--exclude-newer-package
-<package>=<RFC3339 timestamp>` override for that one reviewed resolution. Keep the global
-`P3D` cutoff active. Record the exact package, fixed version, approved artifact timestamps,
-transitive impact, reason and removal condition in the security PR; verify the resulting
-installed inventory and CI. Do not retain a temporary override after the approved resolution.
-Renovate does not create this local uv exception automatically. No standing exception is present.
+An urgent security fix requires owner approval. For a local trial, uv supports a
+package-scoped `--exclude-newer-package <package>=<RFC3339 timestamp>` override.
+For the security PR, record the equivalent temporary `exclude-newer-package` inline
+table under `[tool.uv]` in pyproject.toml, mapping only the approved package to
+its approved absolute cutoff. Keep the global `P3D` cutoff active. Record the
+fixed version, approved artifact timestamps, transitive impact, reason and removal
+condition in the PR. Constrain the affected dependency to the approved fixed
+version for the urgent resolution (including a temporary constraint for a
+transitive dependency where necessary); verify the actual installed version in
+the required CI inventory and its matching Trivy report before accepting the PR.
+A local override or green CI alone is not evidence that the fix was installed.
+
+Keep the temporary exception until the approved artifact is older than P3D and
+CI on the removal PR, without the exception, confirms a corrected installed
+version in the inventory and matching audit. Do not remove the fixed-version
+constraint if doing so would permit a vulnerable resolution. Trivy findings are
+reporting-only, so explicitly inspect the evidence. Renovate does not create
+this uv exception automatically. No standing exception is present.

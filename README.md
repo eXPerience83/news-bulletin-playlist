@@ -226,7 +226,7 @@ groups are installed only by their corresponding workflows. Resolution uses the 
 72-hour `exclude-newer` setting. There is no committed lockfile in this phase, so the allowed
 mature versions may still resolve differently on later installations.
 
-Before creating or updating a PR, developers and Codex can apply all Ruff lint fixes and formatting with one cross-platform command from the repository root:
+Before creating or updating a PR, developers and Codex can apply all Ruff lint fixes and formatting with one cross-platform command from the repository root. Activate the development environment first (`source .venv/bin/activate` on POSIX or `.\.venv\Scripts\Activate.ps1` in PowerShell) so the helper can find Ruff on PATH:
 
 ```bash
 python scripts/ruff_fix.py
