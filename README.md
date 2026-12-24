@@ -225,6 +225,11 @@ unmanaged packages from an existing environment. The `coverage` and `cover-rende
 groups are installed only by their corresponding workflows. Resolution uses the repository's
 72-hour `exclude-newer` setting. There is no committed lockfile in this phase, so the allowed
 mature versions may still resolve differently on later installations.
+For changes to the coverage group or shared uv configuration, validate the affected
+coverage audit (#564) deliberately; its PR filter only watches its workflow file.
+For renderer changes follow [the cover validation procedure](docs/PLAYLIST_COVERS.md).
+When updating pinned Actions, review the new immutable revision and update the
+corresponding contract assertions in the same PR.
 
 Before creating or updating a PR, developers and Codex can apply all Ruff lint fixes and formatting with one cross-platform command from the repository root. Activate the development environment first (`source .venv/bin/activate` on POSIX or `.\.venv\Scripts\Activate.ps1` in PowerShell) so the helper can find Ruff on PATH:
 

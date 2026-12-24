@@ -119,7 +119,9 @@ from the development `.venv`. If it was previously installed with pip or uses an
 version, remove only `.venv-spotify-probe` deliberately and recreate it.
 
 For a subsequent run, reuse the existing environment by running only the probe invocation
-with its explicit interpreter after confirming the previous installation succeeded. If the
+with its explicit interpreter after confirming the previous installation succeeded. In PowerShell,
+repeat the Client ID assignment and the entire `try`/`finally` invocation below; in POSIX,
+repeat the final command including its `SPOTIFY_CLIENT_ID` assignment. If the
 environment needs refreshing, remove only that dedicated environment deliberately and repeat
 setup. Do not run the probe after a failed setup.
 
@@ -127,16 +129,17 @@ PowerShell (run the entire block together):
 
 ```powershell
 & {
-uv venv --python 3.14 .venv-spotify-probe
-if ($LASTEXITCODE -ne 0) { throw "Could not create the probe environment." }
-uv pip install --python .venv-spotify-probe\Scripts\python.exe -e .
-if ($LASTEXITCODE -ne 0) { throw "Install failed; OAuth was not started." }
-$env:SPOTIFY_CLIENT_ID = 'YOUR_CLIENT_ID'
-try {
-    .\.venv-spotify-probe\Scripts\python.exe -m news_bulletin_playlist.spotify.oauth_probe --callback-mode local --market ES
-} finally {
-    Remove-Item Env:SPOTIFY_CLIENT_ID -ErrorAction SilentlyContinue
-}
+    Get-Command uv -CommandType Application -ErrorAction Stop | Out-Null
+    uv venv --python 3.14 .venv-spotify-probe
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the probe environment." }
+    uv pip install --python .venv-spotify-probe\Scripts\python.exe -e .
+    if ($LASTEXITCODE -ne 0) { throw "Install failed; OAuth was not started." }
+    $env:SPOTIFY_CLIENT_ID = 'YOUR_CLIENT_ID'
+    try {
+        .\.venv-spotify-probe\Scripts\python.exe -m news_bulletin_playlist.spotify.oauth_probe --callback-mode local --market ES
+    } finally {
+        Remove-Item Env:SPOTIFY_CLIENT_ID -ErrorAction SilentlyContinue
+    }
 }
 ```
 

@@ -19,6 +19,11 @@ version for the urgent resolution (including a temporary constraint for a
 transitive dependency where necessary); verify the actual installed version in
 the required CI inventory and its matching Trivy report before accepting the PR.
 A local override or green CI alone is not evidence that the fix was installed.
+The versioned cutoff also applies to other uv installations from this revision.
+Review every affected dependency group (including Pillow in `cover-renderer`),
+apply the fixed-version constraint to each affected resolution, and verify its
+installed version separately before authorizing that workflow or its output.
+The main CI inventory does not attest to the renderer or coverage environment.
 
 Keep the temporary exception until the approved artifact is older than P3D and
 CI on the removal PR, without the exception, confirms a corrected installed
