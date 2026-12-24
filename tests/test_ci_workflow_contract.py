@@ -161,9 +161,13 @@ def test_uv_pin_reader_fails_closed_for_missing_or_ambiguous_pin(tmp_path: Path)
 
 
 def test_uv_policy_and_optional_dependency_groups_are_centralized() -> None:
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    from scripts.read_uv_pin import read_pin
+
+    path = ROOT / "pyproject.toml"
+    project = tomllib.loads(path.read_text(encoding="utf-8"))
     uv = project["tool"]["uv"]
-    assert uv["required-version"] == "==0.14.0"
+    version, _ = read_pin(path)
+    assert uv["required-version"] == f"=={version}"
     assert uv["exclude-newer"] == "P3D"
     assert uv["python-downloads"] == "never"
     groups = project["dependency-groups"]
