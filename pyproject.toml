@@ -29,6 +29,16 @@ dev = [
   "PyYAML>=6.0,<7",
 ]
 
+[dependency-groups]
+coverage = ["pytest-cov>=6,<8"]
+cover-renderer = ["CairoSVG>=2.9.1,<3", "Pillow>=13,<14"]
+
+[tool.uv]
+# renovate: datasource=github-release-attachments depName=astral-sh/uv
+required-version = "==0.14.0" # uv-sha256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+exclude-newer = "P3D"
+python-downloads = "never"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/news_bulletin_playlist"]
 

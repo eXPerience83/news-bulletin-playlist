@@ -23,6 +23,19 @@ jobs:
         with:
           python-version: "3.15"
 
+      - name: Read and validate uv checksum
+        id: uv-pin
+        run: python scripts/read_uv_pin.py github-output
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: pyproject.toml
+          checksum: ${{ steps.uv-pin.outputs.sha256 }}
+          require-checksums: true
+          download-from-astral-mirror: false
+          enable-cache: false
+
       - name: Install rendering fonts
         shell: bash
         run: |
@@ -31,13 +44,19 @@ jobs:
           fc-cache -f
           fc-match -f '%{family}\n' "PT Sans Narrow" | head -n 1 | grep -F "PT Sans Narrow"
 
-      - name: Install renderer
-        run: python -m pip install --disable-pip-version-check cairosvg pillow
+      - name: Verify uv version and install renderer dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(python scripts/read_uv_pin.py version)"
+          uv --version | grep -Eq "^uv ${expected} \\("
+          uv venv --python "$(command -v python)" .venv
+          uv pip install --python .venv/bin/python --group cover-renderer
 
       - name: Render Spotify JPEGs
         shell: bash
         run: |
-          python - <<'PY'
+          .venv/bin/python - <<'PY'
           from io import BytesIO
           from pathlib import Path
 

@@ -12,7 +12,7 @@ By default the PKCE probe is **read-only**:
 - checks how many of the known RNE 2026-08-25 18:00 republications Spotify exposes;
 - searches the authenticated Spotify catalogue for `Boletines COPE`.
 
-Writing is disabled unless `--write` (or the PowerShell helper's `-Write`) is passed explicitly. The
+Writing is disabled unless `--write` is passed explicitly. The
 write probe creates a temporary **private** playlist, writes one recent episode from each core
 provider and reads it back.
 
@@ -109,25 +109,55 @@ file or choose a new path before retrying.
 Spotify may use the country associated with the authenticated user ahead of the requested `--market`
 parameter. `ES` is only the P0 default, not a global engine assumption.
 
-## Recommended Windows path: one command
+## Local execution with uv
 
-No Client Secret is required. Never commit tokens or credentials.
+The probe is a Python module and does not need a platform-specific launcher. Install the project
+into a dedicated environment with an already installed CPython 3.14 and the repository-pinned uv.
+uv does not download Python in this repository. Run each command only after the previous one
+succeeds; an installation failure must stop the sequence before OAuth. The environment is separate
+from the development `.venv`. If it was previously installed with pip or uses another Python
+version, remove only `.venv-spotify-probe` deliberately and recreate it.
 
-From a PowerShell terminal opened in the cloned repository:
+For a subsequent run, reuse the existing environment by running only the probe invocation
+with its explicit interpreter after confirming the previous installation succeeded. In PowerShell,
+repeat the Client ID assignment and the entire `try`/`finally` invocation below; in POSIX,
+repeat the final command including its `SPOTIFY_CLIENT_ID` assignment. If the
+environment needs refreshing, remove only that dedicated environment deliberately and repeat
+setup. Do not run the probe after a failed setup.
+
+PowerShell (run the entire block together):
 
 ```powershell
-.\scripts\run_spotify_probe.ps1 -ClientId 'YOUR_CLIENT_ID'
+& {
+    Get-Command uv -CommandType Application -ErrorAction Stop | Out-Null
+    uv venv --python 3.14 .venv-spotify-probe
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the probe environment." }
+    uv pip install --python .venv-spotify-probe\Scripts\python.exe -e .
+    if ($LASTEXITCODE -ne 0) { throw "Install failed; OAuth was not started." }
+    $env:SPOTIFY_CLIENT_ID = 'YOUR_CLIENT_ID'
+    try {
+        .\.venv-spotify-probe\Scripts\python.exe -m news_bulletin_playlist.spotify.oauth_probe --callback-mode local --market ES
+    } finally {
+        Remove-Item Env:SPOTIFY_CLIENT_ID -ErrorAction SilentlyContinue
+    }
+}
 ```
 
-The helper creates a local `.venv` if needed, installs the project, exposes the Client ID only for
-that process, starts the loopback callback listener and opens Spotify authorization in the default
-browser. The live authorization URL/state are not printed.
+Linux/macOS shell:
 
-Only after the read-only output has been reviewed should the write probe be run:
-
-```powershell
-.\scripts\run_spotify_probe.ps1 -ClientId 'YOUR_CLIENT_ID' -Write
+```bash
+uv venv --python 3.14 .venv-spotify-probe && \
+  uv pip install --python .venv-spotify-probe/bin/python -e . && \
+  SPOTIFY_CLIENT_ID='YOUR_CLIENT_ID' .venv-spotify-probe/bin/python \
+    -m news_bulletin_playlist.spotify.oauth_probe --callback-mode local --market ES
 ```
+
+Each command can be run from another working directory by first changing to the repository root.
+For `--write`, append that flag only after reviewing the read-only results; it creates a temporary
+private playlist in the authorized Spotify account. No Client Secret is required. The Client ID is
+not a secret, but never commit credentials or tokens. The Linux GNU amd64 uv archive checksum in
+`pyproject.toml` does not apply to Windows or macOS; install the official uv distribution for the
+host and check `uv --version` against the repository pin.
 
 ## Advanced token diagnostic path
 

@@ -20,17 +20,32 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.15"
-          cache: pip
-      - run: python -m pip install --upgrade pip
+      - name: Read and validate uv checksum
+        id: uv-pin
+        run: python scripts/read_uv_pin.py github-output
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: pyproject.toml
+          checksum: ${{ steps.uv-pin.outputs.sha256 }}
+          require-checksums: true
+          download-from-astral-mirror: false
+          enable-cache: false
+      - name: Verify uv version and create isolated environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(python scripts/read_uv_pin.py version)"
+          uv --version | grep -Eq "^uv ${expected} \\("
+          uv venv --python "$(command -v python)" .venv
       - name: Install isolated audit dependencies
-        run: pip install -e '.[dev]' 'pytest-cov>=6,<8'
+        run: uv pip install --python .venv/bin/python -e '.[dev]' --group coverage
       - name: Collect case inventory
         run: |
-          pytest --collect-only -q > /tmp/issue-564-collect.txt
+          .venv/bin/python -m pytest --collect-only -q > /tmp/issue-564-collect.txt
           tail -n 8 /tmp/issue-564-collect.txt
       - name: Measure tests, slowest cases, lines and branches
         run: |
-          pytest --cov=news_bulletin_playlist --cov-branch --cov-report=term --cov-report=json:coverage-564.json --durations=30
+          .venv/bin/python -m pytest --cov=news_bulletin_playlist --cov-branch --cov-report=term --cov-report=json:coverage-564.json --durations=30
       - name: Summarize missing coverage, no change to release gates
         run: |
           python - <<'PY'

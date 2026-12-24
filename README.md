@@ -207,19 +207,31 @@ Production `/admin/` and the Spotify callback are intentionally fail-closed. Whe
 
 ## Development
 
-Development and GitHub CI target **Python 3.15**; see the [CI workflow](.github/workflows/ci.yml) and applicable workflows for the selected versions. [Package metadata](pyproject.toml) also permits Python 3.14, but current CI is not a Python 3.14 compatibility run. Runtime dependencies and development checks are declared in pyproject.toml; the development suite uses pytest, Ruff and mypy.
+Development and GitHub CI target **Python 3.15**; see the [CI workflow](.github/workflows/ci.yml) and applicable workflows for the selected versions. [Package metadata](pyproject.toml) also permits Python 3.14, but current CI is not a Python 3.14 compatibility run. uv's exact version, Linux GNU amd64 archive SHA-256 and 72-hour resolution cutoff live in `pyproject.toml`; Renovate updates the version and checksum together. The checksum is for the compressed Linux archive only. Windows uses the official Windows distribution and checks the same pinned uv version.
 
 ```bash
-python3.15 -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
-pytest
-ruff check .
-ruff format --check .
-mypy src
+uv venv --python "$(command -v python3.15)" .venv
+uv pip install --python .venv/bin/python -e '.[dev]'
+.venv/bin/python -m pytest
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/python -m mypy src
 ```
 
-Before creating or updating a PR, developers and Codex can apply all Ruff lint fixes and formatting with one cross-platform command from the repository root:
+Install the official uv distribution at the version required by the repository before running
+these commands. Recreate an environment that was previously populated with pip by removing only
+this repository's `.venv` and running the commands above again. uv does not automatically remove
+unmanaged packages from an existing environment. The `coverage` and `cover-renderer` dependency
+groups are installed only by their corresponding workflows. Resolution uses the repository's
+72-hour `exclude-newer` setting. There is no committed lockfile in this phase, so the allowed
+mature versions may still resolve differently on later installations.
+For changes to the coverage group or shared uv configuration, validate the affected
+coverage audit (#564) deliberately; its PR filter only watches its workflow file.
+For renderer changes follow [the cover validation procedure](docs/PLAYLIST_COVERS.md).
+When updating pinned Actions, review the new immutable revision and update the
+corresponding contract assertions in the same PR.
+
+Before creating or updating a PR, developers and Codex can apply all Ruff lint fixes and formatting with one cross-platform command from the repository root. Activate the development environment first (`source .venv/bin/activate` on POSIX or `.\.venv\Scripts\Activate.ps1` in PowerShell) so the helper can find Ruff on PATH:
 
 ```bash
 python scripts/ruff_fix.py

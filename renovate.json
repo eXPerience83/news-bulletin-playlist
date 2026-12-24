@@ -55,7 +55,8 @@
       "description": "Require verified 72-hour maturity for GitHub release and tag version updates",
       "matchDatasources": [
         "github-releases",
-        "github-tags"
+        "github-tags",
+        "github-release-attachments"
       ],
       "matchUpdateTypes": [
         "major",
@@ -228,6 +229,26 @@
       ],
       "groupName": null,
       "groupSlug": null
+    },
+    {
+      "description": "Keep the uv installer SHA changes individually reviewable",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "matchDepNames": [
+        "astral-sh/setup-uv"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "major",
+        "minor",
+        "patch"
+      ],
+      "groupName": null,
+      "groupSlug": null
     }
   ],
   "customManagers": [
@@ -242,6 +263,19 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "rhysd/actionlint"
+    },
+    {
+      "customType": "regex",
+      "description": "Track uv's Linux GNU amd64 archive and SHA-256 together",
+      "managerFilePatterns": [
+        "/^pyproject\\.toml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=github-release-attachments depName=astral-sh/uv\\s+required-version\\s*=\\s*\"==(?<currentValue>[^\"\\s]+)\"\\s+# uv-sha256: (?<currentDigest>[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "astral-sh/uv",
+      "versioningTemplate": "semver-coerced"
     }
   ]
 }

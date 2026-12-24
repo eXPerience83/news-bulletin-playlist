@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -102,3 +103,75 @@ def test_ci_uses_only_python_315_without_a_matrix() -> None:
     config = setup_steps[0].get("with")
     assert isinstance(config, dict)
     assert config.get("python-version") == "3.15"
+
+
+def test_ci_verifies_pinned_uv_and_uses_one_explicit_environment() -> None:
+    workflow = _workflow()
+    job = workflow["jobs"]["test"]
+    steps = job["steps"]
+    uv_setup = [step for step in steps if step.get("uses", "").startswith("astral-sh/setup-uv@")]
+    assert len(uv_setup) == 1
+    assert uv_setup[0]["uses"] == "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
+    assert uv_setup[0]["with"] == {
+        "version-file": "pyproject.toml",
+        "checksum": "${{ steps.uv-pin.outputs.sha256 }}",
+        "require-checksums": "true",
+        "download-from-astral-mirror": "false",
+        "enable-cache": "false",
+    }
+    commands = [str(step.get("run", "")) for step in steps]
+    assert any("read_uv_pin.py github-output" in command for command in commands)
+    assert any("uv venv --python" in command for command in commands)
+    assert any(
+        "uv pip install --python .venv/bin/python -e '.[dev]'" in command for command in commands
+    )
+    assert ".venv/bin/ruff check ." in commands
+    assert ".venv/bin/ruff format --check ." in commands
+    assert ".venv/bin/python -m mypy src" in commands
+    assert ".venv/bin/python -m pytest" in commands
+    assert (
+        ".venv/bin/python -I scripts/check_python_dependency_audit.py snapshot-installed"
+        in "\n".join(commands)
+    )
+    assert all("python -m pip" not in command for command in commands)
+    assert all(not command.lstrip().startswith("pip install") for command in commands)
+
+
+def test_uv_pin_reader_fails_closed_for_missing_or_ambiguous_pin(tmp_path: Path) -> None:
+    from scripts.read_uv_pin import read_pin
+
+    valid = (
+        "# renovate: datasource=github-release-attachments depName=astral-sh/uv\n"
+        '[tool.uv]\nrequired-version = "==0.14.0" # uv-sha256: ' + "a" * 64 + "\n"
+    )
+    path = tmp_path / "pyproject.toml"
+    path.write_text(valid, encoding="utf-8")
+    assert read_pin(path) == ("0.14.0", "a" * 64)
+    for invalid in (
+        '[tool.uv]\nrequired-version = "==0.14.0"\n',
+        valid + valid,
+        valid.replace("a" * 64, "A" * 64),
+        valid.replace("==0.14.0", "==0.14.0rc1"),
+        valid.replace("a" * 64, "a" * 63),
+        valid.replace("# uv-sha256: ", "# uv-sha256: " + "b" * 64 + "\n# uv-sha256: "),
+    ):
+        path.write_text(invalid, encoding="utf-8")
+        with pytest.raises(ValueError):
+            read_pin(path)
+
+
+def test_uv_policy_and_optional_dependency_groups_are_centralized() -> None:
+    from scripts.read_uv_pin import read_pin
+
+    path = ROOT / "pyproject.toml"
+    project = tomllib.loads(path.read_text(encoding="utf-8"))
+    uv = project["tool"]["uv"]
+    version, _ = read_pin(path)
+    assert uv["required-version"] == f"=={version}"
+    assert uv["exclude-newer"] == "P3D"
+    assert uv["python-downloads"] == "never"
+    groups = project["dependency-groups"]
+    assert groups["coverage"] == ["pytest-cov>=6,<8"]
+    assert groups["cover-renderer"] == ["CairoSVG>=2.9.1,<3", "Pillow>=13,<14"]
+    assert "dev" in project["project"]["optional-dependencies"]
+    assert "CairoSVG" not in str(project["project"]["dependencies"])
