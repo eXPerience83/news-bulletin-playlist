@@ -47,14 +47,17 @@ def test_cover_render_is_read_only_and_uploads_review_artifact() -> None:
     commands = "\n".join(step.get("run", "") for step in steps)
     for command in ("git add", "git commit", "git push", "gh pr"):
         assert command not in commands
-    assert "git rev-parse HEAD > rendered-covers/REVISION" in commands
+    assert 'output_dir = Path(os.environ["RUNNER_TEMP"]) / "rendered-covers"' in commands
+    assert "output_dir.mkdir()" in commands
+    assert 'git rev-parse HEAD > "$RUNNER_TEMP/rendered-covers/REVISION"' in commands
+    assert 'cd "$RUNNER_TEMP/rendered-covers"' in commands
     assert "sha256sum -- *.jpg > SHA256SUMS" in commands
 
     upload = steps[-1]
     assert upload["uses"] == "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
     assert upload["with"] == {
         "name": "playlist-covers-${{ github.sha }}",
-        "path": "rendered-covers/",
+        "path": "${{ runner.temp }}/rendered-covers/",
         "if-no-files-found": "error",
         "retention-days": "7",
         "compression-level": "0",

@@ -60,6 +60,7 @@ jobs:
         shell: bash
         run: |
           .venv/bin/python - <<'PY'
+          import os
           from io import BytesIO
           from pathlib import Path
 
@@ -67,8 +68,8 @@ jobs:
           from PIL import Image
 
           source_dir = Path("assets/covers/master")
-          output_dir = Path("rendered-covers")
-          output_dir.mkdir(parents=True, exist_ok=True)
+          output_dir = Path(os.environ["RUNNER_TEMP"]) / "rendered-covers"
+          output_dir.mkdir()
 
           for source in sorted(source_dir.glob("*.svg")):
               png = cairosvg.svg2png(
@@ -100,15 +101,15 @@ jobs:
       - name: Record source revision and checksums
         shell: bash
         run: |
-          git rev-parse HEAD > rendered-covers/REVISION
-          cd rendered-covers
+          git rev-parse HEAD > "$RUNNER_TEMP/rendered-covers/REVISION"
+          cd "$RUNNER_TEMP/rendered-covers"
           sha256sum -- *.jpg > SHA256SUMS
 
       - name: Upload rendered covers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playlist-covers-${{ github.sha }}
-          path: rendered-covers/
+          path: ${{ runner.temp }}/rendered-covers/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
