@@ -165,8 +165,14 @@ jobs:
             --security-opt no-new-privileges:true --entrypoint /bin/sh "$image" -ec '
               for f in /usr/share/doc/*/copyright; do
                 if test -f "$f"; then sha256sum "$f"; fi
-              done' | LC_ALL=C sort > "$out/native-notice-sha256.txt"
-          test -s "$out/native-notice-sha256.txt"
+              done
+              cd /opt/venv/lib/python3.15/site-packages
+              sha256sum babel-*.dist-info/licenses/LICENSE pillow-*.dist-info/licenses/LICENSE \
+                news_bulletin_playlist-*.dist-info/licenses/LICENSE PIL/*.so pillow.libs/*.so*
+            ' | LC_ALL=C sort > "$out/installed-sha256.txt"
+          grep '  /usr/share/doc/' "$out/installed-sha256.txt" > "$out/native-notice-sha256.txt"
+          grep -v '  /usr/share/doc/' "$out/installed-sha256.txt" > "$out/python-runtime-sha256.txt"
+          rm "$out/installed-sha256.txt"
           image_id="$(docker image inspect "$image" --format '{{.Id}}')"
           [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
           git rev-parse HEAD > "$out/source-revision.txt"
@@ -175,7 +181,7 @@ jobs:
             LC_ALL=C sort -u > "$out/dockerfile-base-refs.txt"
           (cd "$out" && sha256sum binary-to-source.tsv source-pairs.tsv source-revision.txt \
             local-image-id.txt dockerfile-base-refs.txt native-obligation-evidence.tsv \
-            native-notice-sha256.txt > SHA256SUMS)
+            native-notice-sha256.txt python-runtime-sha256.txt > SHA256SUMS)
           printf 'Exact installed Debian source pairs: %s\n' "$(wc -l < "$out/source-pairs.tsv")"
 
       - name: Upload small Debian identity evidence

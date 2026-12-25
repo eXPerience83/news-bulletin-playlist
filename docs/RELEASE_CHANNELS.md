@@ -151,6 +151,14 @@ For `sqv 1.3.0-3+b2` the [earlier verification](https://github.com/eXPerience83/
 
 Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients. The separate review of wheel layers, embedded native libraries and cover rights remains open.
 
+### Packaging and notices
+
+The builder verifies the Linux AMD64 uv archive against the version and checksum in `pyproject.toml`, then installs the project and its runtime dependencies into `/opt/venv` with the project's three-day cutoff and isolated build. The runtime uses the same pinned Python base, copies the installed environment and performs its setup offline. The interpreter and console script use the same path in both stages. The base's pip and bundled notices remain part of the image.
+
+Inspect the installed notices under `/opt/venv/lib/python3.15/site-packages/*.dist-info/licenses/`, the Pillow component records under its `sboms/` directory and the product license at `/usr/share/licenses/news-bulletin-playlist/LICENSE`. Preserve the source and notice evidence for earlier images containing a wheel layer. For new candidates compare the actual runtime files and inherited layers with the reviewed evidence before relying on it.
+
+The Docker distribution uses Pillow with FreeType. Portions of this software are based on the work of the [FreeType Team](https://www.freetype.org/). The original FreeType license and the notices for the bundled codecs are in Pillow's installed `licenses/LICENSE`.
+
 ## Image reproduction and compatibility
 
 > **Forward-only v11 exception:** the immutable references below reproduce an **image**, not a compatible configuration schema. Once `managed-state-v11.json` is the operative authority, there is **no supported downgrade to a pre-v11 image**, even when its digest is known. Never represent an image-only rollback or an old `managed-state.json` as v11 recovery. Preserve full independent `/data` backups and stop for operator investigation on failed cutover. Refer to [the v11 acceptance checklist](BETA_V11_ACCEPTANCE.md).
