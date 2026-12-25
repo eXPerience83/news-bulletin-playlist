@@ -136,6 +136,21 @@ For each stable release:
 Do not consider a version stable merely because its version metadata was merged. If step 3 is
 forgotten, the version exists in source history but no named stable GHCR release is published.
 
+## Debian source evidence for AMD64
+
+Use the [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738) to match the recipient's image to the exact source identities. The [durable receipt](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8077449284) retains the source pairs, version delta and projection hashes. The linked CI reports are temporary. A local build, a registry digest and a deployed instance each need their own evidence.
+
+- **Published Edge, checked 2026-12-25.** The public index `sha256:98fd8949d3a2f50ff54d4746628a548b08527721ae785a9eefb0bcba3750643a` selects Linux AMD64 manifest `sha256:afb803b895d4694a94b2cd8c551b8add6fcbc9464c73b2340d6176c815181539`. Its configuration identifies `f62f0f662d6deb6fd1908e231ee8ed2c70c3ac5a`. The [published-image scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51063675017/artifacts/17547649167) matches the ordered layer identities.
+- **Local candidate.** The [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17744092206) and [scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17743447898) identify `sha256:b0350d8108a0e82514f2913e3e749cf28acbd597b304d4bb5d7c80ec0dbd58fc` from `a7b9dee571bee2d90e40363c7cf93af902b90061`. Its tree matches the integrated #773 tree. The subsequent #774 changed only cover-rendering CI, its documentation and tests. The candidate uses a different Python base and all four inherited layers differ.
+
+Both reports show 88 Debian packages mapping to 62 source pairs. The version delta is `shadow` for `login.defs` and `passwd`. Edge uses `1:4.17.4-2` and the candidate uses `1:4.17.5-0+deb13u1`. Both installed notice paths in the candidate match the [earlier Debian copyright text](https://sources.debian.org/data/main/s/shadow/1%3A4.17.4-2/debian/copyright) with SHA-256 `305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3`. Preserve the notices and assess the GPL-covered files actually included. Keep the two source versions separate.
+
+The common source identities include glibc `2.41-12+deb13u6`, libzstd `1.5.7+dfsg-1+deb13u1`, OpenSSL `3.5.10-1~deb13u1` and rust-sequoia-sqv `1.3.0-3`. Reuse exact evidence for the applicable files. Retain the original notices, check the corresponding source and replacement requirements for linked libraries, and distinguish OpenSSL and zstd library terms from other files in their source packages.
+
+For `sqv 1.3.0-3+b2` the [earlier verification](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-7733333413) covers the principal source and 65 linked identities. The candidate has the same six Built-Using entries within its 65 Static-Built-Using entries. Preserve the exact build and patch inputs needed for modification and relinking. The acquisition demonstrated availability at the time. Durable delivery and independent anonymous retrieval remain pending in [the shared archive](https://github.com/eXPerience83/third-party-sources/issues/6).
+
+Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients. The separate review of wheel layers, embedded native libraries and cover rights remains open.
+
 ## Image reproduction and compatibility
 
 > **Forward-only v11 exception:** the immutable references below reproduce an **image**, not a compatible configuration schema. Once `managed-state-v11.json` is the operative authority, there is **no supported downgrade to a pre-v11 image**, even when its digest is known. Never represent an image-only rollback or an old `managed-state.json` as v11 recovery. Preserve full independent `/data` backups and stop for operator investigation on failed cutover. Refer to [the v11 acceptance checklist](BETA_V11_ACCEPTANCE.md).
