@@ -7,15 +7,15 @@ COPY pyproject.toml README.md LICENSE ./
 RUN python -I - <<'PY'
 import hashlib
 import io
+import pathlib
 import platform
 import re
 import subprocess
 import tarfile
 import tomllib
-from pathlib import Path
-from urllib.request import urlopen
+import urllib.request
 
-text = Path("pyproject.toml").read_text(encoding="utf-8")
+text = pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
 uv = tomllib.loads(text)["tool"]["uv"]
 pins = re.findall(
     r'^required-version\s*=\s*"==([0-9]+\.[0-9]+\.[0-9]+)"\s+# uv-sha256: ([a-f0-9]{64})$',
@@ -33,7 +33,7 @@ if platform.system() != "Linux" or platform.machine() != "x86_64":
 name = "uv-x86_64-unknown-linux-gnu"
 url = f"https://github.com/astral-sh/uv/releases/download/{version}/{name}.tar.gz"
 limit = 64 * 1024 * 1024
-with urlopen(url, timeout=60) as response:
+with urllib.request.urlopen(url, timeout=60) as response:
     archive = response.read(limit + 1)
 if len(archive) > limit or hashlib.sha256(archive).hexdigest() != expected:
     raise SystemExit("uv archive checksum or size mismatch")
@@ -44,7 +44,7 @@ with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
     data = source.extractfile(member).read()
     if not data.startswith(b"\x7fELF\x02\x01") or data[18:20] != b"\x3e\x00":
         raise SystemExit("Invalid uv architecture")
-    binary = Path("/tmp/uv")
+    binary = pathlib.Path("/tmp/uv")
     binary.write_bytes(data)
     binary.chmod(0o700)
 actual = subprocess.check_output([binary, "--version"], text=True).split()
