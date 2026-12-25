@@ -24,3 +24,15 @@ def test_container_includes_distribution_license() -> None:
     assert 'org.opencontainers.image.authors="Roberto Ribes"' in dockerfile
     assert "COPY pyproject.toml README.md LICENSE ./" in dockerfile
     assert "COPY LICENSE /usr/share/licenses/news-bulletin-playlist/LICENSE" in dockerfile
+
+
+def test_container_copies_only_the_installed_environment_between_equal_bases() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    builder, runtime = dockerfile.split(" AS runtime\n")
+    bases = [line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")]
+    assert len(bases) == 2 and bases[0] == bases[1]
+    assert "uv pip install --no-cache --python /opt/venv/bin/python ." in builder
+    assert "COPY --from=builder /opt/venv /opt/venv" in runtime
+    assert "RUN --network=none" in runtime
+    assert "/wheels" not in dockerfile
+    assert "/tmp/uv" not in runtime
