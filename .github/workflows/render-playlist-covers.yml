@@ -1,15 +1,16 @@
 name: Render playlist covers
 
 on:
-  push:
+  pull_request:
     branches: [main]
     paths:
       - "assets/covers/master/**"
       - ".github/workflows/render-playlist-covers.yml"
+      - "scripts/read_uv_pin.py"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   render:
@@ -17,6 +18,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -64,7 +67,7 @@ jobs:
           from PIL import Image
 
           source_dir = Path("assets/covers/master")
-          output_dir = Path("assets/covers/spotify")
+          output_dir = Path("rendered-covers")
           output_dir.mkdir(parents=True, exist_ok=True)
 
           for source in sorted(source_dir.glob("*.svg")):
@@ -94,15 +97,18 @@ jobs:
               print(f"{output}: {output.stat().st_size} bytes")
           PY
 
-      - name: Commit derived covers
+      - name: Record source revision and checksums
         shell: bash
         run: |
-          git add assets/covers/spotify
-          if git diff --cached --quiet; then
-            echo "No derived cover changes"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "assets: render Spotify playlist covers"
-          git push
+          git rev-parse HEAD > rendered-covers/REVISION
+          cd rendered-covers
+          sha256sum -- *.jpg > SHA256SUMS
+
+      - name: Upload rendered covers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playlist-covers-${{ github.sha }}
+          path: rendered-covers/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
