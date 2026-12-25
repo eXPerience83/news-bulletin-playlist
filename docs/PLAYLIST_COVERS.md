@@ -23,13 +23,20 @@ out of scope: static curated assets are simpler to review, version and reproduce
 
 The renderer installs its isolated `cover-renderer` dependency group with the uv version and
 72-hour resolution cutoff declared in `pyproject.toml`. CI also installs PT Sans Narrow and
-DejaVu fonts from Debian packages. Local comparisons must use those fonts and equivalent Cairo and
-JPEG libraries before claiming byte or pixel parity; changing the workflow can trigger a natural
-render on `main`, so generated changes need review before publication.
-Changes only to the renderer dependency group, uv pin or resolution policy in
-`pyproject.toml` do not trigger this workflow. Review the affected resolution and
-plan a deliberate renderer run with owner approval before publishing its output;
-review the generated JPEGs. Do not rely on a later SVG change to validate it.
+DejaVu fonts from system packages. Local comparisons need equivalent fonts, Cairo and JPEG libraries
+before claiming byte or pixel parity.
+
+The workflow runs on PRs targeting `main` when the masters, workflow or uv pin reader change.
+It renders the PR's test merge commit and uploads only the generated JPEGs, `REVISION` and
+`SHA256SUMS` in the `playlist-covers-<sha>` artifact for seven days. Check `REVISION` against the
+revision tested by the run, then run `sha256sum -c SHA256SUMS` in the extracted artifact.
+Visually review the results and copy approved JPEGs to `assets/covers/spotify/` for review in a
+normal PR. The workflow does not modify the repository.
+
+Changes limited to the `cover-renderer` group, uv pin or resolution policy in `pyproject.toml`
+do not trigger a render. If the PR has no automatic render, run **Render playlist covers** once
+with the PR branch selected in **Run workflow**, or render locally on the candidate revision if
+the branch cannot be selected. Verify the output before approving the dependency change.
 
 ## Spotify upload contract
 
@@ -111,10 +118,11 @@ was synchronized. A cover failure after metadata success is still non-blocking.
 For a new country/language playlist:
 
 1. add/review the master asset under `assets/covers/master/`;
-2. render the matching JPEG under `assets/covers/spotify/`;
-3. keep the rendered base64 payload within Spotify's 256 KiB limit;
+2. render the matching JPEG and review the workflow artifact;
+3. check that the base64 payload is within Spotify's 256 KiB limit and add the approved JPEG
+   under `assets/covers/spotify/`;
 4. set the playlist template's `cover_id` to the JPEG basename without `.jpg`;
-5. run the cover-render workflow and normal CI/Container validation;
+5. run normal CI/Container validation;
 6. visually review the final JPEG at both full size and small-thumbnail size.
 
 Do not use provider logos as the core identity of a managed playlist and do not put credentials or
