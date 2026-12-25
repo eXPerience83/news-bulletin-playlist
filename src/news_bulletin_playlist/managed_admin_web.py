@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import re
 import urllib.parse
 from collections.abc import Mapping
 
@@ -315,6 +316,9 @@ def render_managed_admin_page(
 """,
         )
     )
+    if inspection_hold:
+        body = _disable_inspection_forms(body)
+        actions = _disable_inspection_forms(actions)
     return render_admin_shell(
         title="Playlists",
         active_tab="playlists",
@@ -325,6 +329,22 @@ def render_managed_admin_page(
         body_html=body,
         actions_html=actions,
     )
+
+
+def _disable_inspection_forms(markup: str) -> str:
+    """Disable controls in rendered POST forms, leaving read-only links available."""
+
+    def disable_control(match: re.Match[str]) -> str:
+        tag = match.group()
+        attributes = re.sub(r'"[^"]*"', '""', tag)
+        if 'name="csrf_token"' in tag or re.search(r"\sdisabled(?:\s|=|>)", attributes):
+            return tag
+        return tag[:-1] + " disabled>"
+
+    def disable_form(match: re.Match[str]) -> str:
+        return re.sub(r"<(?:input|button|select|textarea)\b[^>]*>", disable_control, match.group())
+
+    return re.sub(r'<form method="post"[^>]*>.*?</form>', disable_form, markup, flags=re.DOTALL)
 
 
 def _owner_template_edit_form(

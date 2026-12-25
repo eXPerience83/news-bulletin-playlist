@@ -625,6 +625,16 @@ def test_spanish_login_and_admin_navigation(tmp_path: Path) -> None:
 
 def test_spanish_admin_hold_preserves_safety_warning(tmp_path: Path) -> None:
     service = _service(tmp_path)
+    service.create_local_template(
+        display_name="Noticias disabled",
+        description="Curated headlines",
+        cover_id="international_english_news",
+        source_ids=(SourceId("cnn"),),
+        retention_hours=48,
+        max_episodes=25,
+        min_duration_minutes=0,
+        max_duration_minutes=30,
+    )
     with web_preferences("news_playlist_language=es"):
         body = render_managed_admin_page(
             snapshot=service.snapshot(),
@@ -644,6 +654,13 @@ def test_spanish_admin_hold_preserves_safety_warning(tmp_path: Path) -> None:
     assert "ninguna escritura en Spotify." in body
     assert 'action="/admin/spotify/connect"' in body
     assert 'name="csrf_token" value="csrf"' in body
+    assert '<button class="button" type="submit" lang="es" disabled>' in body
+    assert re.search(
+        r'<input type="text" name="display_name"[^>]*value="Noticias disabled" disabled>',
+        body,
+    )
+    assert "<fieldset disabled>" not in body
+    assert 'href="/admin/playlists/export-configuration.zip"' in body
 
 
 def test_spanish_draft_controls_keep_local_and_spotify_actions_separate(tmp_path: Path) -> None:
