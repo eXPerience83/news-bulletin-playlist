@@ -1,8 +1,6 @@
 name: Publish stable AMD64
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -29,15 +27,19 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
-          fetch-depth: 0
-          persist-credentials: false
+      - name: Require fresh owner dispatch from main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                "$GITHUB_ACTOR_ID" != 16572400 || "$GITHUB_RUN_ATTEMPT" != 1 ||
+                "$GITHUB_REPOSITORY" != eXPerience83/news-bulletin-playlist ]]; then
+            echo "ERROR: publication requires a fresh owner dispatch from main" >&2
+            exit 1
+          fi
 
       - name: Validate exact stable release tag
         env:
-          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -45,10 +47,16 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Resolve publication metadata
         id: meta
         env:
-          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
@@ -67,7 +75,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$POLICY_SHA" refs/remotes/origin/main
+          test "$POLICY_SHA" = "$GITHUB_SHA"
+          test "$POLICY_SHA" = "$(git rev-parse refs/remotes/origin/main)"
           if ! git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main; then
             echo "ERROR: stable tag commit must belong to main history" >&2
             exit 1
@@ -173,7 +182,8 @@ jobs:
           docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
           git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh" > "$RUNNER_TEMP/check-image-vulnerabilities.sh"
-          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json"
+          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - name: Check candidate notices and public sqv materials
         env:
@@ -225,6 +235,10 @@ jobs:
           fi
 
           current_main="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')"
+          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+            echo "ERROR: main advanced since the owner dispatch; check the newest tag and dispatch again" >&2
+            exit 1
+          fi
           merge_base="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${current_main}" --jq '.merge_base_commit.sha')"
           if [[ "$merge_base" != "$SOURCE_SHA" ]]; then
             echo "ERROR: stable source is no longer in current main history" >&2
@@ -239,7 +253,8 @@ jobs:
           set -euo pipefail
           image="${IMAGE_NAME}"
           version_ref="${image}:${VERSION}"
-          local_id="$(docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}')"
+          local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
+          test "$(docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}')" = "$local_id"
 
           inspect_error="$(mktemp)"
           trap 'rm -f "$inspect_error"' EXIT
@@ -283,6 +298,10 @@ jobs:
           set -euo pipefail
           current_tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${VERSION}" --jq '.sha')"
           current_main="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')"
+          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+            echo "ERROR: main advanced since the owner dispatch; check the newest tag and dispatch again" >&2
+            exit 1
+          fi
           merge_base="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${current_main}" --jq '.merge_base_commit.sha')"
           if [[ "$current_tag_sha" != "$SOURCE_SHA" || "$merge_base" != "$SOURCE_SHA" ]]; then
             echo "ERROR: release authorization changed during publication; refusing stable/latest promotion" >&2

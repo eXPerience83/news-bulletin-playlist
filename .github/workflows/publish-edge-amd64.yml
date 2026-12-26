@@ -1,9 +1,6 @@
 name: Publish edge AMD64
 
 on:
-  # Automatic push publication is intentionally disabled to conserve hosted
-  # Actions usage. Restore the previous push/branches/paths block from Git
-  # history if automatic edge publication is wanted again.
   workflow_dispatch:
 
 permissions:
@@ -25,17 +22,19 @@ jobs:
       packages: write
 
     steps:
+      - name: Require fresh owner dispatch from main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                "$GITHUB_ACTOR_ID" != 16572400 || "$GITHUB_RUN_ATTEMPT" != 1 ||
+                "$GITHUB_REPOSITORY" != eXPerience83/news-bulletin-playlist ]]; then
+            echo "ERROR: publication requires a fresh owner dispatch from main" >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-
-      - name: Require main branch
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "ERROR: edge may only be published from main; got $GITHUB_REF" >&2
-            exit 1
-          fi
 
       - name: Resolve publication metadata
         id: meta
@@ -148,7 +147,8 @@ jobs:
             (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/publication-trivy-version.json" >/dev/null
           docker image inspect news-bulletin-playlist:edge-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
-          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json"
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - name: Check candidate notices and public sqv materials
         run: |
@@ -198,7 +198,8 @@ jobs:
           image="${IMAGE_NAME}"
           sha_tag="sha-${SOURCE_SHA}"
           sha_ref="${image}:${sha_tag}"
-          local_id="$(docker image inspect news-bulletin-playlist:edge-candidate --format '{{.Id}}')"
+          local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
+          test "$(docker image inspect news-bulletin-playlist:edge-candidate --format '{{.Id}}')" = "$local_id"
 
           inspect_error="$(mktemp)"
           trap 'rm -f "$inspect_error"' EXIT

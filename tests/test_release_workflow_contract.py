@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +54,53 @@ def _script_containing(job: dict[object, object], token: str) -> str:
 def _assert_contains(script: str, *tokens: str) -> None:
     for token in tokens:
         assert token in script, f"missing release-workflow contract token: {token!r}"
+
+
+@pytest.mark.parametrize("channel", ["edge", "beta", "stable"])
+def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
+    workflow = _workflow(EDGE_PATH.with_name(f"publish-{channel}-amd64.yml"))
+    assert set(_mapping(workflow["on"], "trigger")) == {"workflow_dispatch"}
+    steps = _steps(_publish_job(workflow))
+    guard = steps[0]
+    assert guard["name"] == "Require fresh owner dispatch from main"
+    assert "if" not in guard
+    env = {
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_ACTOR_ID": "16572400",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_REPOSITORY": "eXPerience83/news-bulletin-playlist",
+    }
+    script = str(guard["run"])
+    subprocess.run(["bash", "-c", script], env=env, check=True)
+    for key in env:
+        result = subprocess.run(
+            ["bash", "-c", script], env={**env, key: "2"}, capture_output=True, check=False
+        )
+        assert result.returncode != 0, key
+
+    names = [step.get("name") for step in steps]
+    gate = names.index("Enforce fixable-critical image vulnerability policy before registry login")
+    assert gate < names.index("Log in to GHCR")
+    audit = str(steps[gate]["run"])
+    _assert_contains(
+        audit,
+        "publication-vulnerabilities.json",
+        "enforce",
+        ' "$(cat "$RUNNER_TEMP/publication-image-id.txt")"',
+    )
+    publish = _script_containing(_publish_job(workflow), "local_id=")
+    _assert_contains(publish, "publication-image-id.txt", "docker image inspect", '= "$local_id"')
+    if channel == "stable":
+        tag = str(steps[names.index("Validate exact stable release tag")]["run"])
+        for version in ("v1.2.3", "v01.2.3", "v1.2.3-beta", "main", ""):
+            result = subprocess.run(
+                ["bash", "-c", tag], env={"VERSION": version}, capture_output=True, check=False
+            )
+            assert (result.returncode == 0) == (version == "v1.2.3")
+        assert names.index("Validate exact stable release tag") < steps.index(
+            _checkout(_publish_job(workflow))
+        )
 
 
 def test_edge_publication_contract_is_locked() -> None:
@@ -108,8 +157,7 @@ def test_edge_publication_contract_is_locked() -> None:
 def test_stable_publication_contract_is_locked() -> None:
     workflow = _workflow(STABLE_PATH)
     trigger = _mapping(workflow.get("on"), "stable trigger")
-    assert set(trigger) == {"push", "workflow_dispatch"}
-    assert trigger.get("push") == {"tags": ["v*"]}
+    assert set(trigger) == {"workflow_dispatch"}
     dispatch = _mapping(trigger.get("workflow_dispatch"), "stable workflow_dispatch")
     inputs = _mapping(dispatch.get("inputs"), "stable inputs")
     version = _mapping(inputs.get("version"), "version input")
@@ -121,7 +169,7 @@ def test_stable_publication_contract_is_locked() -> None:
     checkout_with = _mapping(_checkout(publish).get("with"), "stable checkout with")
     assert checkout_with.get("persist-credentials") == "false"
     assert checkout_with.get("fetch-depth") == "0"
-    assert "inputs.version" in str(checkout_with.get("ref"))
+    assert checkout_with.get("ref") == "refs/tags/${{ inputs.version }}"
 
     validate_tag = _script_containing(publish, "stable publication requires exact SemVer")
     metadata = _script_containing(publish, "refs/tags/${VERSION}^{commit}")

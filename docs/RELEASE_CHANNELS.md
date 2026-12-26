@@ -16,7 +16,7 @@ Publication channels deliberately represent different trust levels:
 | --- | --- | --- | --- |
 | `dev` / `dev-amd64` | Explicitly authorized PR candidate | Only after `/publish-candidate <full-head-sha>` succeeds | Deliberate pre-merge validation |
 | `edge` / `edge-amd64` | Current integrated `main` | Only after **Publish edge AMD64** is manually dispatched from current `main` and succeeds | Normal experimental deployment |
-| `stable` / `stable-amd64` | Newest exact stable release | Only when an exact `vMAJOR.MINOR.PATCH` tag is published | Stable deployment |
+| `stable` / `stable-amd64` | Newest exact stable release | Owner dispatch from main with the exact `vMAJOR.MINOR.PATCH` tag | Stable deployment |
 | `latest` | Same image as `stable` | Only together with `stable` | Conventional alias for latest stable |
 | `candidate-pr-<PR>-<short-sha>` | One published PR candidate | Candidate-specific and never intentionally overwritten | Pre-merge audit/debug |
 | `sha-<full-sha>` | Integrated `main` revision published by edge | Revision-specific and never intentionally overwritten | Integrated-build audit/debug/rollback |
@@ -93,15 +93,15 @@ This means the normal NAS instance consumes only code that has already been inte
 
 ## Stable and latest
 
-Stable publication is intentionally a manual release decision expressed by creating an exact semantic version tag:
+The owner selects an existing exact semantic version tag in a fresh **Publish stable AMD64** dispatch from `main`. Creating a tag alone does not publish an image.
 
 `vMAJOR.MINOR.PATCH`
 
 Each numeric component follows SemVer and therefore cannot contain leading zeroes. The stable workflow also rejects a tag whose commit is not in `main` history and refuses to promote an older stable SemVer after a newer exact stable tag already exists on `main`.
 
-The build/smoke-test job has no package-write permission. The tested image is transferred through a hashed artifact to the publication job, which revalidates that the release tag still resolves to the same source revision and that the source remains in current `main` history.
+The publisher builds and tests locally, verifies the Trivy image ID against the candidate, then checks the exact tag and unchanged dispatch revision before promotion. Edge, Beta and Stable require a fresh owner dispatch on main. Use a new dispatch after a failure.
 
-The exact `vMAJOR.MINOR.PATCH` container tag is treated as immutable. If it already exists with the same tested image, a rerun may reuse it; if it points at different image content, publication fails instead of overwriting the release.
+The exact `vMAJOR.MINOR.PATCH` container tag is treated as immutable. If it already exists with the same tested image, a fresh dispatch may reuse it; if it points at different image content, publication fails instead of overwriting the release.
 
 After validation, the exact release digest is promoted to:
 
@@ -113,7 +113,7 @@ Stable scans the exact tested image before registry login, using the policy from
 
 The stable workflow does not rewrite the integrated `sha-<full-main-sha>` tag; that tag belongs to the edge build for that `main` revision. The versioned stable tag and immutable registry digest are the authoritative exact references for the stable build.
 
-The three mutable stable aliases are promoted together from one exact digest and verified afterward. GHCR does not provide a transactional multi-tag update, so a registry/network failure can still interrupt an alias promotion. The workflow retries the grouped promotion once and only reports success after `stable`, `stable-amd64` and `latest` all resolve to the release digest. If a run fails during registry promotion, treat the release as incomplete and rerun the same immutable version tag after the registry issue is resolved.
+The three mutable stable aliases are promoted together from one exact digest and verified afterward. GHCR does not provide a transactional multi-tag update, so a registry/network failure can still interrupt an alias promotion. The workflow retries the grouped promotion once and only reports success after `stable`, `stable-amd64` and `latest` all resolve to the release digest. If a run fails during registry promotion, treat the release as incomplete and dispatch the same immutable version tag again after the registry issue is resolved.
 
 Until the first stable release under this contract is published, do not treat any historical `latest` tag as a supported stable channel.
 
@@ -128,14 +128,13 @@ For each stable release:
 1. merge the release-preparation PR into `main`;
 2. verify `main` contains the intended version and changelog entry;
 3. create the exact Git tag `vMAJOR.MINOR.PATCH` on that release-preparation commit;
-4. verify **Publish stable AMD64** succeeds for that exact tag;
+4. manually dispatch **Publish stable AMD64** from `main` with that exact tag and verify success;
 5. verify GHCR exposes the immutable `:vMAJOR.MINOR.PATCH` image and that `:stable`,
    `:stable-amd64` and `:latest` resolve to the same release digest;
 6. optionally create a GitHub Release for human-readable release notes. Creating the GitHub Release
-   itself is informational and does not trigger the container build; the Git tag is the release
-   trigger under the current workflow.
+   itself is informational and does not trigger the container build.
 
-Do not consider a version stable merely because its version metadata was merged. If step 3 is
+Do not consider a version stable merely because its version metadata was merged. If step 4 is
 forgotten, the version exists in source history but no named stable GHCR release is published.
 
 ## Container sources and notices

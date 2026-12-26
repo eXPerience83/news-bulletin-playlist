@@ -2,13 +2,20 @@
 # Validate coverage before reporting or enforcing the fixable-critical policy.
 set -euo pipefail
 
-if [[ $# != 3 || ( "$1" != baseline && "$1" != enforce ) ]]; then
-  echo 'Usage: check-image-vulnerabilities.sh baseline|enforce IMAGE REPORT.json' >&2
+if [[ ( $# != 3 && $# != 4 ) || ( "$1" != baseline && "$1" != enforce ) ]]; then
+  echo 'Usage: check-image-vulnerabilities.sh baseline|enforce IMAGE REPORT.json [EXPECTED_IMAGE_ID]' >&2
   exit 2
 fi
 mode="$1"
 image="$2"
 report="$3"
+if (( $# == 4 )); then
+  if [[ ! "$4" =~ ^sha256:[a-f0-9]{64}$ ]] ||
+    ! jq -e --arg id "$4" '.Metadata.ImageID == $id' "$report" >/dev/null; then
+    echo 'ERROR: Trivy report does not identify the tested image' >&2
+    exit 1
+  fi
+fi
 
 jq -e --arg image "$image" '
   (.SchemaVersion | type == "number") and
