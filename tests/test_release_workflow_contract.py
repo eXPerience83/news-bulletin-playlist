@@ -162,6 +162,8 @@ def test_stable_publication_contract_is_locked() -> None:
     inputs = _mapping(dispatch.get("inputs"), "stable inputs")
     version = _mapping(inputs.get("version"), "version input")
     assert version.get("required") == "true"
+    recovery = _mapping(inputs.get("recover_digest"), "recovery input")
+    assert recovery.get("required") == "false"
     assert workflow.get("permissions") == {"contents": "read"}
 
     publish = _publish_job(workflow)
@@ -200,6 +202,13 @@ def test_stable_publication_contract_is_locked() -> None:
     )
     _assert_contains(revalidate, "commits/${VERSION}", "branches/main", "SOURCE_SHA")
     _assert_contains(
+        build, 'docker pull --platform linux/amd64 "$ref"', '"$SOURCE_SHA"', '"$VERSION"'
+    )
+    _assert_contains(publish_version, '"$digest" != "$RECOVER_DIGEST"', "recovery requires")
+    assert build.index('test "$tag_digest" = "$RECOVER_DIGEST"') < build.index("docker pull")
+    assert "retrying" not in promote
+    assert promote.count("docker buildx imagetools create") == 1
+    _assert_contains(
         publish_version,
         'version_ref="${image}:${VERSION}"',
         'resolved_ref="${image}@${digest}"',
@@ -216,6 +225,47 @@ def test_stable_publication_contract_is_locked() -> None:
         "version_digest",
     )
     assert '--tag "${image}:edge"' not in promote
+
+
+def test_stable_recovery_never_creates_or_overwrites_a_version(tmp_path: Path) -> None:
+    job = _publish_job(_workflow(STABLE_PATH))
+    publish = _script_containing(job, 'version_ref="${image}:${VERSION}"')
+    docker = tmp_path / "docker"
+    docker.write_text(
+        """#!/bin/bash
+case "$1" in
+  buildx)
+    if [[ -z "$EXISTING" ]]; then echo "manifest unknown" >&2; exit 1; fi
+    echo "$EXISTING" ;;
+  image) echo "$LOCAL_ID" ;;
+  push|tag) touch "$RUNNER_TEMP/written" ;;
+  pull) exit 0 ;;
+  *) exit 1 ;;
+esac
+"""
+    )
+    docker.chmod(0o755)
+    digest = "sha256:" + "a" * 64
+    image_id = "sha256:" + "c" * 64
+    (tmp_path / "publication-image-id.txt").write_text(image_id)
+    env = {
+        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(tmp_path / "outputs"),
+        "LOCAL_ID": image_id,
+        "IMAGE_NAME": "ghcr.io/experience83/news-bulletin-playlist",
+        "VERSION": "v1.2.3",
+        "RECOVER_DIGEST": digest,
+    }
+    for existing in (digest, "", "sha256:" + "b" * 64):
+        result = subprocess.run(
+            ["bash", "-c", publish],
+            env={**env, "EXISTING": existing},
+            capture_output=True,
+            check=False,
+        )
+        assert (result.returncode == 0) == (existing == digest)
+        assert not (tmp_path / "written").exists()
 
 
 def test_stable_vulnerability_gate_precedes_registry_login() -> None:
