@@ -63,6 +63,8 @@ FROM python:3.15.3-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010
 ARG SOURCE_REVISION=dev
 
 LABEL org.opencontainers.image.source="https://github.com/eXPerience83/news-bulletin-playlist" \
+      org.opencontainers.image.description="News Bulletin Playlist. Sources and notices: https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices" \
+      org.opencontainers.image.documentation="https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.authors="Roberto Ribes"
 
@@ -75,6 +77,7 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 
 COPY --from=builder /opt/venv /opt/venv
 COPY LICENSE /usr/share/licenses/news-bulletin-playlist/LICENSE
+COPY THIRD_PARTY_NOTICES.txt /usr/share/licenses/news-bulletin-playlist/THIRD_PARTY_NOTICES.txt
 COPY assets/covers/spotify /opt/news-bulletin-playlist/covers
 RUN --network=none mkdir -p /data \
     && chown 10001:10001 /data

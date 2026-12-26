@@ -209,6 +209,7 @@ SIGTERM/SIGINT asks the HTTP host and scheduler to stop. The scheduler does not 
 
 ## Image integrity and updates
 
+Before pulling an image, see [container sources and notices by digest](RELEASE_CHANNELS.md#container-sources-and-notices).
 Container publication follows the channel contract documented in [`RELEASE_CHANNELS.md`](RELEASE_CHANNELS.md):
 
 `dev -> edge -> stable = latest`
