@@ -69,7 +69,12 @@ def test_publishers_check_the_reviewed_sources_before_writing() -> None:
         if line.startswith("check_release "):
             _, tag, digest = line.split()
             assert tag in guide and digest in guide
-    assert script.count("check_release debian-trixie-files-") == 2
+    assert script.count("check_release debian-trixie-files-") == 3
+    assert "debian-trixie-files-1f72d0638d17" in script
+    assert "python-build-standalone-20261208" in script
+    assert "Python-3.15.3.tar.xz" in script
+    assert "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" in script
+    assert "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" in guide
 
     ci = (workflows / "container.yml").read_text()
     assert 'bash scripts/check-container-sources.sh "$image"\n' in ci

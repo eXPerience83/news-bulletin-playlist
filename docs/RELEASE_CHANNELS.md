@@ -165,11 +165,12 @@ image use its installed notices and the matching record. A new copy in the
 repository does not change the contents of an earlier image.
 
 Container CI checks the local image's guide, notice and sqv bytes offline.
-Before publishing, the trusted workflow also compares both public sqv manifests
-and their asset names, sizes and digests against release metadata. This uses
+Before publishing, the trusted workflow also checks the two sqv manifests and the
+shared Debian manifest against public release metadata, including asset names,
+sizes and digests. It also checks the archived CPython source metadata. This uses
 small metadata requests. The archive's separate checks cover actual downloads.
-This check covers sqv and the bundled notice. Review changes in other materials
-and the delivery route separately.
+The local check covers sqv and the bundled notice. Compare inherited layers,
+other materials and the delivery route separately.
 
 For each new delivery keep this guide alongside the download instructions.
 Record the immutable registry digest, selected manifest, architecture, version,
@@ -259,6 +260,8 @@ identified 65 linked source identities, including the six Built-Using entries
 in the candidate's Static-Built-Using list. The [remaining inputs](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/docs/debian-sqv-source-access.md#sqv-and-built-using-7)
 include rustc and 59 additional entries. Use the exact Debian versions,
 authenticated source indices and descriptor checks described there.
+Use the [Debian buildinfo](https://buildinfos.debian.net/buildinfo-pool/r/rust-sequoia-sqv/rust-sequoia-sqv_1.3.0-3+b2_amd64.buildinfo)
+for AMD64, SHA-256 `5c7649b779653662f668f5797bd2d721fab21cb8379b990c4b0302fb71aaa473`.
 The [build record and candidate recipe](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8088120032)
 identify the toolchain and historical indices. The six archived packages are
 only part of the inputs. A successful extraction does not establish a working
@@ -274,6 +277,17 @@ from a trusted checkout at that same revision
 with the exact source pairs `db5.3 5.3.28+dfsg2-9`, `gdbm 1.24-2`,
 `libseccomp 2.6.0-2` and `readline 8.2-6`. Check the relevant installed
 `/usr/share/doc/*/copyright` files and the scope of any linked works separately.
+
+For the CPython extensions, use the [original Python-3.15.3.tar.xz](https://github.com/eXPerience83/third-party-sources/releases/download/python-build-standalone-20261208/Python-3.15.3.tar.xz)
+with SHA-256 `56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8`.
+The [archive record](https://github.com/eXPerience83/third-party-sources/blob/1ac879bb1137ff6f1dfd4fc588725baaa263f37e/manifests/python-build-standalone-20261208.json)
+identifies the same original. For the Debian-based images use the
+[Docker Library recipe](https://github.com/docker-library/python/blob/f1fcb08066ab2a5cddd2de42570e6e7d737d0488/3.15/slim-trixie/Dockerfile)
+and the [base records for Edge and the candidate](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8092886737).
+The standalone Python patches and Berkeley DB 6 archive are for a different build.
+The source includes `Modules/_dbmmodule.c`, `Modules/_gdbmmodule.c` and
+`Modules/readline.c`. Preserve the installed `pyconfig.h`, sysconfig data
+and Makefile for that base alongside the recipe.
 
 Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients, including the review of wheel layers and embedded native libraries. See [cover provenance](PLAYLIST_COVERS.md#public-release-and-asset-rights) for the approved replacement and the limits of that approval for earlier copies.
 
