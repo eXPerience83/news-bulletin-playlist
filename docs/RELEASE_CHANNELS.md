@@ -264,9 +264,13 @@ identify the toolchain and historical indices. The six archived packages are
 only part of the inputs. A successful extraction does not establish a working
 relink, complete source coverage or legal sufficiency of this channel.
 
-For the same Edge digest, see the [shared Debian evidence](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8090267978)
+For the same Edge digest, see the [shared Debian evidence](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8092886737)
 for Berkeley DB, GDBM, libseccomp and Readline. These sources are separate from
-the sqv releases. Use the [Debian retrieval procedure](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/docs/debian-sqv-source-access.md#retrieve-exact-versions)
+the sqv releases. The [shared release](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-1f72d0638d17)
+contains all four sets. Its [manifest](https://github.com/eXPerience83/third-party-sources/blob/1ac879bb1137ff6f1dfd4fc588725baaa263f37e/manifests/debian-trixie-files-1f72d0638d17.tsv)
+has SHA-256 `92b8eff1385dc12435db665aaf99965e7b9209da41da299d6e98770bb47cdd01`.
+Use the [catalogued Debian recovery procedure](https://github.com/eXPerience83/third-party-sources/blob/1ac879bb1137ff6f1dfd4fc588725baaa263f37e/docs/debian-sqv-source-access.md#recover-a-cataloged-identity)
+from a trusted checkout at that same revision
 with the exact source pairs `db5.3 5.3.28+dfsg2-9`, `gdbm 1.24-2`,
 `libseccomp 2.6.0-2` and `readline 8.2-6`. Check the relevant installed
 `/usr/share/doc/*/copyright` files and the scope of any linked works separately.
