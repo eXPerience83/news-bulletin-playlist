@@ -182,6 +182,16 @@ jobs:
           docker stop news-bulletin-playlist-candidate 2>/dev/null || true
           docker volume rm news-bulletin-candidate-data 2>/dev/null || true
 
+      - name: Check trusted source policy before transferring the image
+        env:
+          POLICY_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$POLICY_SHA"
+          git show "$POLICY_SHA:scripts/check-container-sources.sh" > "$RUNNER_TEMP/check-container-sources.sh"
+          git show "$POLICY_SHA:THIRD_PARTY_NOTICES.txt" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES.txt"
+          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:candidate publish)
+
       - name: Export exact candidate image
         id: archive
         run: |
