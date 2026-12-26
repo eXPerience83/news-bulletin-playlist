@@ -37,7 +37,7 @@ To publish a candidate, the repository owner comments on an open PR targeting `m
 
 The low-trust `issue_comment` workflow only validates the owner command and current PR identity; it does not checkout or execute PR code and has cache access disabled. It then dispatches a separate `workflow_dispatch` worker on `main`, passing the PR number, exact HEAD SHA and authorization-comment ID. The worker independently reloads that comment and requires it to still belong to the same PR, be authored by the repository owner and contain the exact command for the authorized SHA. It also revalidates that the PR is open, targets `main`, belongs to this repository and still has the authorized HEAD.
 
-The worker builds and smoke-tests that exact candidate without package-write permission. All candidate jobs use `cache-mode: none`. The image is transferred as an immutable, same-run/same-attempt artifact with one-day retention, bound to the authorized PR/HEAD and archive SHA-256. A separate read-only audit job checks out the trusted workflow revision, verifies the artifact identity and hash, then scans the candidate image or the existing immutable retry digest. The publish job depends on successful audit, re-verifies the artifact and checks that the actual image ID and any reused digest match the audit before promotion. It never checks out or executes candidate code. The worker revalidates the owner comment and PR immediately before registry publication and again immediately before moving `dev`.
+The worker builds and smoke-tests that exact candidate without package-write permission. All candidate jobs use `cache-mode: none`. The worker checks the trusted sqv policy before exporting the image. The image is transferred as an immutable, same-run/same-attempt artifact with one-day retention, bound to the authorized PR/HEAD and archive SHA-256. A separate read-only audit job checks out the trusted workflow revision, verifies the artifact identity and hash, then scans the candidate image or the existing immutable retry digest. The auditor checks the sqv materials for that exact target. The publish job depends on successful audit, re-verifies the artifact and checks that the actual image ID and any reused digest match the audit before promotion. It never checks out or executes candidate code. The worker revalidates the owner comment and PR immediately before registry publication and again immediately before moving `dev`.
 
 The transfer has no fallback to another run or attempt. The cleanup job runs after build/audit/publish even if the audit or publication fails; its narrowly scoped Actions-write permission deletes only the exact transfer artifact after revalidating its identity. Security evidence is a separate seven-day artifact.
 
@@ -164,6 +164,13 @@ supplement the installed [licenses](#packaging-and-notices). For an earlier
 image use its installed notices and the matching record. A new copy in the
 repository does not change the contents of an earlier image.
 
+Container CI checks the local image's guide, notice and sqv bytes offline.
+Before publishing, the trusted workflow also compares both public sqv manifests
+and their asset names, sizes and digests against release metadata. This uses
+small metadata requests. The archive's separate checks cover actual downloads.
+This check covers sqv and the bundled notice. Review changes in other materials
+and the delivery route separately.
+
 For each new delivery keep this guide alongside the download instructions.
 Record the immutable registry digest, selected manifest, architecture, version,
 source revision and matching materials in the public distribution record.
@@ -215,7 +222,9 @@ The [principal source](https://github.com/eXPerience83/third-party-sources/relea
 and [five Rust libraries](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-402445c469ed) are separate public releases.
 The [principal manifest](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/manifests/debian-trixie-files-3b883eea9080.tsv)
 and [library manifest](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/manifests/debian-trixie-files-402445c469ed.tsv) map the digest-named assets to
-native names, sizes and SHA-256 hashes. The library manifest SHA-256 is
+native names, sizes and SHA-256 hashes. The principal manifest SHA-256 is
+`2759db7fc602308ce6e6d5b3142888fcde4bf1dc9c851dff07a0a05874cde558`.
+The library manifest SHA-256 is
 `e0c4191b0de3bb3afb4fc469bd6401ac12c9f47dcd286de0d8d41aa1a0d49d94`.
 
 Use a trusted checkout of [third-party-sources at ba829136](https://github.com/eXPerience83/third-party-sources/tree/ba829136d65d9dec5590599513fa89019da3b3c6).
@@ -255,9 +264,13 @@ identify the toolchain and historical indices. The six archived packages are
 only part of the inputs. A successful extraction does not establish a working
 relink, complete source coverage or legal sufficiency of this channel.
 
-For the same Edge digest, see the [shared Debian evidence](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8090267978)
+For the same Edge digest, see the [shared Debian evidence](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8092886737)
 for Berkeley DB, GDBM, libseccomp and Readline. These sources are separate from
-the sqv releases. Use the [Debian retrieval procedure](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/docs/debian-sqv-source-access.md#retrieve-exact-versions)
+the sqv releases. The [shared release](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-1f72d0638d17)
+contains all four sets. Its [manifest](https://github.com/eXPerience83/third-party-sources/blob/1ac879bb1137ff6f1dfd4fc588725baaa263f37e/manifests/debian-trixie-files-1f72d0638d17.tsv)
+has SHA-256 `92b8eff1385dc12435db665aaf99965e7b9209da41da299d6e98770bb47cdd01`.
+Use the [catalogued Debian recovery procedure](https://github.com/eXPerience83/third-party-sources/blob/1ac879bb1137ff6f1dfd4fc588725baaa263f37e/docs/debian-sqv-source-access.md#recover-a-cataloged-identity)
+from a trusted checkout at that same revision
 with the exact source pairs `db5.3 5.3.28+dfsg2-9`, `gdbm 1.24-2`,
 `libseccomp 2.6.0-2` and `readline 8.2-6`. Check the relevant installed
 `/usr/share/doc/*/copyright` files and the scope of any linked works separately.

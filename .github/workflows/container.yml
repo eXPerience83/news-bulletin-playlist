@@ -16,6 +16,7 @@ on:
       - ".github/workflows/container.yml"
       - "scripts/verify-v11-container-cutover.sh"
       - "scripts/check-image-vulnerabilities.sh"
+      - "scripts/check-container-sources.sh"
 
 permissions:
   contents: read
@@ -139,12 +140,7 @@ jobs:
           out="$RUNNER_TEMP/debian-source-inventory"
           mkdir -p "$out"
           image="news-bulletin-playlist:ci"
-          # Check the notices against the exact built image, without fetching sources.
-          docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.documentation" }}' \
-            | grep -Fxq 'https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices'
-          docker run --rm --network none --read-only --cap-drop ALL \
-            --security-opt no-new-privileges:true --entrypoint /bin/cat "$image" \
-            /usr/share/licenses/news-bulletin-playlist/THIRD_PARTY_NOTICES.txt | cmp - THIRD_PARTY_NOTICES.txt
+          bash scripts/check-container-sources.sh "$image"
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges:true --entrypoint /usr/bin/dpkg-query \
             "$image" -W '-f=${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\t${Built-Using}\t${Static-Built-Using}\n' \
@@ -174,8 +170,6 @@ jobs:
               for f in /usr/share/doc/*/copyright; do
                 if test -f "$f"; then sha256sum "$f"; fi
               done
-              # Do not silently carry the reviewed sqv notices over to a different executable.
-              echo "48c720d78ad921e2f6d948ee4bf6d2e4bf5e2249e52a67a07f501c5a8b599815  /usr/bin/sqv" | sha256sum -c - >&2
               for file in LGPL-2 LGPL-3 GPL-2 GPL-3; do
                 test -s "/usr/share/common-licenses/$file"
               done

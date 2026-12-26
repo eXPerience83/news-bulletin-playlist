@@ -48,6 +48,7 @@ jobs:
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          POLICY_SHA: ${{ github.workflow_sha }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
           INPUT_HEAD_SHA: ${{ inputs.head_sha }}
           INPUT_COMMENT_ID: ${{ inputs.authorization_comment_id }}
@@ -109,6 +110,13 @@ jobs:
             exit 1
           fi
 
+          # Read the policy from the trusted workflow revision before checking out the PR.
+          for file in scripts/check-container-sources.sh THIRD_PARTY_NOTICES.txt; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$POLICY_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/${file##*/}"
+            test -s "$RUNNER_TEMP/${file##*/}"
+          done
+
           short_sha="${head_sha:0:12}"
           echo "pr_number=$INPUT_PR_NUMBER" >> "$GITHUB_OUTPUT"
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
@@ -143,6 +151,9 @@ jobs:
             --label "org.opencontainers.image.version=candidate-pr-${PR_NUMBER}" \
             --tag news-bulletin-playlist:candidate \
             .
+
+          # Check the image before running it or exposing the transfer artifact.
+          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:candidate publish)
 
       - name: Smoke test the exact candidate
         run: |
@@ -341,6 +352,13 @@ jobs:
             (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
             (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/candidate-audit-trivy-version.json" >/dev/null
           bash scripts/check-image-vulnerabilities.sh enforce "$IMAGE_REF" "$RUNNER_TEMP/candidate-audit-vulnerabilities.json"
+
+      - name: Check candidate notices and public sqv materials
+        env:
+          IMAGE_REF: ${{ steps.target.outputs.ref }}
+        run: |
+          set -euo pipefail
+          bash scripts/check-container-sources.sh "$IMAGE_REF" publish
 
       - name: Upload candidate vulnerability evidence
         if: always()
