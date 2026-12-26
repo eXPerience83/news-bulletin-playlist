@@ -149,12 +149,6 @@ historical copies or third-party artwork supplied by users.
 The project's MIT **software** license does not grant rights to Spotify's, publishers' or other
 third-party marks and content. Keep separate notices for any third-party assets.
 
-The separate `custom_default.jpg` entered the repository in [#530](https://github.com/eXPerience83/news-bulletin-playlist/pull/530).
-The [design record](https://github.com/eXPerience83/news-bulletin-playlist/issues/527#issuecomment-6179186159)
-describes the original candidate. The [shipped 192-pixel JPEG](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8087468655)
-has no matching master in the repository. Confirm the origin and rights to that derivative
-for both the container and portable ZIP separately from the SVG-based covers.
-
 The public repository URL is now used in generated Spotify description attribution under [#506](https://github.com/eXPerience83/news-bulletin-playlist/issues/506), following
 the earlier admin-indicator work in [#490](https://github.com/eXPerience83/news-bulletin-playlist/issues/490).
 The existing explicit metadata/cover synchronization contract remains unchanged; existing Spotify
