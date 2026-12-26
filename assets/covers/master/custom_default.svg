@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000" role="img" aria-labelledby="title description">
+  <title id="title">News Bulletin · Custom Playlist</title>
+  <desc id="description">Original editorial cover for custom playlists, with a navy background, cream typography and gold and coral broadcast graphics.</desc>
+  <!-- Original artwork created for News Bulletin Playlist. Uses only SVG primitives
+       and the DejaVu Sans font family already used by the project's cover renderer. -->
+  <defs>
+    <radialGradient id="background" cx="70%" cy="25%" r="94%">
+      <stop offset="0" stop-color="#102c49"/>
+      <stop offset="1" stop-color="#031326"/>
+    </radialGradient>
+    <linearGradient id="rule">
+      <stop stop-color="#f8b735" stop-opacity="0"/>
+      <stop offset=".38" stop-color="#f8b735" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#f8b735" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rays" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#78adcf" stop-opacity="0"/>
+      <stop offset="1" stop-color="#88bfdc" stop-opacity=".22"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1000" height="1000" fill="url(#background)"/>
+  <g fill="none" stroke="url(#rays)" stroke-width="2">
+    <circle cx="900" cy="142" r="205"/>
+    <circle cx="900" cy="142" r="274"/>
+    <circle cx="900" cy="142" r="343"/>
+    <circle cx="900" cy="142" r="412"/>
+  </g>
+  <rect x="28" y="28" width="944" height="944" rx="22" fill="none" stroke="#799bb7" stroke-opacity=".20" stroke-width="2"/>
+  <path d="M92 152h816" stroke="url(#rule)" stroke-width="2"/>
+
+  <g font-family="DejaVu Sans" font-weight="700">
+    <g transform="translate(94 84)">
+      <rect width="36" height="36" rx="8" fill="#f8b735"/>
+      <path d="M10 19l5 5 11-12" fill="none" stroke="#071a2d" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="146" y="111" font-size="29" letter-spacing="3.8" fill="#f8b735">CUSTOM PLAYLIST</text>
+
+    <g transform="translate(93 0) scale(.93 1)">
+      <text x="0" y="420" font-size="224" letter-spacing="-8" fill="#f8f7f4">NEWS</text>
+      <text x="0" y="580" font-size="144" letter-spacing="-4.8" fill="#f8b735">BULLETIN</text>
+    </g>
+  </g>
+
+  <g transform="translate(94 636)">
+    <rect x="0" y="1" width="572" height="17" rx="4" fill="#ed4b43"/>
+    <rect x="0" y="35" width="470" height="17" rx="4" fill="#f8b735"/>
+    <rect x="0" y="69" width="357" height="17" rx="4" fill="#86b9d1"/>
+    <g transform="translate(752 45)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle r="63" stroke="#88bad1" stroke-width="2" opacity=".38"/>
+      <path d="M-39 0h12l12-24 15 50 14-36 11 10h14" stroke="#f8f7f4" stroke-width="6.5"/>
+      <circle cx="45" cy="-45" r="8" fill="#ed4b43"/>
+    </g>
+  </g>
+
+  <path d="M94 806h812" stroke="#7696b0" stroke-opacity=".28" stroke-width="2"/>
+  <text x="94" y="862" fill="#e2ecf4" font-family="DejaVu Sans" font-weight="700" font-size="31" letter-spacing="3">YOUR NEWS. YOUR SOURCES.</text>
+  <text x="94" y="909" fill="#9bb7cb" font-family="DejaVu Sans" font-size="23" letter-spacing="1.8">NEWS BULLETIN PLAYLIST</text>
+</svg>

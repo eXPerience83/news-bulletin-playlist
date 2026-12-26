@@ -1045,7 +1045,8 @@ file mode 0600, no ZIP64 and deterministic metadata. The whole archive is built 
 validated in bounded memory before a successful attachment response. Limits: 1 MiB
 archive, 256 KiB manifest, existing 256 KiB/100-source codec limits, 192 KiB JPEG,
 4096-pixel dimensions and 16 million decoded pixels. There are exactly four files.
-`custom_default` is a valid existing 192-pixel JPEG and remains byte-preserved.
+The current `custom_default` is a 1000-pixel JPEG. Earlier exports may contain the
+192-pixel version. Each export preserves the selected file byte for byte.
 Integrity digests detect corruption; they do not authenticate authorship.
 
 The manifest has exactly these top-level keys:
@@ -1150,7 +1151,7 @@ Source inspection retains strict source-v1 shapes and metadata; only well-formed
 unsupported capabilities become blocked diagnostic rows. Apply also invokes the
 strict source decoder under the configuration lock. JPEG validation shares the
 exporter's bounded decode (192 KiB, dimensions at most 4096 and 16 million pixels)
-and preserves bytes, including the existing 192-pixel `custom_default`.
+and preserves the archived bytes, including the historical 192-pixel `custom_default`.
 Hashes prove integrity, never authorship or artwork redistribution permission.
 
 ### Explicit schema v10: complete imported drafts
