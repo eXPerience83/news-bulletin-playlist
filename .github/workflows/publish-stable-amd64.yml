@@ -8,7 +8,11 @@ on:
         required: true
         type: string
       recover_digest:
-        description: "Existing immutable GHCR digest for partial promotion recovery (optional)"
+        description: "Original version digest from the failed run (recovery only)"
+        required: false
+        type: string
+      recover_image_id:
+        description: "Original publication-image-id.txt from the same run (recovery only)"
         required: false
         type: string
 
@@ -112,14 +116,22 @@ jobs:
           SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
           VERSION: ${{ steps.meta.outputs.version }}
           RECOVER_DIGEST: ${{ inputs.recover_digest }}
+          RECOVER_IMAGE_ID: ${{ inputs.recover_image_id }}
         run: |
           set -euo pipefail
-          if [[ -n "$RECOVER_DIGEST" ]]; then
-            [[ "$RECOVER_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ -n "$RECOVER_DIGEST" || -n "$RECOVER_IMAGE_ID" ]]; then
+            if [[ ! "$RECOVER_DIGEST" =~ ^sha256:[a-f0-9]{64}$ || ! "$RECOVER_IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "ERROR: recovery requires the original version digest and tested image ID" >&2
+              exit 1
+            fi
             tag_digest="$(docker buildx imagetools inspect "$IMAGE_NAME:$VERSION" --format '{{json .Manifest.Digest}}' | jq -er '.')"
             test "$tag_digest" = "$RECOVER_DIGEST"
             ref="$IMAGE_NAME@$RECOVER_DIGEST"
             docker pull --platform linux/amd64 "$ref"
+            if [[ "$(docker image inspect "$ref" --format '{{.Id}}')" != "$RECOVER_IMAGE_ID" ]]; then
+              echo "ERROR: recovered image differs from the original tested image" >&2
+              exit 1
+            fi
             test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
             test "$(docker image inspect "$ref" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$SOURCE_SHA"
             test "$(docker image inspect "$ref" --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')" = "$VERSION"

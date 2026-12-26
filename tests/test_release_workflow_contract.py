@@ -164,6 +164,7 @@ def test_stable_publication_contract_is_locked() -> None:
     assert version.get("required") == "true"
     recovery = _mapping(inputs.get("recover_digest"), "recovery input")
     assert recovery.get("required") == "false"
+    assert _mapping(inputs.get("recover_image_id"), "original image ID").get("required") == "false"
     assert workflow.get("permissions") == {"contents": "read"}
 
     publish = _publish_job(workflow)
@@ -280,6 +281,7 @@ esac
         "IMAGE_NAME": "ghcr.io/experience83/news-bulletin-playlist",
         "VERSION": "v1.2.3",
         "RECOVER_DIGEST": digest,
+        "RECOVER_IMAGE_ID": image_id,
         "SOURCE_SHA": "d" * 40,
         "REVISION": "d" * 40,
         "RELEASE": "v1.2.3",
@@ -306,7 +308,16 @@ esac
         assert (tmp_path / "promoted").exists() == (existing == digest)
         (tmp_path / "promoted").unlink(missing_ok=True)
 
-    for change in ({"PLATFORM": "linux/arm64"}, {"REVISION": "e" * 40}, {"RELEASE": "v1.2.2"}, {}):
+    for change in (
+        {"RECOVER_DIGEST": ""},
+        {"RECOVER_IMAGE_ID": ""},
+        {"RECOVER_IMAGE_ID": "invalid"},
+        {"LOCAL_ID": "sha256:" + "f" * 64},
+        {"PLATFORM": "linux/arm64"},
+        {"REVISION": "e" * 40},
+        {"RELEASE": "v1.2.2"},
+        {},
+    ):
         result = subprocess.run(
             ["bash", "-c", recover],
             env={**env, "EXISTING": digest, **change},

@@ -113,8 +113,11 @@ Stable scans the exact tested image before registry login, using the policy from
 
 The stable workflow does not rewrite the integrated `sha-<full-main-sha>` tag; that tag belongs to the edge build for that `main` revision. The versioned stable tag and immutable registry digest are the authoritative exact references for the stable build.
 
-The three mutable stable aliases are promoted together from one exact digest and verified afterward. GHCR updates are not atomic. After a partial promotion, inspect all aliases and the immutable version tag. Dispatch the same eligible version again with its exact existing GHCR digest in `recover_digest`. The workflow pulls that digest, checks AMD64 and the source/version labels, repeats smoke, security and source checks, then verifies that the version tag still resolves to the same digest and tested image. It never writes the version tag in recovery mode. A mismatch stops promotion. Leave the input empty for a new build. If a newer stable Git tag has appeared on main, only that newer version is eligible. Keep the existing immutable references and reconcile the aliases in the next authorized promotion.
+The three mutable stable aliases are promoted together from one exact digest and verified afterward. Checking the newest Git tag and updating GHCR are separate operations. Pause other tag and registry writers during promotion. If a newer stable Git tag appears on main, only that newer version is eligible for the next dispatch.
 
+After a partial promotion, inspect all aliases and the version tag. Use the original run's version push or promotion log for the digest and its `stable-image-security` artifact for `publication-image-id.txt`. Verify `publication-source-revision.txt` against the release commit. Stop if evidence is missing or the version tag differs from the recorded digest. Dispatch the same eligible version with the original digest in `recover_digest` and the tested image ID in `recover_image_id`. Leave both fields empty for a new build.
+
+Recovery checks the existing tag, pulls the exact digest and verifies its image ID, AMD64 platform and source/version labels. It repeats smoke, security and source checks and verifies the version tag again before promoting the aliases. It never writes the version tag. Keep the existing immutable references and reconcile the aliases in the next authorized promotion.
 
 Until the first stable release under this contract is published, do not treat any historical `latest` tag as a supported stable channel.
 
