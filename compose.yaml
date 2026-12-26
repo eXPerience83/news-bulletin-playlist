@@ -2,6 +2,7 @@ name: news-bulletin-playlist
 
 services:
   app:
+    # Container sources and notices: https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices
     build:
       context: .
     image: news-bulletin-playlist:local

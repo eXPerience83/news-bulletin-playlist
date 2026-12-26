@@ -9,6 +9,7 @@ on:
       - "deploy/**"
       - "README.md"
       - "LICENSE"
+      - "THIRD_PARTY_NOTICES.txt"
       - "assets/covers/spotify/**"
       - "src/**"
       - "pyproject.toml"
@@ -138,6 +139,12 @@ jobs:
           out="$RUNNER_TEMP/debian-source-inventory"
           mkdir -p "$out"
           image="news-bulletin-playlist:ci"
+          # Check the notices against the exact built image, without fetching sources.
+          docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.documentation" }}' \
+            | grep -Fxq 'https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices'
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --entrypoint /bin/cat "$image" \
+            /usr/share/licenses/news-bulletin-playlist/THIRD_PARTY_NOTICES.txt | cmp - THIRD_PARTY_NOTICES.txt
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges:true --entrypoint /usr/bin/dpkg-query \
             "$image" -W '-f=${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\t${Built-Using}\t${Static-Built-Using}\n' \
@@ -152,6 +159,7 @@ jobs:
             }
             END { if (!count) exit 1 }' "$out/dpkg-raw.tsv" |
             LC_ALL=C sort -u > "$out/binary-to-source.tsv"
+          grep -Fxq $'sqv\t1.3.0-3+b2\trust-sequoia-sqv\t1.3.0-3' "$out/binary-to-source.tsv"
           cut -f3,4 "$out/binary-to-source.tsv" | LC_ALL=C sort -u > "$out/source-pairs.tsv"
           printf 'binary_package\tbinary_version\tarchitecture\tsource_package\tsource_version\tbuilt_using\tstatic_built_using\n' > "$out/native-obligation-evidence.tsv"
           awk -F '\t' 'BEGIN { OFS="\t" }
@@ -165,6 +173,11 @@ jobs:
             --security-opt no-new-privileges:true --entrypoint /bin/sh "$image" -ec '
               for f in /usr/share/doc/*/copyright; do
                 if test -f "$f"; then sha256sum "$f"; fi
+              done
+              # Do not silently carry the reviewed sqv notices over to a different executable.
+              echo "48c720d78ad921e2f6d948ee4bf6d2e4bf5e2249e52a67a07f501c5a8b599815  /usr/bin/sqv" | sha256sum -c - >&2
+              for file in LGPL-2 LGPL-3 GPL-2 GPL-3; do
+                test -s "/usr/share/common-licenses/$file"
               done
               cd /opt/venv/lib/python3.15/site-packages
               sha256sum babel-*.dist-info/licenses/LICENSE pillow-*.dist-info/licenses/LICENSE \

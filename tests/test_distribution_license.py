@@ -26,6 +26,24 @@ def test_container_includes_distribution_license() -> None:
     assert "COPY LICENSE /usr/share/licenses/news-bulletin-playlist/LICENSE" in dockerfile
 
 
+def test_container_source_guide_is_discoverable() -> None:
+    guide = (ROOT / "docs/RELEASE_CHANNELS.md").read_text(encoding="utf-8")
+    link = (
+        "https://github.com/eXPerience83/news-bulletin-playlist/blob/main/"
+        "docs/RELEASE_CHANNELS.md#container-sources-and-notices"
+    )
+    assert "## Container sources and notices" in guide
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert f'org.opencontainers.image.documentation="{link}"' in dockerfile
+    assert f'Sources and notices: {link}"' in dockerfile
+    assert (
+        'org.opencontainers.image.source="https://github.com/eXPerience83/news-bulletin-playlist"'
+        in dockerfile
+    )
+    for path in ("README.md", "compose.yaml", "deploy/truenas.yaml", "THIRD_PARTY_NOTICES.txt"):
+        assert link in (ROOT / path).read_text(encoding="utf-8")
+
+
 def test_container_copies_only_the_installed_environment_between_equal_bases() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     builder, runtime = dockerfile.split(" AS runtime\n")

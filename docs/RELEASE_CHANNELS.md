@@ -4,6 +4,8 @@ The GHCR package is:
 
 `ghcr.io/experience83/news-bulletin-playlist`
 
+See [container sources and notices](#container-sources-and-notices) for the exact image digest before pulling, deploying or sharing a copy.
+
 For unreleased **0.3.0b1** (forward-only schema v11), read [the v11 beta acceptance checklist](BETA_V11_ACCEPTANCE.md). The [0.2.3b1 null-catalogue recovery document](BETA_TRUENAS_RECOVERY.md) is historical and must not be used as a v11 upgrade/rollback procedure. A Python prerelease version in source or a merged PR does **not** publish a container; only separately authorized candidate/edge workflows do. Never advance stable/latest for this beta while operator acceptance (#527/#528/#562/#565) is pending.
 
 Publication channels deliberately represent different trust levels:
@@ -136,6 +138,60 @@ For each stable release:
 Do not consider a version stable merely because its version metadata was merged. If step 3 is
 forgotten, the version exists in source history but no named stable GHCR release is published.
 
+## Container sources and notices
+
+Use the digest printed by `docker pull` or the immutable reference in the release record.
+For a local copy, inspect its repository digests, platform, source revision and documentation:
+
+```sh
+docker image inspect --format '{{json .RepoDigests}} {{.Os}}/{{.Architecture}} {{json .Config.Labels}}' ghcr.io/experience83/news-bulletin-playlist:edge-amd64
+```
+
+Use the reference you actually pulled. A tag may have moved. For a registry index,
+use `docker buildx imagetools inspect --raw IMAGE@sha256:DIGEST` with that exact
+reference and select the single `linux/amd64` descriptor. For an individual
+manifest, use its digest directly. The local image ID identifies the configuration.
+If the digest, platform or revision is missing or disagrees with the record below,
+stop and check the [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738).
+Do not substitute another build or treat the tag as proof of identity.
+
+The [published Edge record](#debian-source-evidence-for-amd64) below covers
+the indicated index and AMD64 manifest only. Its [sqv materials](#accessing-the-sqv-sources)
+are available anonymously. New builds include
+`/usr/share/licenses/news-bulletin-playlist/THIRD_PARTY_NOTICES.txt` and
+`org.opencontainers.image.documentation`. The [notices](../THIRD_PARTY_NOTICES.txt)
+supplement the installed [licenses](#packaging-and-notices). For an earlier
+image use its installed notices and the matching record. A new copy in the
+repository does not change the contents of an earlier image.
+
+For each new delivery keep this guide alongside the download instructions.
+Record the immutable registry digest, selected manifest, architecture, version,
+source revision and matching materials in the public distribution record.
+Reuse the same links only after comparing the actual packages, embedded code,
+notices and inherited layers. Keep earlier records. A locally built image has no
+published digest until distribution. Verify the package page and an anonymous
+download before treating the route as available to recipients.
+
+For a single image, check the description and documentation labels in its
+configuration. For an OCI index, check the index annotations separately.
+GHCR uses the index description for multi-platform images. A local Docker
+build can retain image labels without retaining index annotations. The
+[package page](https://github.com/users/eXPerience83/packages/container/package/news-bulletin-playlist)
+should link this guide through its repository README. Confirm the rendered
+link for the actual version. A missing link is a delivery gap. Do not rewrite
+an immutable tag or change an alias digest to add an annotation.
+
+To preview the proposed index metadata without publishing, use the exact
+registry reference in `ref`. This preview creates no tag and does not attest
+to what GHCR displays:
+
+```sh
+docker buildx imagetools create --dry-run \
+  --annotation 'index:org.opencontainers.image.description=News Bulletin Playlist. Sources and notices: https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices' \
+  --annotation 'index:org.opencontainers.image.documentation=https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices' \
+  "$ref"
+```
+
 ## Debian source evidence for AMD64
 
 Use the [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738) to match the recipient's image to the exact source identities. The [durable receipt](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8077449284) retains the source pairs, version delta and projection hashes. The linked CI reports are temporary. A local build, a registry digest and a deployed instance each need their own evidence.
@@ -155,23 +211,56 @@ For the published AMD64 Edge manifest above, `sqv 1.3.0-3+b2` comes from
 The [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8087468233) also links these materials for
 recipients of the earlier image.
 
-Download the [three source files](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-3b883eea9080)
-into an empty directory using the native filenames shown on the release page.
-Check each size and SHA-256 against the [pinned manifest](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/manifests/debian-trixie-files-3b883eea9080.tsv)
-before extracting with `dpkg-source -x rust-sequoia-sqv_1.3.0-3.dsc`.
-Alternatively, follow the [anonymous retrieval instructions](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/docs/debian-sqv-source-access.md#recover-a-cataloged-identity)
-from that archive revision. The reader verifies the catalog, manifest, file
-hashes and descriptor before restoring the original filenames.
+The [principal source](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-3b883eea9080)
+and [five Rust libraries](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-402445c469ed) are separate public releases.
+The [principal manifest](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/manifests/debian-trixie-files-3b883eea9080.tsv)
+and [library manifest](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/manifests/debian-trixie-files-402445c469ed.tsv) map the digest-named assets to
+native names, sizes and SHA-256 hashes. The library manifest SHA-256 is
+`e0c4191b0de3bb3afb4fc469bd6401ac12c9f47dcd286de0d8d41aa1a0d49d94`.
 
-The set contains the principal source, Debian packaging and build recipe.
+Use a trusted checkout of [third-party-sources at ba829136](https://github.com/eXPerience83/third-party-sources/tree/ba829136d65d9dec5590599513fa89019da3b3c6).
+From its root, with Python 3 and `dpkg-source`, run the following in a fresh
+working copy. The [anonymous reader](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/docs/debian-sqv-source-access.md#recover-a-cataloged-identity)
+verifies each release manifest against the catalog and checks each file and
+descriptor before restoring native names. Extract only after successful retrieval.
+
+```sh
+set -eu
+test "$(git rev-parse HEAD)" = "ba829136d65d9dec5590599513fa89019da3b3c6"
+while read -r package version; do
+  python3 scripts/archive_ubuntu.py retrieve-debian --distribution debian \
+    --package "$package" --version "$version" --output "$package"
+  dpkg-source -x "$package"/*.dsc "$package-unpacked"
+done <<'PAIRS'
+rust-sequoia-sqv 1.3.0-3
+rust-buffered-reader 1.3.1-2
+rust-nettle 7.3.0-1
+rust-nettle-sys 2.3.1-1
+rust-sequoia-openpgp 2.0.0-2+deb13u1
+rust-sequoia-policy-config 0.8.0-1
+PAIRS
+```
+
+The principal set contains the Debian packaging and build recipe.
 For AMD64, `debian/rules` selects Cargo, fat LTO, one codegen unit and size
 optimization. `debian/control` specifies the Debian Rust dependencies and
 Nettle backend. The upstream Cargo.lock alone cannot identify the Debian
 build inputs. The [earlier verification](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-7733333413)
 identified 65 linked source identities, including the six Built-Using entries
-in the candidate's Static-Built-Using list. Their delivery, the notices for
-incorporated code and the materials needed to modify and relink it remain
-open. For other image digests, first verify the package identities and layers.
+in the candidate's Static-Built-Using list. The [remaining inputs](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/docs/debian-sqv-source-access.md#sqv-and-built-using-7)
+include rustc and 59 additional entries. Use the exact Debian versions,
+authenticated source indices and descriptor checks described there.
+The [build record and candidate recipe](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8088120032)
+identify the toolchain and historical indices. The six archived packages are
+only part of the inputs. A successful extraction does not establish a working
+relink, complete source coverage or legal sufficiency of this channel.
+
+For the same Edge digest, see the [shared Debian evidence](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8090267978)
+for Berkeley DB, GDBM, libseccomp and Readline. These sources are separate from
+the sqv releases. Use the [Debian retrieval procedure](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/docs/debian-sqv-source-access.md#retrieve-exact-versions)
+with the exact source pairs `db5.3 5.3.28+dfsg2-9`, `gdbm 1.24-2`,
+`libseccomp 2.6.0-2` and `readline 8.2-6`. Check the relevant installed
+`/usr/share/doc/*/copyright` files and the scope of any linked works separately.
 
 Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients, including the review of wheel layers and embedded native libraries. See [cover provenance](PLAYLIST_COVERS.md#public-release-and-asset-rights) for the approved replacement and the limits of that approval for earlier copies.
 
