@@ -212,11 +212,11 @@ SIGTERM/SIGINT asks the HTTP host and scheduler to stop. The scheduler does not 
 Before pulling an image, see [container sources and notices by digest](RELEASE_CHANNELS.md#container-sources-and-notices).
 Container publication follows the channel contract documented in [`RELEASE_CHANNELS.md`](RELEASE_CHANNELS.md):
 
-`dev -> edge -> stable = latest`
+`edge -> stable = latest`
 
 The checked-in TrueNAS YAML follows `ghcr.io/experience83/news-bulletin-playlist:edge-amd64`. That channel contains only code already integrated into `main`; it advances only when **Publish edge AMD64** is manually dispatched from `main` and its image build and hardened runtime smoke test succeed. Until then, TrueNAS remains on the previous edge image. Normal TrueNAS upgrades therefore do **not** require editing a digest in the YAML for every build.
 
-`dev-amd64` is reserved for deliberate pre-merge testing of an explicitly owner-authorized PR candidate. Normal PR CI never moves `dev`. `stable-amd64` and `latest` move only when an exact `vMAJOR.MINOR.PATCH` release from `main` is published, and `latest` is always the same stable image rather than an alias for current development.
+Use local builds or CI for pre-merge testing. The former `dev` references are historical. `stable-amd64` and `latest` move only when an exact `vMAJOR.MINOR.PATCH` release from `main` is published, and `latest` is always the same stable image rather than an alias for current development.
 
 GHCR also keeps candidate/revision tags and immutable image digests for build audit and schema-compatible recovery. **An older image cannot safely read v11 state: image-only rollback is not supported after v11 cutover.** For exact build reproduction, pin `ghcr.io/experience83/news-bulletin-playlist@sha256:<digest>` rather than relying on a mutable channel.
 
