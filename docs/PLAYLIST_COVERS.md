@@ -132,6 +132,20 @@ runtime data into cover assets.
 
 The repository is public. The project owner has confirmed the curated SVG masters were generated
 specifically for this project with ChatGPT; their derived JPEG covers share that provenance.
+On 2026-12-26 the project owner approved a replacement for the generic custom playlist cover
+(`custom_default`). The original, editable SVG was created specifically for News Bulletin
+Playlist in ChatGPT using SVG primitives, original geometric artwork and the existing DejaVu Sans
+font family. No external images, logos or font files are included. The owner approved the new
+artwork for inclusion in the repository, application images and portable playlist ZIP exports.
+The matching JPEG is derived from `assets/covers/master/custom_default.svg`; retain the existing
+cover ID and renderer workflow for future revisions.
+
+The previous 192×192 JPEG remains historical evidence and is not covered by this new artwork
+approval. Its Git blob and provenance investigation are recorded in
+[#738](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8087468655).
+This replacement does not alter inherited or uploaded artwork bytes or establish rights for
+historical copies or third-party artwork supplied by users.
+
 The project's MIT **software** license does not grant rights to Spotify's, publishers' or other
 third-party marks and content. Keep separate notices for any third-party assets.
 
