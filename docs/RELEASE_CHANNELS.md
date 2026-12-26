@@ -147,7 +147,31 @@ Both reports show 88 Debian packages mapping to 62 source pairs. The version del
 
 The common source identities include glibc `2.41-12+deb13u6`, libzstd `1.5.7+dfsg-1+deb13u1`, OpenSSL `3.5.10-1~deb13u1` and rust-sequoia-sqv `1.3.0-3`. Reuse exact evidence for the applicable files. Retain the original notices, check the corresponding source and replacement requirements for linked libraries, and distinguish OpenSSL and zstd library terms from other files in their source packages.
 
-For `sqv 1.3.0-3+b2` the [earlier verification](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-7733333413) covers the principal source and 65 linked identities. The candidate has the same six Built-Using entries within its 65 Static-Built-Using entries. Preserve the exact build and patch inputs needed for modification and relinking. The acquisition demonstrated availability at the time. Durable delivery and independent anonymous retrieval remain pending in [the shared archive](https://github.com/eXPerience83/third-party-sources/issues/6).
+### Accessing the sqv sources
+
+For the published AMD64 Edge manifest above, `sqv 1.3.0-3+b2` comes from
+`rust-sequoia-sqv 1.3.0-3` (LGPL-2.0-or-later). Inside that image, see
+`/usr/share/doc/sqv/copyright` and `/usr/share/common-licenses/LGPL-2`.
+The [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8087468233) also links these materials for
+recipients of the earlier image.
+
+Download the [three source files](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-3b883eea9080)
+into an empty directory using the native filenames shown on the release page.
+Check each size and SHA-256 against the [pinned manifest](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/manifests/debian-trixie-files-3b883eea9080.tsv)
+before extracting with `dpkg-source -x rust-sequoia-sqv_1.3.0-3.dsc`.
+Alternatively, follow the [anonymous retrieval instructions](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/docs/debian-sqv-source-access.md#recover-a-cataloged-identity)
+from that archive revision. The reader verifies the catalog, manifest, file
+hashes and descriptor before restoring the original filenames.
+
+The set contains the principal source, Debian packaging and build recipe.
+For AMD64, `debian/rules` selects Cargo, fat LTO, one codegen unit and size
+optimization. `debian/control` specifies the Debian Rust dependencies and
+Nettle backend. The upstream Cargo.lock alone cannot identify the Debian
+build inputs. The [earlier verification](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-7733333413)
+identified 65 linked source identities, including the six Built-Using entries
+in the candidate's Static-Built-Using list. Their delivery, the notices for
+incorporated code and the materials needed to modify and relink it remain
+open. For other image digests, first verify the package identities and layers.
 
 Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients. The separate review of wheel layers, embedded native libraries and cover rights remains open.
 
