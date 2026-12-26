@@ -92,8 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(
-            git tag --list 'v*' --merged refs/remotes/origin/main |
-              python3 -c 'import re,sys; pattern=re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"); items=[(tuple(int(part) for part in match.groups()), tag) for raw in sys.stdin if (tag:=raw.strip()) and (match:=pattern.fullmatch(tag))]; print(max(items)[1] if items else "")'
+            git tag --list 'v*' --merged refs/remotes/origin/main --sort=-version:refname |
+              grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed -n '1p'
           )"
           if [[ "$latest" != "$VERSION" ]]; then
             echo "ERROR: refusing stable regression; newest stable tag on main is $latest, current tag is $VERSION" >&2
@@ -334,6 +334,16 @@ jobs:
             exit 1
           fi
 
+          git fetch --no-recurse-submodules --tags origin refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
+          latest="$(
+            git tag --list 'v*' --merged refs/remotes/origin/main --sort=-version:refname |
+              grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed -n '1p'
+          )"
+          if [[ "$latest" != "$VERSION" ]]; then
+            echo "ERROR: refusing stable regression; newest stable tag on main is $latest, current tag is $VERSION" >&2
+            exit 1
+          fi
       - name: Promote exact digest to stable aliases
         env:
           IMAGE_DIGEST: ${{ steps.version.outputs.digest }}
@@ -342,6 +352,11 @@ jobs:
           set -euo pipefail
           image="${IMAGE_NAME}"
           source_ref="${image}@${IMAGE_DIGEST}"
+          version_digest="$(docker buildx imagetools inspect "$VERSION_REF" --format '{{json .Manifest.Digest}}' | jq -er '.')"
+          if [[ "$version_digest" != "$IMAGE_DIGEST" ]]; then
+            echo "ERROR: immutable version tag changed before stable promotion" >&2
+            exit 1
+          fi
 
           docker buildx imagetools create \
             --prefer-index=false \

@@ -176,7 +176,13 @@ def test_stable_publication_contract_is_locked() -> None:
     validate_tag = _script_containing(publish, "stable publication requires exact SemVer")
     metadata = _script_containing(publish, "refs/tags/${VERSION}^{commit}")
     main_history = _script_containing(publish, "git merge-base --is-ancestor")
-    newest_tag = _script_containing(publish, "refusing stable regression")
+    newest_tag = str(
+        next(
+            step["run"]
+            for step in _steps(publish)
+            if step.get("name") == "Require this to be the newest stable SemVer tag"
+        )
+    )
     build = _script_containing(publish, "SOURCE_REVISION=${SOURCE_SHA}")
     smoke = _script_containing(publish, "127.0.0.1:18791:8080")
     revalidate = _script_containing(publish, "release tag moved after validation")
@@ -216,6 +222,15 @@ def test_stable_publication_contract_is_locked() -> None:
         "local_id",
     )
     _assert_contains(pre_promote, "commits/${VERSION}", "branches/main", "SOURCE_SHA")
+    assert pre_promote.index("git fetch --no-recurse-submodules --tags origin") < pre_promote.index(
+        "git tag --list"
+    )
+    assert promote.index("immutable version tag changed before") < promote.index(
+        "imagetools create"
+    )
+    assert promote.index("imagetools create") < promote.index(
+        "immutable version tag changed during"
+    )
     _assert_contains(
         promote,
         'source_ref="${image}@${IMAGE_DIGEST}"',
@@ -230,14 +245,23 @@ def test_stable_publication_contract_is_locked() -> None:
 def test_stable_recovery_never_creates_or_overwrites_a_version(tmp_path: Path) -> None:
     job = _publish_job(_workflow(STABLE_PATH))
     publish = _script_containing(job, 'version_ref="${image}:${VERSION}"')
+    recover = _script_containing(job, 'docker pull --platform linux/amd64 "$ref"')
+    promote = _script_containing(job, 'source_ref="${image}@${IMAGE_DIGEST}"')
     docker = tmp_path / "docker"
     docker.write_text(
         """#!/bin/bash
 case "$1" in
   buildx)
     if [[ -z "$EXISTING" ]]; then echo "manifest unknown" >&2; exit 1; fi
-    echo "$EXISTING" ;;
-  image) echo "$LOCAL_ID" ;;
+    if [[ "$3" == create ]]; then touch "$RUNNER_TEMP/promoted"; exit 0; fi
+    printf '"%s"\\n' "$EXISTING" ;;
+  image)
+    case "$5" in
+      *Architecture*) echo "$PLATFORM" ;;
+      *revision*) echo "$REVISION" ;;
+      *version*) echo "$RELEASE" ;;
+      *) echo "$LOCAL_ID" ;;
+    esac ;;
   push|tag) touch "$RUNNER_TEMP/written" ;;
   pull) exit 0 ;;
   *) exit 1 ;;
@@ -256,6 +280,12 @@ esac
         "IMAGE_NAME": "ghcr.io/experience83/news-bulletin-playlist",
         "VERSION": "v1.2.3",
         "RECOVER_DIGEST": digest,
+        "SOURCE_SHA": "d" * 40,
+        "REVISION": "d" * 40,
+        "RELEASE": "v1.2.3",
+        "PLATFORM": "linux/amd64",
+        "VERSION_REF": "ghcr.io/experience83/news-bulletin-playlist:v1.2.3",
+        "IMAGE_DIGEST": digest,
     }
     for existing in (digest, "", "sha256:" + "b" * 64):
         result = subprocess.run(
@@ -266,6 +296,25 @@ esac
         )
         assert (result.returncode == 0) == (existing == digest)
         assert not (tmp_path / "written").exists()
+        result = subprocess.run(
+            ["bash", "-c", promote],
+            env={**env, "EXISTING": existing},
+            capture_output=True,
+            check=False,
+        )
+        assert (result.returncode == 0) == (existing == digest)
+        assert (tmp_path / "promoted").exists() == (existing == digest)
+        (tmp_path / "promoted").unlink(missing_ok=True)
+
+    for change in ({"PLATFORM": "linux/arm64"}, {"REVISION": "e" * 40}, {"RELEASE": "v1.2.2"}, {}):
+        result = subprocess.run(
+            ["bash", "-c", recover],
+            env={**env, "EXISTING": digest, **change},
+            capture_output=True,
+            check=False,
+        )
+        assert (result.returncode == 0) == (not change)
+        assert (tmp_path / "written").exists() == (not change)
 
 
 def test_stable_vulnerability_gate_precedes_registry_login() -> None:
