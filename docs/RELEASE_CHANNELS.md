@@ -173,7 +173,7 @@ in the candidate's Static-Built-Using list. Their delivery, the notices for
 incorporated code and the materials needed to modify and relink it remain
 open. For other image digests, first verify the package identities and layers.
 
-Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients. The separate review of wheel layers, embedded native libraries and cover rights remains open.
+Before relying on this evidence for another digest, compare the actual source pairs, linked inputs, notices and inherited layers. Keep the earlier evidence for prior recipients, including the review of wheel layers and embedded native libraries. See [cover provenance](PLAYLIST_COVERS.md#public-release-and-asset-rights) for the approved replacement and the limits of that approval for earlier copies.
 
 ### Packaging and notices
 
