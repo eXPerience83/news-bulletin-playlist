@@ -175,6 +175,15 @@ jobs:
           git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh" > "$RUNNER_TEMP/check-image-vulnerabilities.sh"
           bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json"
 
+      - name: Check candidate notices and public sqv materials
+        env:
+          POLICY_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git show "$POLICY_SHA:scripts/check-container-sources.sh" > "$RUNNER_TEMP/check-container-sources.sh"
+          git show "$POLICY_SHA:THIRD_PARTY_NOTICES.txt" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES.txt"
+          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish)
+
       - name: Upload publication vulnerability evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

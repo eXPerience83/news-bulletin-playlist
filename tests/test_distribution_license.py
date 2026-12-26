@@ -1,5 +1,6 @@
 """Public distribution metadata must agree across the project and container."""
 
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -58,3 +59,66 @@ def test_container_copies_only_the_installed_environment_between_equal_bases() -
     assert "RUN --network=none" in runtime
     assert "/wheels" not in dockerfile
     assert "/tmp/uv" not in runtime
+
+
+def test_publishers_check_the_reviewed_sources_before_writing() -> None:
+    workflows = ROOT / ".github/workflows"
+    script = (ROOT / "scripts/check-container-sources.sh").read_text()
+    guide = (ROOT / "docs/RELEASE_CHANNELS.md").read_text()
+    for line in script.splitlines():
+        if line.startswith("check_release "):
+            _, tag, digest = line.split()
+            assert tag in guide and digest in guide
+    assert script.count("check_release debian-trixie-files-") == 2
+
+    ci = (workflows / "container.yml").read_text()
+    assert 'bash scripts/check-container-sources.sh "$image"\n' in ci
+    for channel in ("edge", "beta", "stable", "pr-candidate-worker"):
+        workflow = (workflows / f"publish-{channel}-amd64.yml").read_text()
+        assert workflow.index("check-container-sources.sh") < workflow.index("docker push ")
+        if channel == "pr-candidate-worker":
+            audit = workflow.split("  audit:\n")[1].split("  publish:\n")[0]
+            assert 'bash scripts/check-container-sources.sh "$IMAGE_REF" publish' in audit
+        else:
+            assert f"news-bulletin-playlist:{channel}-candidate publish" in workflow
+
+
+def test_candidate_checks_are_offline_and_reject_changed_bytes(tmp_path: Path) -> None:
+    script = (ROOT / "scripts/check-container-sources.sh").read_text()
+    # Test the original digest comparison against a small, known fixture.
+    script = script.replace(
+        "48c720d78ad921e2f6d948ee4bf6d2e4bf5e2249e52a67a07f501c5a8b599815",
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    )
+    (tmp_path / "sqv").write_bytes(b"abc")
+    (tmp_path / "THIRD_PARTY_NOTICES.txt").write_bytes(
+        (ROOT / "THIRD_PARTY_NOTICES.txt").read_bytes()
+    )
+    stub = """fixture=$2
+    docker() {
+        case "$1" in
+            image) if [[ "$5" == *Architecture* ]]; then echo linux/amd64; else echo "$guide"; fi ;;
+            create) echo local ;;
+            cp) tar -C "$fixture" -cf - "${2##*/}" ;;
+            rm) : ;;
+            *) return 1 ;;
+        esac
+    }
+    curl() { echo network >&2; return 1; }
+    set -- "$1"
+    """
+    for file, expected in ((None, 0), ("sqv", 1), ("THIRD_PARTY_NOTICES.txt", 1)):
+        if file:
+            (tmp_path / file).write_bytes(b"changed")
+        result = subprocess.run(
+            ["bash", "-c", stub + script, "check-container-sources.sh", "local", str(tmp_path)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert "network" not in result.stderr
+        assert result.returncode == expected, result.stderr
+        if file == "sqv":
+            (tmp_path / file).write_bytes(b"abc")

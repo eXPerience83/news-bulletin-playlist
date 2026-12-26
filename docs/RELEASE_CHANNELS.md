@@ -164,6 +164,13 @@ supplement the installed [licenses](#packaging-and-notices). For an earlier
 image use its installed notices and the matching record. A new copy in the
 repository does not change the contents of an earlier image.
 
+Container CI checks the local image's guide, notice and sqv bytes offline.
+Before publishing, the trusted workflow also compares both public sqv manifests
+and their asset names, sizes and digests against release metadata. This uses
+small metadata requests. The archive's separate checks cover actual downloads.
+This check covers sqv and the bundled notice. Review changes in other materials
+and the delivery route separately.
+
 For each new delivery keep this guide alongside the download instructions.
 Record the immutable registry digest, selected manifest, architecture, version,
 source revision and matching materials in the public distribution record.
@@ -215,7 +222,9 @@ The [principal source](https://github.com/eXPerience83/third-party-sources/relea
 and [five Rust libraries](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-402445c469ed) are separate public releases.
 The [principal manifest](https://github.com/eXPerience83/third-party-sources/blob/0e44b423356052230d5da696866c86006c668386/manifests/debian-trixie-files-3b883eea9080.tsv)
 and [library manifest](https://github.com/eXPerience83/third-party-sources/blob/ba829136d65d9dec5590599513fa89019da3b3c6/manifests/debian-trixie-files-402445c469ed.tsv) map the digest-named assets to
-native names, sizes and SHA-256 hashes. The library manifest SHA-256 is
+native names, sizes and SHA-256 hashes. The principal manifest SHA-256 is
+`2759db7fc602308ce6e6d5b3142888fcde4bf1dc9c851dff07a0a05874cde558`.
+The library manifest SHA-256 is
 `e0c4191b0de3bb3afb4fc469bd6401ac12c9f47dcd286de0d8d41aa1a0d49d94`.
 
 Use a trusted checkout of [third-party-sources at ba829136](https://github.com/eXPerience83/third-party-sources/tree/ba829136d65d9dec5590599513fa89019da3b3c6).
