@@ -328,6 +328,34 @@ that run. The workflows verify image identity. A recipient must also be
 able to reach the matching materials anonymously from the offer.
 A passing technical check alone gives no authority to publish.
 
+For each new delivery keep this guide alongside the download instructions.
+Record the immutable registry digest, selected manifest, architecture, version,
+source revision and matching materials in the public distribution record.
+Reuse the same links only after comparing the actual packages, embedded code,
+notices and inherited layers. Keep earlier records. A locally built image has no
+published digest until distribution. Verify the package page and an anonymous
+download before treating the route as available to recipients.
+
+For a single image, check the description and documentation labels in its
+configuration. For an OCI index, check the index annotations separately.
+GHCR uses the index description for multi-platform images. A local Docker
+build can retain image labels without retaining index annotations. The
+[package page](https://github.com/users/eXPerience83/packages/container/package/news-bulletin-playlist)
+should link this guide through its repository README. Confirm the rendered
+link for the actual version. A missing link is a delivery gap. Do not rewrite
+an immutable tag or change an alias digest to add an annotation.
+
+To preview the proposed index metadata without publishing, use the exact
+registry reference in `ref`. This preview creates no tag and does not attest
+to what GHCR displays:
+
+```sh
+docker buildx imagetools create --dry-run \
+  --annotation 'index:org.opencontainers.image.description=News Bulletin Playlist. Sources and notices: https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices' \
+  --annotation 'index:org.opencontainers.image.documentation=https://github.com/eXPerience83/news-bulletin-playlist/blob/main/docs/RELEASE_CHANNELS.md#container-sources-and-notices' \
+  "$ref"
+```
+
 ## Debian source evidence for AMD64
 
 Use the [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738) to match the recipient's image to the exact source identities. The [durable receipt](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8077449284) retains the source pairs, version delta and projection hashes. The linked CI reports are temporary. A local build, a registry digest and a deployed instance each need their own evidence.
