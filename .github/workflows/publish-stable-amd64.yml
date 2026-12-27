@@ -181,12 +181,16 @@ jobs:
           bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
             "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
-      - name: Check candidate notices and public sqv materials
+      - name: Check exact candidate coverage and public materials
         run: |
           set -euo pipefail
           git show "$POLICY_SHA:scripts/check-container-sources.sh" > "$RUNNER_TEMP/check-container-sources.sh"
+          git show "$POLICY_SHA:scripts/check_container_sources.py" > "$RUNNER_TEMP/check_container_sources.py"
+          git show "$POLICY_SHA:scripts/container-sources.json" > "$RUNNER_TEMP/container-sources.json"
+          git show "$POLICY_SHA:LICENSE" > "$RUNNER_TEMP/LICENSE"
           git show "$POLICY_SHA:THIRD_PARTY_NOTICES.txt" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES.txt"
-          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish)
+          cp Dockerfile "$RUNNER_TEMP/Dockerfile"
+          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")")
 
       - name: Upload publication vulnerability evidence
         if: always()

@@ -6,7 +6,7 @@ The GHCR package is:
 
 See [container sources and notices](#container-sources-and-notices) for the exact image digest before pulling, deploying or sharing a copy.
 
-For unreleased **0.3.0b1** (forward-only schema v11), read [the v11 beta acceptance checklist](BETA_V11_ACCEPTANCE.md). The [0.2.3b1 null-catalogue recovery document](BETA_TRUENAS_RECOVERY.md) is historical and must not be used as a v11 upgrade/rollback procedure. A Python prerelease version in source or a merged PR does **not** publish a container; publication requires separate owner authorization. Never advance stable/latest for this beta while operator acceptance (#527/#528/#562/#565) is pending.
+For **0.3.0b1** (forward-only schema v11), read [the v11 beta acceptance checklist](BETA_V11_ACCEPTANCE.md). The [0.2.3b1 null-catalogue recovery document](BETA_TRUENAS_RECOVERY.md) is historical and must not be used as a v11 upgrade/rollback procedure. A Python prerelease version in source or a merged PR does **not** publish a container; publication requires separate owner authorization. Never advance stable/latest for this beta while operator acceptance (#527/#528/#562/#565) is pending.
 
 Publication channels deliberately represent different trust levels:
 
@@ -120,6 +120,14 @@ After a partial promotion, inspect all aliases and the version tag. Use the orig
 
 Recovery checks the existing tag, pulls the exact digest and verifies its image ID, AMD64 platform and source/version labels. It repeats smoke, security and source checks and verifies the version tag again before promoting the aliases. It never writes the version tag. Keep the existing immutable references and reconcile the aliases in the next authorized promotion.
 
+Keep the reviewed coverage profile, LICENSE and THIRD_PARTY_NOTICES.txt in
+main until the promotion is complete. If any of these has changed or an
+official descriptor has disappeared, leave
+the aliases in place. Compare the original evidence with the recovered image.
+Use a reviewed change on main to restore the applicable profile or replace
+the locator after verifying the same source identity, size and digest.
+Repeat the normal recovery with the original inputs and current checks.
+
 Until the first stable release under this contract is published, do not treat any historical `latest` tag as a supported stable channel.
 
 ## Stable release operator checklist
@@ -188,13 +196,56 @@ supplement the installed [licenses](#packaging-and-notices). For an earlier
 image use its installed notices and the matching record. A new copy in the
 repository does not change the contents of an earlier image.
 
-Container CI checks the local image's guide, notice and sqv bytes offline.
-Before publishing, the trusted workflow also checks the two sqv manifests and the
-shared Debian manifest against public release metadata, including asset names,
-sizes and digests. It also checks the archived CPython source metadata. This uses
-small metadata requests. The archive's separate checks cover actual downloads.
-The local check covers sqv and the bundled notice. Compare inherited layers,
-other materials and the delivery route separately.
+Container and all three publishers use [the same checker](../scripts/check_container_sources.py)
+and [reviewed decisions](../scripts/container-sources.json). It reads the stopped
+Linux AMD64 candidate by image ID, including dpkg status, binary and source
+versions, architecture, Built-Using, Static-Built-Using, Debian notices, sqv,
+CPython, Pillow and the installed licenses. It checks the ordered base layers
+and the two FROM references. The layer prefix binds inherited content, including
+the base's pip and its notices. The four product copies and data-directory
+layer may vary with the application. Review changes to their scope separately.
+
+Container keeps its existing inventory and adds the actual layer IDs and
+the inherited runtime hashes. Held packages count as installed. It
+reports differences offline so an unrelated development PR can continue.
+Missing required local notices, invalid identity or changed sqv bytes or identity fail
+immediately. A publisher checks the exact scanned image ID before registry
+login and stops on any unreviewed difference. Stable uses the policy, checker
+and notices from the trusted workflow revision, including during recovery.
+The candidate Dockerfile comes from the approved source revision.
+
+### Reviewing a change
+
+Use the existing Container artifact or run
+`bash scripts/check-container-sources.sh IMAGE inventory OUTPUT` from the
+checkout on a local image. Compare the changed rows and layers only. Keep
+the previous evidence by digest. Each package entry records binary version,
+architecture, source, full source version and copyright SHA-256. A changed
+version requires review even with an identical notice. Check the matching
+source set and relevant files, then update the decision and the affected
+fingerprints together. Repeat the check on the same image. Never infer
+delivery from the existence of a similar version.
+
+For this candidate, seven exact pairs have notice decisions (debconf, libbsd,
+libmd, ncurses, pcre2, tzdata and zlib). The 37 official references pin Debian
+descriptors by URL, size and digest. They record technical identification
+for mixed or unresolved cases. Check the complete source set and the applicable
+delivery terms before relying on any reference. The 65 sqv inputs are tied to
+the pinned source guide. The shared archive covers five installed pairs and
+five more linked identities. The gate compares public manifests, direct
+locators, release asset names, sizes and digests, and the original CPython
+asset. Use the archive's separate retrieval checks for public bytes.
+
+**Publication hold.** The current policy requires additional materials for
+13 installed pairs. See the [proposed batches](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8123696393)
+and [historical digest record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8123692748).
+After separate authorization and verified delivery, add only the accepted
+manifest pins to the policy. For a different route, document the decision
+and its exact scope before changing the classification. Preserve outstanding
+questions on source delivery, notices and relinking. A passing technical
+check alone gives no authority to publish. The historical Stable image
+predates the current guide and product license. Preserve its own evidence
+and resolve its distribution scope separately.
 
 For each new delivery keep this guide alongside the download instructions.
 Record the immutable registry digest, selected manifest, architecture, version,

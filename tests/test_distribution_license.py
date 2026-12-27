@@ -1,8 +1,16 @@
 """Public distribution metadata must agree across the project and container."""
 
-import subprocess
+import io
+import json
+import tarfile
 import tomllib
+from copy import deepcopy
 from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from scripts import check_container_sources as sources
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,63 +71,280 @@ def test_container_copies_only_the_installed_environment_between_equal_bases() -
 
 def test_publishers_check_the_reviewed_sources_before_writing() -> None:
     workflows = ROOT / ".github/workflows"
-    script = (ROOT / "scripts/check-container-sources.sh").read_text()
     guide = (ROOT / "docs/RELEASE_CHANNELS.md").read_text()
-    for line in script.splitlines():
-        if line.startswith("check_release "):
-            _, tag, digest = line.split()
-            assert tag in guide and digest in guide
-    assert script.count("check_release debian-trixie-files-") == 3
-    assert "debian-trixie-files-1f72d0638d17" in script
-    assert "python-build-standalone-20261208" in script
-    assert "Python-3.15.3.tar.xz" in script
-    assert "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" in script
-    assert "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" in guide
-
+    policy = json.loads((ROOT / "scripts/container-sources.json").read_text())
+    for tag, digest in policy["manifests"].items():
+        assert tag in guide and digest in guide
+    assert policy["cpython"][1] == "Python-3.15.3.tar.xz"
+    assert policy["cpython"][3] in guide
     ci = (workflows / "container.yml").read_text()
-    assert 'bash scripts/check-container-sources.sh "$image"\n' in ci
+    assert "check-container-sources.sh news-bulletin-playlist:ci inventory" in ci
     for channel in ("edge", "beta", "stable"):
         workflow = (workflows / f"publish-{channel}-amd64.yml").read_text()
-        assert workflow.index("check-container-sources.sh") < workflow.index("docker push ")
-        assert f"news-bulletin-playlist:{channel}-candidate publish" in workflow
+        command = f"check-container-sources.sh news-bulletin-playlist:{channel}-candidate publish"
+        gate = workflow.index(command)
+        assert gate < workflow.index("Log in to GHCR") < workflow.index("docker push ")
+        if channel != "beta":
+            assert gate < workflow.index("docker buildx imagetools create")
+        assert command + ' "$(cat "$RUNNER_TEMP/publication-image-id.txt")"' in workflow
+        if channel == "stable":
+            assert 'git show "$POLICY_SHA:scripts/container-sources.json"' in workflow
+            assert 'git show "$POLICY_SHA:scripts/check_container_sources.py"' in workflow
+            assert workflow.index('docker pull --platform linux/amd64 "$ref"') < gate
 
 
-def test_candidate_checks_are_offline_and_reject_changed_bytes(tmp_path: Path) -> None:
-    script = (ROOT / "scripts/check-container-sources.sh").read_text()
-    # Test the original digest comparison against a small, known fixture.
-    script = script.replace(
-        "48c720d78ad921e2f6d948ee4bf6d2e4bf5e2249e52a67a07f501c5a8b599815",
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-    )
-    (tmp_path / "sqv").write_bytes(b"abc")
-    (tmp_path / "THIRD_PARTY_NOTICES.txt").write_bytes(
-        (ROOT / "THIRD_PARTY_NOTICES.txt").read_bytes()
-    )
-    stub = """fixture=$2
-    docker() {
-        case "$1" in
-            image) if [[ "$5" == *Architecture* ]]; then echo linux/amd64; else echo "$guide"; fi ;;
-            create) echo local ;;
-            cp) tar -C "$fixture" -cf - "${2##*/}" ;;
-            rm) : ;;
-            *) return 1 ;;
-        esac
+@pytest.fixture
+def reviewed():
+    policy = json.loads((ROOT / "scripts/container-sources.json").read_text())
+    candidate = {
+        "packages": deepcopy(policy["packages"]),
+        "runtime": policy["runtime"].copy(),
+        "bases": [policy["base"]] * 2,
+        "layers": [*policy["layers"], *["sha256:" + "1" * 64] * 5],
+        "links": {name: ["", ""] for name in policy["packages"]},
     }
-    curl() { echo network >&2; return 1; }
-    set -- "$1"
-    """
-    for file, expected in ((None, 0), ("sqv", 1), ("THIRD_PARTY_NOTICES.txt", 1)):
-        if file:
-            (tmp_path / file).write_bytes(b"changed")
-        result = subprocess.run(
-            ["bash", "-c", stub + script, "check-container-sources.sh", "local", str(tmp_path)],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
+    for i, key in enumerate(("built_using", "static_built_using")):
+        candidate["links"]["sqv"][i] = ", ".join(
+            f"{name} (= {version})" for name, version in (x.split() for x in policy[key])
         )
-        assert "network" not in result.stderr
-        assert result.returncode == expected, result.stderr
-        if file == "sqv":
-            (tmp_path / file).write_bytes(b"abc")
+    return policy, candidate
+
+
+def test_candidate_changes_are_local_and_exact(reviewed) -> None:
+    policy, candidate = reviewed
+    assert sources.differences(candidate, policy) == []
+    candidate["layers"].append(sources.EMPTY_LAYER)
+    assert sources.differences(candidate, policy) == []
+    candidate["layers"][-1] = "sha256:" + "2" * 64
+    assert sources.differences(candidate, policy) == ["Base or inherited layers changed"]
+    candidate["layers"].pop()
+    candidate["packages"]["libgdbm6t64"][3] = "1.24-3"
+    candidate["packages"]["passwd"][3] = "1:4.17.4-2"
+    candidate["packages"]["coreutils"][0] = "9.7-4"
+    candidate["packages"]["libc6"][1] = "arm64"
+    candidate["packages"]["bash"][-1] = None
+    candidate["links"]["sqv"][1] = ""
+    candidate["layers"][0] = "sha256:" + "b" * 64
+    for path in candidate["runtime"]:
+        if path.endswith("/sqv") or "libpython" in path or "pillow.libs/" in path:
+            candidate["runtime"][path] = "changed"
+    changes = sources.differences(candidate, policy)
+    for name in (
+        "libgdbm",
+        "passwd",
+        "coreutils",
+        "libc6",
+        "bash",
+        "static_built_using",
+        "inherited",
+        "/sqv",
+        "libpython",
+        "pillow.libs",
+    ):
+        assert any(name in change for change in changes)
+    candidate["layers"][:4] = policy["layers"]
+    candidate["bases"][0] = "python:other"
+    assert "Base or inherited layers changed" in sources.differences(candidate, policy)
+
+
+@pytest.mark.parametrize("cycle", [False, True])
+def test_copyright_aliases_are_order_independent(monkeypatch, cycle) -> None:
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as tar:
+        for name, target in (("a", "b"), ("b", "a" if cycle else "c")):
+            entry = tarfile.TarInfo(f"doc/{name}")
+            entry.type = tarfile.SYMTYPE
+            entry.linkname = target
+            tar.addfile(entry)
+        notice = tarfile.TarInfo("doc/c/copyright")
+        notice.size = 3
+        tar.addfile(notice, io.BytesIO(b"abc"))
+    proc = MagicMock()
+    proc.__enter__.return_value = proc
+    proc.stdout = io.BytesIO(data.getvalue())
+    proc.wait.return_value = 0
+    monkeypatch.setattr(sources.subprocess, "Popen", lambda *args, **kwargs: proc)
+    if cycle:
+        with pytest.raises(ValueError, match="Cyclic copyright alias"):
+            sources.fingerprints("fixture", "/usr/share/doc")
+    else:
+        assert sources.fingerprints("fixture", "/usr/share/doc") == {
+            f"{name}/copyright": sources.sha(b"abc") for name in "abc"
+        }
+
+
+def test_dpkg_versions_epochs_and_build_links() -> None:
+    rows, links, names = sources.installed(
+        b"Package: sqv\nStatus: install ok installed\nArchitecture: amd64\n"
+        b"Version: 1.3.0-3+b2\nSource: rust-sequoia-sqv (1.3.0-3)\n"
+        b"Built-Using: rustc (= 1.85.0+dfsg3-1)\n\n"
+        b"Package: login.defs\nStatus: hold ok installed\nArchitecture: all\n"
+        b"Source: shadow\nVersion: 1:4.17.5-0+deb13u1\n"
+    )
+    assert rows["sqv"] == ["1.3.0-3+b2", "amd64", "rust-sequoia-sqv", "1.3.0-3"]
+    assert rows["login.defs"][-2:] == ["shadow", "1:4.17.5-0+deb13u1"]
+    assert links["sqv"][0] == "rustc (= 1.85.0+dfsg3-1)"
+    assert names["sqv"] == "sqv"
+
+
+def test_held_package_cannot_escape_inventory(reviewed) -> None:
+    policy, candidate = reviewed
+    status = (
+        b"Package: extra\nStatus: hold ok installed\nArchitecture: amd64\nVersion: 1.0-1\n"
+        b"Built-Using: other (= 2.0-1)\n\n"
+        b"Package: old\nStatus: deinstall ok config-files\n"
+    )
+    packages, links, _ = sources.installed(status)
+    assert set(packages) == {"extra"}
+    assert links["extra"][0] == "other (= 2.0-1)"
+    candidate["packages"]["extra"] = [*packages["extra"], "notice"]
+    candidate["links"].update(links)
+    assert any("extra" in change for change in sources.differences(candidate, policy))
+    with pytest.raises(ValueError, match="Incomplete package extra"):
+        sources.installed(status.replace(b"hold ok installed", b"hold ok unpacked"))
+
+
+def test_materials_require_exact_pairs_and_current_assets(reviewed, monkeypatch) -> None:
+    policy, candidate = reviewed
+    tag = "debian-trixie-files-fixture"
+    required = policy["archive_required"]
+    manifest = "".join(
+        f"{name}\t{version}\t{name}.dsc\t1\t{sources.sha(pair.encode())}\t{tag}\n"
+        for pair in required
+        for name, version in [pair.split()]
+    ).encode()
+    policy["manifests"] = {tag: sources.sha(manifest)}
+    py_tag, name, size, digest = policy["cpython"]
+    assets = {
+        tag: sorted(
+            [
+                ("source-files.tsv", len(manifest), "sha256:" + sources.sha(manifest)),
+                *(
+                    ("sha256-" + sources.sha(p.encode()), 1, "sha256:" + sources.sha(p.encode()))
+                    for p in required
+                ),
+            ]
+        ),
+        py_tag: [(name, size, "sha256:" + digest)],
+    }
+    guide = "\n".join(policy["static_built_using"]).encode()
+    policy["sqv_reference"] = ["guide", sources.sha(guide)]
+    replies = {"guide": guide}
+    for pair in policy["official"]:
+        replies[pair] = pair.encode()
+        policy["official"][pair] = [pair, sources.sha(replies[pair]), len(replies[pair])]
+
+    def fetch(url, limit):
+        return manifest if url.endswith("/source-files.tsv") else replies[url]
+
+    monkeypatch.setattr(sources, "fetch", fetch)
+    monkeypatch.setattr(sources, "release", assets.__getitem__)
+    sources.check_materials(policy, candidate)
+    with monkeypatch.context() as missing:
+        missing.setattr(sources, "archived", lambda _: set(required) - {"gdbm 1.24-2"})
+        with pytest.raises(ValueError, match="Missing archived materials.*gdbm 1.24-2"):
+            sources.check_materials(policy, candidate)
+    candidate["packages"]["libgdbm6t64"][3] = "1.24-3"
+    with pytest.raises(ValueError, match="Unclassified sources"):
+        sources.check_materials(policy, candidate)
+    candidate["packages"]["libgdbm6t64"][3] = "1.24-2"
+    replies["guide"] += b"x"
+    with pytest.raises(ValueError, match="sqv source reference"):
+        sources.check_materials(policy, candidate)
+    replies["guide"] = guide
+    assets[tag].pop()
+    with pytest.raises(ValueError, match="Incorrect assets"):
+        sources.check_materials(policy, candidate)
+    manifest += b"x"
+    with pytest.raises(ValueError, match="Incorrect manifest"):
+        sources.check_materials(policy, candidate)
+
+
+def test_recovery_binds_candidate_to_original_scan(reviewed, monkeypatch) -> None:
+    policy, candidate = reviewed
+    image_id = "sha256:" + "a" * 64
+    info = {
+        "Os": "linux",
+        "Architecture": "amd64",
+        "Id": image_id,
+        "RootFS": {"Layers": candidate["layers"]},
+        "Config": {"Labels": {"org.opencontainers.image.documentation": sources.GUIDE}},
+    }
+
+    def docker(*args):
+        if args[0] == "image":
+            return json.dumps([info]).encode()
+        assert args[0] in ("create", "rm")
+        if args[0] == "create":
+            assert args[-1] == image_id
+        return b"a" * 64
+
+    def copy(container, path):
+        if path.startswith(sources.LICENSES):
+            return (ROOT / Path(path).name).read_bytes()
+        return path.encode()
+
+    def fingerprints(container, path):
+        if path == "/usr/share/doc":
+            return {f"{p}/copyright": r[-1] for p, r in candidate["packages"].items()}
+        if path == sources.SITE:
+            return {
+                **{k: v for k, v in candidate["runtime"].items() if not k.startswith("/")},
+                "news_bulletin_playlist-1.dist-info/licenses/LICENSE": sources.sha(
+                    (ROOT / "LICENSE").read_bytes()
+                ),
+            }
+        return {
+            k.rsplit("/", 1)[-1]: v for k, v in candidate["runtime"].items() if "/lib-dynload/" in k
+        }
+
+    for path in policy["runtime"]:
+        if path.startswith("/") and "/lib-dynload/" not in path:
+            policy["runtime"][path] = sources.sha(path.encode())
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setattr(sources, "docker", docker)
+    monkeypatch.setattr(sources, "copy", copy)
+    monkeypatch.setattr(sources, "fingerprints", fingerprints)
+    monkeypatch.setattr(
+        sources,
+        "installed",
+        lambda _: (
+            {p: r[:4] for p, r in candidate["packages"].items()},
+            candidate["links"],
+            {p: p for p in candidate["packages"]},
+        ),
+    )
+    monkeypatch.setattr(sources, "fetch", lambda *_: pytest.fail("Offline capture used network"))
+    actual = sources.capture("stable-candidate", ROOT, policy, image_id)
+    assert not sources.differences(actual, policy)
+    for prefix, error in (
+        ("babel-", "Missing babel LICENSE"),
+        ("pillow-", "Missing pillow LICENSE"),
+        ("PIL/", "Missing native files in PIL"),
+        ("pillow.libs/", "Missing native files in pillow.libs"),
+    ):
+        with monkeypatch.context() as missing:
+            missing.setattr(
+                sources,
+                "fingerprints",
+                lambda c, path, prefix=prefix: {
+                    k: v for k, v in fingerprints(c, path).items() if not k.startswith(prefix)
+                },
+            )
+            with pytest.raises(ValueError, match=error):
+                sources.capture("stable-candidate", ROOT, policy, image_id)
+    candidate["packages"]["sqv"][0] = "1.3.0-3+b3"
+    with pytest.raises(ValueError, match="Changed sqv identity"):
+        sources.capture("stable-candidate", ROOT, policy, image_id)
+    candidate["packages"]["sqv"][0] = policy["packages"]["sqv"][0]
+    with pytest.raises(ValueError, match="scanned image"):
+        sources.capture("stable-candidate", ROOT, policy, "sha256:" + "b" * 64)
+    with monkeypatch.context() as empty:
+        empty.setattr(
+            sources, "copy", lambda c, path: b"" if path.endswith("/GPL-2") else copy(c, path)
+        )
+        with pytest.raises(ValueError, match="Empty file.*GPL-2"):
+            sources.capture("stable-candidate", ROOT, policy, image_id)
+    monkeypatch.setattr(sources, "copy", lambda *_: b"bad")
+    with pytest.raises(ValueError, match="THIRD_PARTY_NOTICES"):
+        sources.capture("stable-candidate", ROOT, policy, image_id)
