@@ -231,10 +231,13 @@ delivery from the existence of a similar version.
 The [candidate inventory](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8130264243)
 maps 88 installed packages to 62 source pairs. The local image ID
 `sha256:cac25019e223555fa6876ac0604ab6e80d12e45840af12afe251af960e6af85b`
-identifies the image checked by CI and Trivy. Use the registry digests below
-for the earlier deliveries. The policy requires archived materials for 42
-installed pairs and five additional linked identities. It retains these
-[notice and reference decisions](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8130276166)
+identifies the image from revision `2651b343ce39d47416c1584a5dce1fa8274c4d83`.
+Its [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/52155702966/artifacts/17994398190)
+and [Trivy scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/52155702966/artifacts/17994187897)
+support this coverage. The tree matches main at `8ec3c768b2524d245eeeff97091c7f5315699713`.
+Use the registry digests below for the earlier deliveries. The policy requires
+archived materials for 42 installed pairs and five additional linked identities.
+The policy retains the [notice and reference decisions](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8130276166)
 for the reviewed files only.
 
 - **Notices.** Keep the installed copyright and license texts for debconf,
@@ -318,6 +321,11 @@ Stable requires a separate distribution decision.
 **Publication hold.** Before distribution, verify anonymous access from the
 GHCR offer to the matching digest, inventory, notices and sources. Confirm
 the delivery terms, compatible library replacement and a working sqv relink.
+Before authorizing a dispatch, the owner must decide how to verify access
+for the exact digest. Edge and Stable can promote aliases in the same run
+that writes the version reference. Beta writes its immutable reference in
+that run. The workflows verify image identity. A recipient must also be
+able to reach the matching materials anonymously from the offer.
 A passing technical check alone gives no authority to publish.
 
 ## Debian source evidence for AMD64
@@ -325,9 +333,9 @@ A passing technical check alone gives no authority to publish.
 Use the [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738) to match the recipient's image to the exact source identities. The [durable receipt](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8077449284) retains the source pairs, version delta and projection hashes. The linked CI reports are temporary. A local build, a registry digest and a deployed instance each need their own evidence.
 
 - **Published Edge, checked 2026-12-25.** The public index `sha256:98fd8949d3a2f50ff54d4746628a548b08527721ae785a9eefb0bcba3750643a` selects Linux AMD64 manifest `sha256:afb803b895d4694a94b2cd8c551b8add6fcbc9464c73b2340d6176c815181539`. Its configuration identifies `f62f0f662d6deb6fd1908e231ee8ed2c70c3ac5a`. The [published-image scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51063675017/artifacts/17547649167) matches the ordered layer identities.
-- **Local candidate.** The [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17744092206) and [scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17743447898) identify `sha256:b0350d8108a0e82514f2913e3e749cf28acbd597b304d4bb5d7c80ec0dbd58fc` from `a7b9dee571bee2d90e40363c7cf93af902b90061`. Its tree matches the integrated #773 tree. The subsequent #774 changed only cover-rendering CI, its documentation and tests. The candidate uses a different Python base and all four inherited layers differ.
+- **Earlier local candidate from #773.** The [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17744092206) and [scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17743447898) identify `sha256:b0350d8108a0e82514f2913e3e749cf28acbd597b304d4bb5d7c80ec0dbd58fc` from `a7b9dee571bee2d90e40363c7cf93af902b90061`. Its tree matches the integrated #773 tree. The subsequent #774 changed only cover-rendering CI, its documentation and tests. The #773 candidate uses a different Python base and all four inherited layers differ from Edge. For current coverage use the [reviewed AMD64 inventory](#reviewed-debian-coverage-for-the-amd64-candidate).
 
-Both reports show 88 Debian packages mapping to 62 source pairs. The version delta is `shadow` for `login.defs` and `passwd`. Edge uses `1:4.17.4-2` and the candidate uses `1:4.17.5-0+deb13u1`. Both installed notice paths in the candidate match the [earlier Debian copyright text](https://sources.debian.org/data/main/s/shadow/1%3A4.17.4-2/debian/copyright) with SHA-256 `305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3`. Preserve the notices and assess the GPL-covered files actually included. Keep the two source versions separate.
+The Edge and #773 reports show 88 Debian packages mapping to 62 source pairs. The version delta is `shadow` for `login.defs` and `passwd`. Edge uses `1:4.17.4-2` and the candidate uses `1:4.17.5-0+deb13u1`. Both installed notice paths in the candidate match the [earlier Debian copyright text](https://sources.debian.org/data/main/s/shadow/1%3A4.17.4-2/debian/copyright) with SHA-256 `305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3`. Preserve the notices and assess the GPL-covered files actually included. Keep the two source versions separate.
 
 The common source identities include glibc `2.41-12+deb13u6`, libzstd `1.5.7+dfsg-1+deb13u1`, OpenSSL `3.5.10-1~deb13u1` and rust-sequoia-sqv `1.3.0-3`. Reuse exact evidence for the applicable files. Retain the original notices, check the corresponding source and replacement requirements for linked libraries, and distinguish OpenSSL and zstd library terms from other files in their source packages.
 
