@@ -178,13 +178,30 @@ def test_dpkg_versions_epochs_and_build_links() -> None:
         b"Package: sqv\nStatus: install ok installed\nArchitecture: amd64\n"
         b"Version: 1.3.0-3+b2\nSource: rust-sequoia-sqv (1.3.0-3)\n"
         b"Built-Using: rustc (= 1.85.0+dfsg3-1)\n\n"
-        b"Package: login.defs\nStatus: install ok installed\nArchitecture: all\n"
+        b"Package: login.defs\nStatus: hold ok installed\nArchitecture: all\n"
         b"Source: shadow\nVersion: 1:4.17.5-0+deb13u1\n"
     )
     assert rows["sqv"] == ["1.3.0-3+b2", "amd64", "rust-sequoia-sqv", "1.3.0-3"]
     assert rows["login.defs"][-2:] == ["shadow", "1:4.17.5-0+deb13u1"]
     assert links["sqv"][0] == "rustc (= 1.85.0+dfsg3-1)"
     assert names["sqv"] == "sqv"
+
+
+def test_held_package_cannot_escape_inventory(reviewed) -> None:
+    policy, candidate = reviewed
+    status = (
+        b"Package: extra\nStatus: hold ok installed\nArchitecture: amd64\nVersion: 1.0-1\n"
+        b"Built-Using: other (= 2.0-1)\n\n"
+        b"Package: old\nStatus: deinstall ok config-files\n"
+    )
+    packages, links, _ = sources.installed(status)
+    assert set(packages) == {"extra"}
+    assert links["extra"][0] == "other (= 2.0-1)"
+    candidate["packages"]["extra"] = [*packages["extra"], "notice"]
+    candidate["links"].update(links)
+    assert any("extra" in change for change in sources.differences(candidate, policy))
+    with pytest.raises(ValueError, match="Incomplete package extra"):
+        sources.installed(status.replace(b"hold ok installed", b"hold ok unpacked"))
 
 
 def test_materials_require_exact_pairs_and_current_assets(reviewed, monkeypatch) -> None:
@@ -300,18 +317,21 @@ def test_recovery_binds_candidate_to_original_scan(reviewed, monkeypatch) -> Non
     monkeypatch.setattr(sources, "fetch", lambda *_: pytest.fail("Offline capture used network"))
     actual = sources.capture("stable-candidate", ROOT, policy, image_id)
     assert not sources.differences(actual, policy)
-    for package in ("babel", "pillow"):
+    for prefix, error in (
+        ("babel-", "Missing babel LICENSE"),
+        ("pillow-", "Missing pillow LICENSE"),
+        ("PIL/", "Missing native files in PIL"),
+        ("pillow.libs/", "Missing native files in pillow.libs"),
+    ):
         with monkeypatch.context() as missing:
             missing.setattr(
                 sources,
                 "fingerprints",
-                lambda c, path, package=package: {
-                    k: v
-                    for k, v in fingerprints(c, path).items()
-                    if not k.startswith(package + "-")
+                lambda c, path, prefix=prefix: {
+                    k: v for k, v in fingerprints(c, path).items() if not k.startswith(prefix)
                 },
             )
-            with pytest.raises(ValueError, match=f"Missing {package} LICENSE"):
+            with pytest.raises(ValueError, match=error):
                 sources.capture("stable-candidate", ROOT, policy, image_id)
     candidate["packages"]["sqv"][0] = "1.3.0-3+b3"
     with pytest.raises(ValueError, match="Changed sqv identity"):

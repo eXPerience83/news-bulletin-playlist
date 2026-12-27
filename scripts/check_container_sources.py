@@ -87,8 +87,11 @@ def installed(status):
     binary_names = {}
     for paragraph in status.decode().strip().split("\n\n"):
         fields = dict(re.findall(r"^([A-Za-z0-9-]+): (.*)$", paragraph, re.M))
-        if fields.get("Status") != "install ok installed":
+        # A hold changes the selection, not the state of the installed files.
+        _, error, state = fields["Status"].split()
+        if state in ("not-installed", "config-files"):
             continue
+        require(error == "ok" and state == "installed", f"Incomplete package {fields['Package']}")
         name, version, arch = (fields[key] for key in ("Package", "Version", "Architecture"))
         source, _, override = fields.get("Source", name).partition(" ")
         require(
@@ -142,6 +145,11 @@ def capture(image, root, policy, expected_id):
         for name, row in packages.items():
             row.append(notices.get(name + "/copyright"))
         runtime = fingerprints(container, SITE)
+        for directory in ("PIL", "pillow.libs"):
+            require(
+                any(key.startswith(directory + "/") for key in runtime),
+                f"Missing native files in {directory}",
+            )
         for package in ("babel", "pillow"):
             pattern = rf"{package}-[^/]+\.dist-info/licenses/LICENSE"
             require(
@@ -207,7 +215,7 @@ def differences(candidate, policy):
                 if group == "packages":
                     changes.append(f"{key}: {before} -> {after}")
                 else:
-                    changes.append(f"Changed runtime file {key}")
+                    changes.append(f"Changed runtime file {key}: {before} -> {after}")
     for name, fields in candidate["links"].items():
         for field, raw in zip(("built_using", "static_built_using"), fields, strict=True):
             expected = policy[field] if name == "sqv" else []
@@ -241,6 +249,9 @@ def write_inventory(out, candidate):
         + ["\t".join([name, *row[:4], *candidate["links"][name]]) for name, row in rows],
         "native-notice-sha256.txt": sorted(
             f"{h}  /usr/share/doc/{path}" for path, h in candidate["notices"].items()
+        ),
+        "inherited-runtime-sha256.txt": sorted(
+            f"{h}  {path}" for path, h in candidate["runtime"].items() if path.startswith("/")
         ),
         "python-runtime-sha256.txt": sorted(
             f"{h}  {path}"

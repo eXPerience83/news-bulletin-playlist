@@ -205,7 +205,8 @@ and the two FROM references. The layer prefix binds inherited content, including
 the base's pip and its notices. The four product copies and data-directory
 layer may vary with the application. Review changes to their scope separately.
 
-Container keeps its existing inventory and adds the actual layer IDs. It
+Container keeps its existing inventory and adds the actual layer IDs and
+the inherited runtime hashes. Held packages count as installed. It
 reports differences offline so an unrelated development PR can continue.
 Missing required local notices, invalid identity or changed sqv bytes or identity fail
 immediately. A publisher checks the exact scanned image ID before registry
