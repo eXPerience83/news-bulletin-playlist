@@ -15,7 +15,7 @@ Publication channels deliberately represent different trust levels:
 | Tag | Source | Moves when | Intended use |
 | --- | --- | --- | --- |
 | `edge` / `edge-amd64` | Current integrated `main` | Only after **Publish edge AMD64** is manually dispatched from current `main` and succeeds | Normal experimental deployment |
-| `stable` / `stable-amd64` | Newest exact stable release | Owner dispatch from main with the exact `vMAJOR.MINOR.PATCH` tag | Stable deployment |
+| `stable` / `stable-amd64` | Newest exact stable release | Owner dispatch from main with `vMAJOR.MINOR.PATCH` and the approved source SHA | Stable deployment |
 | `latest` | Same image as `stable` | Only together with `stable` | Conventional alias for latest stable |
 | `sha-<full-sha>` | Integrated `main` revision published by edge | Revision-specific and never intentionally overwritten | Integrated-build audit/debug/rollback |
 | `vMAJOR.MINOR.PATCH` | One stable release image | Version-specific and never intentionally overwritten | Named stable release/rollback |
@@ -79,13 +79,28 @@ This means the normal NAS instance consumes only code that has already been inte
 
 ## Stable and latest
 
-The owner selects an existing exact semantic version tag in a fresh **Publish stable AMD64** dispatch from `main`. Creating a tag alone does not publish an image.
+Creating a Git tag alone does not publish an image. For a fresh **Publish stable AMD64**
+dispatch from `main`, the owner supplies the exact Docker version `vMAJOR.MINOR.PATCH` and
+the separately approved 40-character commit SHA in `source_sha`. The Git tag is
+`release-MAJOR.MINOR.PATCH`. Docker and the OCI version label retain the leading `v`.
 
-`vMAJOR.MINOR.PATCH`
+[Legacy version tags](https://github.com/eXPerience83/news-bulletin-playlist/rules/30625529)
+blocks creation, updates and deletion of Git `v*` tags. [Release tags](https://github.com/eXPerience83/news-bulletin-playlist/rules/30625531)
+allows ordinary creation of `release-*` tags and blocks updates and deletion. Both
+rulesets are active without bypass. The existing Git `v0.1.3` is eligible only for
+recovery with both original evidence fields and all the checks below.
 
-Each numeric component follows SemVer and therefore cannot contain leading zeroes. The stable workflow also rejects a tag whose commit is not in `main` history and refuses to promote an older stable SemVer after a newer exact stable tag already exists on `main`.
+Stable compares the numeric major, minor and patch across both Git namespaces.
+Only exact SemVer triples without leading zeroes count. A duplicate version in both
+namespaces blocks publication even at the same commit. The requested version must be
+the maximum across all refs, including tags outside main. Its commit must be in main
+history and match the approved SHA, the package version and runtime `__version__`.
 
-The publisher builds and tests locally, verifies the Trivy image ID against the candidate, then checks the exact tag and unchanged dispatch revision before promotion. Edge, Beta and Stable require a fresh owner dispatch on main. Use a new dispatch after a failure.
+The workflow loads its check from the dispatch revision. It reads current remote refs
+before checkout of the approved source, immediately before the first version push
+and before alias promotion. It verifies unchanged main, the original tag object,
+the peeled commit, ancestry and the numeric maximum each time. Use a fresh dispatch
+after a failure.
 
 The exact `vMAJOR.MINOR.PATCH` container tag is treated as immutable. If it already exists with the same tested image, a fresh dispatch may reuse it; if it points at different image content, publication fails instead of overwriting the release.
 
@@ -99,9 +114,9 @@ Stable scans the exact tested image before registry login, using the policy from
 
 The stable workflow does not rewrite the integrated `sha-<full-main-sha>` tag; that tag belongs to the edge build for that `main` revision. The versioned stable tag and immutable registry digest are the authoritative exact references for the stable build.
 
-The three mutable stable aliases are promoted together from one exact digest and verified afterward. Checking the newest Git tag and updating GHCR are separate operations. Pause other tag and registry writers during promotion. If a newer stable Git tag appears on main, only that newer version is eligible for the next dispatch.
+The three mutable stable aliases are promoted together from one exact digest and verified afterward. Checking the newest Git tag and updating GHCR are separate operations. Pause other tag and registry writers during promotion. If a newer exact Git tag appears, it blocks older versions even during recovery.
 
-After a partial promotion, inspect all aliases and the version tag. Use the original run's version push or promotion log for the digest and its `stable-image-security` artifact for `publication-image-id.txt`. Verify `publication-source-revision.txt` against the release commit. Stop if evidence is missing or the version tag differs from the recorded digest. Dispatch the same eligible version with the original digest in `recover_digest` and the tested image ID in `recover_image_id`. Leave both fields empty for a new build.
+After a partial promotion, inspect all aliases and the version tag. Use the original run's version push or promotion log for the digest and its `stable-image-security` artifact for `publication-image-id.txt`. Verify `publication-source-revision.txt` against the release commit. Stop if evidence is missing or the version tag differs from the recorded digest. Dispatch the same eligible version and approved SHA with the original digest in `recover_digest` and the tested image ID in `recover_image_id`. Leave both fields empty for a new build.
 
 Recovery checks the existing tag, pulls the exact digest and verifies its image ID, AMD64 platform and source/version labels. It repeats smoke, security and source checks and verifies the version tag again before promoting the aliases. It never writes the version tag. Keep the existing immutable references and reconcile the aliases in the next authorized promotion.
 
@@ -117,15 +132,35 @@ For each stable release:
 
 1. merge the release-preparation PR into `main`;
 2. verify `main` contains the intended version and changelog entry;
-3. create the exact Git tag `vMAJOR.MINOR.PATCH` on that release-preparation commit;
-4. manually dispatch **Publish stable AMD64** from `main` with that exact tag and verify success;
+3. record the approved commit SHA and verify the version is higher than every existing
+   stable Git tag. Create `release-MAJOR.MINOR.PATCH` on that commit and read back its SHA;
+4. manually dispatch **Publish stable AMD64** from `main` with `vMAJOR.MINOR.PATCH`
+   and the approved commit SHA. Verify success;
 5. verify GHCR exposes the immutable `:vMAJOR.MINOR.PATCH` image and that `:stable`,
    `:stable-amd64` and `:latest` resolve to the same release digest;
-6. optionally create a GitHub Release for human-readable release notes. Creating the GitHub Release
-   itself is informational and does not trigger the container build.
+6. optionally attach GitHub Release notes to the existing `release-MAJOR.MINOR.PATCH` tag.
 
 Do not consider a version stable merely because its version metadata was merged. If step 4 is
 forgotten, the version exists in source history but no named stable GHCR release is published.
+
+### Accidental release tag
+
+A mistyped high version can block every lower version. A tag on the wrong commit
+fails the approved SHA check. Stop all tag and registry writers and preserve the
+exact ref, object ID, peeled commit, ruleset JSON, run history and GHCR digests.
+Check the highest published version and all aliases. If the tag has been used,
+publication is uncertain or the proposed correction could allow a regression, stop
+for separate incident review. Keep published tags and images intact.
+
+For a proven unused tag, the owner must explicitly authorize the exact ref, object ID,
+correction and temporary ruleset change. Recheck the object ID and freeze writers.
+In **Release tags** only, temporarily exclude the single literal full ref, keeping
+the ruleset active and bypass empty. Remove only that unused ref with an expected
+object ID lease. Restore the original ruleset immediately, even if removal failed.
+Read back both rulesets, all affected refs and the maximum version. Record the
+before and after evidence before resuming operations. Never change `v*` protection
+or add a bypass actor. A replacement tag and a publication each need independent
+approval.
 
 ## Container sources and notices
 
