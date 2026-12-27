@@ -6,19 +6,17 @@ The GHCR package is:
 
 See [container sources and notices](#container-sources-and-notices) for the exact image digest before pulling, deploying or sharing a copy.
 
-For unreleased **0.3.0b1** (forward-only schema v11), read [the v11 beta acceptance checklist](BETA_V11_ACCEPTANCE.md). The [0.2.3b1 null-catalogue recovery document](BETA_TRUENAS_RECOVERY.md) is historical and must not be used as a v11 upgrade/rollback procedure. A Python prerelease version in source or a merged PR does **not** publish a container; only separately authorized candidate/edge workflows do. Never advance stable/latest for this beta while operator acceptance (#527/#528/#562/#565) is pending.
+For unreleased **0.3.0b1** (forward-only schema v11), read [the v11 beta acceptance checklist](BETA_V11_ACCEPTANCE.md). The [0.2.3b1 null-catalogue recovery document](BETA_TRUENAS_RECOVERY.md) is historical and must not be used as a v11 upgrade/rollback procedure. A Python prerelease version in source or a merged PR does **not** publish a container; publication requires separate owner authorization. Never advance stable/latest for this beta while operator acceptance (#527/#528/#562/#565) is pending.
 
 Publication channels deliberately represent different trust levels:
 
-`dev -> edge -> stable = latest`
+`edge -> stable = latest`
 
 | Tag | Source | Moves when | Intended use |
 | --- | --- | --- | --- |
-| `dev` / `dev-amd64` | Explicitly authorized PR candidate | Only after `/publish-candidate <full-head-sha>` succeeds | Deliberate pre-merge validation |
 | `edge` / `edge-amd64` | Current integrated `main` | Only after **Publish edge AMD64** is manually dispatched from current `main` and succeeds | Normal experimental deployment |
 | `stable` / `stable-amd64` | Newest exact stable release | Owner dispatch from main with the exact `vMAJOR.MINOR.PATCH` tag | Stable deployment |
 | `latest` | Same image as `stable` | Only together with `stable` | Conventional alias for latest stable |
-| `candidate-pr-<PR>-<short-sha>` | One published PR candidate | Candidate-specific and never intentionally overwritten | Pre-merge audit/debug |
 | `sha-<full-sha>` | Integrated `main` revision published by edge | Revision-specific and never intentionally overwritten | Integrated-build audit/debug/rollback |
 | `vMAJOR.MINOR.PATCH` | One stable release image | Version-specific and never intentionally overwritten | Named stable release/rollback |
 | `@sha256:<digest>` | Exact registry manifest | Never moves | Exact reproduction/rollback |
@@ -27,23 +25,11 @@ Publication channels deliberately represent different trust levels:
 
 The project currently publishes AMD64 images. Both the generic channel and its `*-amd64` alias point at the same AMD64 image. TrueNAS uses the architecture-explicit alias so a future multi-architecture transition cannot silently change the platform used by an existing deployment.
 
-## Dev: reviewed PR candidates
+## Pre-merge validation
 
-Normal PR pushes and normal PR CI never move `dev`.
-
-To publish a candidate, the repository owner comments on an open PR targeting `main`:
-
-`/publish-candidate <full-40-character-head-sha>`
-
-The low-trust `issue_comment` workflow only validates the owner command and current PR identity; it does not checkout or execute PR code and has cache access disabled. It then dispatches a separate `workflow_dispatch` worker on `main`, passing the PR number, exact HEAD SHA and authorization-comment ID. The worker independently reloads that comment and requires it to still belong to the same PR, be authored by the repository owner and contain the exact command for the authorized SHA. It also revalidates that the PR is open, targets `main`, belongs to this repository and still has the authorized HEAD.
-
-The worker builds and smoke-tests that exact candidate without package-write permission. All candidate jobs use `cache-mode: none`. The worker checks the trusted sqv policy before exporting the image. The image is transferred as an immutable, same-run/same-attempt artifact with one-day retention, bound to the authorized PR/HEAD and archive SHA-256. A separate read-only audit job checks out the trusted workflow revision, verifies the artifact identity and hash, then scans the candidate image or the existing immutable retry digest. The auditor checks the sqv materials for that exact target. The publish job depends on successful audit, re-verifies the artifact and checks that the actual image ID and any reused digest match the audit before promotion. It never checks out or executes candidate code. The worker revalidates the owner comment and PR immediately before registry publication and again immediately before moving `dev`.
-
-The transfer has no fallback to another run or attempt. The cleanup job runs after build/audit/publish even if the audit or publication fails; its narrowly scoped Actions-write permission deletes only the exact transfer artifact after revalidating its identity. Security evidence is a separate seven-day artifact.
-
-`candidate-pr-<PR>-<short-sha>` is treated as an immutable audit tag by the workflow and is never overwritten. On first publication, the registry digest must resolve to the exact image that was built and smoke-tested in that run. A later retry for the same authorized PR/SHA may encounter that immutable tag even though an independent rebuild of the same source is not byte-for-byte identical. In that case the workflow reuses the existing digest only when the registry image's workflow-stamped `org.opencontainers.image.revision` and `org.opencontainers.image.version` labels still bind it to the exact authorized HEAD and PR; otherwise it fails closed. The reused digest must also match the successful current audit; if it appears, disappears or changes after audit, publication fails closed. Candidate publication is serialized so two PRs cannot race the mutable `dev` channel.
-
-Use `dev-amd64` only when deliberately validating unmerged code. Record the immutable registry digest when exact reproduction or rollback evidence matters.
+Use the Container CI job or a local build for a PR. The historical `dev`, `dev-amd64`
+and `candidate-pr-<PR>-<short-sha>` references may still exist. Keep their recorded
+digests for provenance. PR comments and CI cannot publish new candidate images.
 
 ## Beta: isolated immutable 0.3.0b1 candidate
 
@@ -308,7 +294,7 @@ The Docker distribution uses Pillow with FreeType. Portions of this software are
 
 Mutable channels are convenient deployment pointers, not exact evidence. For deterministic rollback use one of the immutable references recorded by publication:
 
-- a candidate-specific tag plus its recorded digest for pre-merge testing;
+- a historical candidate-specific tag with its recorded digest for audit;
 - `sha-<full-main-sha>` for an integrated edge build;
 - `vMAJOR.MINOR.PATCH` for a named stable release;
 - or, most exactly, `ghcr.io/experience83/news-bulletin-playlist@sha256:<digest>`.

@@ -78,26 +78,10 @@ def test_publishers_check_the_reviewed_sources_before_writing() -> None:
 
     ci = (workflows / "container.yml").read_text()
     assert 'bash scripts/check-container-sources.sh "$image"\n' in ci
-    for channel in ("edge", "beta", "stable", "pr-candidate-worker"):
+    for channel in ("edge", "beta", "stable"):
         workflow = (workflows / f"publish-{channel}-amd64.yml").read_text()
         assert workflow.index("check-container-sources.sh") < workflow.index("docker push ")
-        if channel == "pr-candidate-worker":
-            build = workflow.split("  build:\n")[1].split("  audit:\n")[0]
-            assert "POLICY_SHA: ${{ github.workflow_sha }}" in build
-            assert "scripts/check-container-sources.sh THIRD_PARTY_NOTICES.txt" in build
-            assert build.index("contents/$file?ref=$POLICY_SHA") < build.index(
-                "Checkout the exact pull-request head"
-            )
-            assert (
-                build.index("docker build ")
-                < build.index("news-bulletin-playlist:candidate publish")
-                < build.index("docker run ")
-                < build.index("docker save ")
-            )
-            audit = workflow.split("  audit:\n")[1].split("  publish:\n")[0]
-            assert 'bash scripts/check-container-sources.sh "$IMAGE_REF" publish' in audit
-        else:
-            assert f"news-bulletin-playlist:{channel}-candidate publish" in workflow
+        assert f"news-bulletin-playlist:{channel}-candidate publish" in workflow
 
 
 def test_candidate_checks_are_offline_and_reject_changed_bytes(tmp_path: Path) -> None:
