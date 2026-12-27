@@ -1,6 +1,9 @@
 .env
 .env.*
-!.env.example
+*.env
+.envrc
+!/.env.example
+!/.env.lan.example
 __pycache__/
 *.py[cod]
 .pytest_cache/
