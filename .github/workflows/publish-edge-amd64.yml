@@ -150,10 +150,10 @@ jobs:
           bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
             "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
-      - name: Check candidate notices and public sqv materials
+      - name: Check exact candidate coverage and public materials
         run: |
           set -euo pipefail
-          bash scripts/check-container-sources.sh news-bulletin-playlist:edge-candidate publish
+          bash scripts/check-container-sources.sh news-bulletin-playlist:edge-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - name: Upload publication vulnerability evidence
         if: always()
