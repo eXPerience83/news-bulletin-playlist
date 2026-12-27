@@ -1,13 +1,19 @@
 name: Publish stable AMD64
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
         description: "Exact stable tag to publish or retry (vMAJOR.MINOR.PATCH)"
         required: true
+        type: string
+      recover_digest:
+        description: "Original version digest from the failed run (recovery only)"
+        required: false
+        type: string
+      recover_image_id:
+        description: "Original publication-image-id.txt from the same run (recovery only)"
+        required: false
         type: string
 
 permissions:
@@ -29,15 +35,19 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
-          fetch-depth: 0
-          persist-credentials: false
+      - name: Require fresh owner dispatch from main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/main ||
+                "$GITHUB_ACTOR_ID" != 16572400 || "$GITHUB_RUN_ATTEMPT" != 1 ||
+                "$GITHUB_REPOSITORY" != eXPerience83/news-bulletin-playlist ]]; then
+            echo "ERROR: publication requires a fresh owner dispatch from main" >&2
+            exit 1
+          fi
 
       - name: Validate exact stable release tag
         env:
-          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -45,10 +55,16 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Resolve publication metadata
         id: meta
         env:
-          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
@@ -67,7 +83,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$POLICY_SHA" refs/remotes/origin/main
+          test "$POLICY_SHA" = "$GITHUB_SHA"
+          test "$POLICY_SHA" = "$(git rev-parse refs/remotes/origin/main)"
           if ! git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main; then
             echo "ERROR: stable tag commit must belong to main history" >&2
             exit 1
@@ -79,8 +96,8 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(
-            git tag --list 'v*' --merged refs/remotes/origin/main |
-              python3 -c 'import re,sys; pattern=re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"); items=[(tuple(int(part) for part in match.groups()), tag) for raw in sys.stdin if (tag:=raw.strip()) and (match:=pattern.fullmatch(tag))]; print(max(items)[1] if items else "")'
+            git tag --list 'v*' --merged refs/remotes/origin/main --sort=-version:refname |
+              grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed -n '1p'
           )"
           if [[ "$latest" != "$VERSION" ]]; then
             echo "ERROR: refusing stable regression; newest stable tag on main is $latest, current tag is $VERSION" >&2
@@ -92,19 +109,42 @@ jobs:
           docker compose -f compose.yaml config --quiet
           docker compose -f deploy/truenas.yaml config --quiet
 
-      - name: Build exact stable candidate
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build or recover exact stable candidate
         env:
           SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
           VERSION: ${{ steps.meta.outputs.version }}
+          RECOVER_DIGEST: ${{ inputs.recover_digest }}
+          RECOVER_IMAGE_ID: ${{ inputs.recover_image_id }}
         run: |
           set -euo pipefail
-          docker build \
-            --platform linux/amd64 \
-            --build-arg "SOURCE_REVISION=${SOURCE_SHA}" \
-            --label "org.opencontainers.image.revision=${SOURCE_SHA}" \
-            --label "org.opencontainers.image.version=${VERSION}" \
-            --tag news-bulletin-playlist:stable-candidate \
-            .
+          if [[ -n "$RECOVER_DIGEST" || -n "$RECOVER_IMAGE_ID" ]]; then
+            if [[ ! "$RECOVER_DIGEST" =~ ^sha256:[a-f0-9]{64}$ || ! "$RECOVER_IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "ERROR: recovery requires the original version digest and tested image ID" >&2
+              exit 1
+            fi
+            tag_digest="$(docker buildx imagetools inspect "$IMAGE_NAME:$VERSION" --format '{{json .Manifest.Digest}}' | jq -er '.')"
+            test "$tag_digest" = "$RECOVER_DIGEST"
+            ref="$IMAGE_NAME@$RECOVER_DIGEST"
+            docker pull --platform linux/amd64 "$ref"
+            if [[ "$(docker image inspect "$ref" --format '{{.Id}}')" != "$RECOVER_IMAGE_ID" ]]; then
+              echo "ERROR: recovered image differs from the original tested image" >&2
+              exit 1
+            fi
+            test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+            test "$(docker image inspect "$ref" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$SOURCE_SHA"
+            test "$(docker image inspect "$ref" --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')" = "$VERSION"
+            docker tag "$ref" news-bulletin-playlist:stable-candidate
+          else
+            docker build \
+              --platform linux/amd64 \
+              --build-arg "SOURCE_REVISION=${SOURCE_SHA}" \
+              --label "org.opencontainers.image.revision=${SOURCE_SHA}" \
+              --label "org.opencontainers.image.version=${VERSION}" \
+              --tag news-bulletin-playlist:stable-candidate \
+              .
+          fi
 
       - name: Smoke test exact stable candidate
         run: |
@@ -173,7 +213,8 @@ jobs:
           docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
           git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh" > "$RUNNER_TEMP/check-image-vulnerabilities.sh"
-          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json"
+          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - name: Check candidate notices and public sqv materials
         env:
@@ -196,8 +237,6 @@ jobs:
             ${{ runner.temp }}/publication-source-revision.txt
           if-no-files-found: warn
           retention-days: 7
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -225,6 +264,10 @@ jobs:
           fi
 
           current_main="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')"
+          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+            echo "ERROR: main advanced since the owner dispatch; check the newest tag and dispatch again" >&2
+            exit 1
+          fi
           merge_base="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${current_main}" --jq '.merge_base_commit.sha')"
           if [[ "$merge_base" != "$SOURCE_SHA" ]]; then
             echo "ERROR: stable source is no longer in current main history" >&2
@@ -235,11 +278,13 @@ jobs:
         id: version
         env:
           VERSION: ${{ steps.meta.outputs.version }}
+          RECOVER_DIGEST: ${{ inputs.recover_digest }}
         run: |
           set -euo pipefail
           image="${IMAGE_NAME}"
           version_ref="${image}:${VERSION}"
-          local_id="$(docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}')"
+          local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
+          test "$(docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}')" = "$local_id"
 
           inspect_error="$(mktemp)"
           trap 'rm -f "$inspect_error"' EXIT
@@ -248,7 +293,15 @@ jobs:
               echo "ERROR: existing version tag returned invalid digest: $digest" >&2
               exit 1
             fi
+            if [[ -n "$RECOVER_DIGEST" && "$digest" != "$RECOVER_DIGEST" ]]; then
+              echo "ERROR: immutable version tag differs from the requested recovery digest" >&2
+              exit 1
+            fi
           else
+            if [[ -n "$RECOVER_DIGEST" ]]; then
+              echo "ERROR: recovery requires the existing immutable version tag" >&2
+              exit 1
+            fi
             if ! grep -Fqi 'manifest unknown' "$inspect_error" && ! grep -Fqi "${version_ref}: not found" "$inspect_error"; then
               cat "$inspect_error" >&2
               echo "ERROR: could not safely determine whether immutable version tag exists" >&2
@@ -283,12 +336,26 @@ jobs:
           set -euo pipefail
           current_tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${VERSION}" --jq '.sha')"
           current_main="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')"
+          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+            echo "ERROR: main advanced since the owner dispatch; check the newest tag and dispatch again" >&2
+            exit 1
+          fi
           merge_base="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${current_main}" --jq '.merge_base_commit.sha')"
           if [[ "$current_tag_sha" != "$SOURCE_SHA" || "$merge_base" != "$SOURCE_SHA" ]]; then
             echo "ERROR: release authorization changed during publication; refusing stable/latest promotion" >&2
             exit 1
           fi
 
+          git fetch --no-recurse-submodules --tags origin refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
+          latest="$(
+            git tag --list 'v*' --merged refs/remotes/origin/main --sort=-version:refname |
+              grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed -n '1p'
+          )"
+          if [[ "$latest" != "$VERSION" ]]; then
+            echo "ERROR: refusing stable regression; newest stable tag on main is $latest, current tag is $VERSION" >&2
+            exit 1
+          fi
       - name: Promote exact digest to stable aliases
         env:
           IMAGE_DIGEST: ${{ steps.version.outputs.digest }}
@@ -297,21 +364,18 @@ jobs:
           set -euo pipefail
           image="${IMAGE_NAME}"
           source_ref="${image}@${IMAGE_DIGEST}"
-
-          promote() {
-            docker buildx imagetools create \
-              --prefer-index=false \
-              --tag "${image}:stable" \
-              --tag "${image}:stable-amd64" \
-              --tag "${image}:latest" \
-              "$source_ref"
-          }
-
-          if ! promote; then
-            echo "WARN: stable alias promotion failed; retrying once" >&2
-            sleep 2
-            promote
+          version_digest="$(docker buildx imagetools inspect "$VERSION_REF" --format '{{json .Manifest.Digest}}' | jq -er '.')"
+          if [[ "$version_digest" != "$IMAGE_DIGEST" ]]; then
+            echo "ERROR: immutable version tag changed before stable promotion" >&2
+            exit 1
           fi
+
+          docker buildx imagetools create \
+            --prefer-index=false \
+            --tag "${image}:stable" \
+            --tag "${image}:stable-amd64" \
+            --tag "${image}:latest" \
+            "$source_ref"
 
           for tag in stable stable-amd64 latest; do
             actual="$(docker buildx imagetools inspect "${image}:${tag}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
