@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Exact stable tag to publish or retry (vMAJOR.MINOR.PATCH)"
+        description: "Exact Docker version to publish or recover (vMAJOR.MINOR.PATCH)"
+        required: true
+        type: string
+      source_sha:
+        description: "Approved full commit SHA for the Git release tag"
         required: true
         type: string
       recover_digest:
@@ -34,6 +38,13 @@ jobs:
       contents: read
       packages: write
 
+    env:
+      VERSION: ${{ inputs.version }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      POLICY_SHA: ${{ github.workflow_sha }}
+      RECOVER_DIGEST: ${{ inputs.recover_digest }}
+      RECOVER_IMAGE_ID: ${{ inputs.recover_image_id }}
+
     steps:
       - name: Require fresh owner dispatch from main
         run: |
@@ -45,64 +56,25 @@ jobs:
             exit 1
           fi
 
-      - name: Validate exact stable release tag
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "ERROR: stable publication requires exact SemVer vMAJOR.MINOR.PATCH without leading zeroes; got $VERSION" >&2
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: refs/tags/${{ inputs.version }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Resolve publication metadata
-        id: meta
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          source_sha="$(git rev-parse HEAD)"
-          tag_sha="$(git rev-parse "refs/tags/${VERSION}^{commit}")"
-          if [[ ! "$source_sha" =~ ^[0-9a-f]{40}$ || "$tag_sha" != "$source_sha" ]]; then
-            echo "ERROR: checked-out stable source does not match ${VERSION}" >&2
-            exit 1
-          fi
-          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.15"
 
-      - name: Require tagged commit from main history
-        env:
-          SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
-          POLICY_SHA: ${{ github.workflow_sha }}
+      - name: Resolve approved stable source from main
         run: |
           set -euo pipefail
-          [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$POLICY_SHA" = "$GITHUB_SHA"
-          test "$POLICY_SHA" = "$(git rev-parse refs/remotes/origin/main)"
-          if ! git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main; then
-            echo "ERROR: stable tag commit must belong to main history" >&2
-            exit 1
-          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "$POLICY_SHA:scripts/check_stable_release.py" > "$RUNNER_TEMP/check_stable_release.py"
+          python -I "$RUNNER_TEMP/check_stable_release.py"
+          git switch --detach "$SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 
-      - name: Require this to be the newest stable SemVer tag
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          latest="$(
-            git tag --list 'v*' --merged refs/remotes/origin/main --sort=-version:refname |
-              grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed -n '1p'
-          )"
-          if [[ "$latest" != "$VERSION" ]]; then
-            echo "ERROR: refusing stable regression; newest stable tag on main is $latest, current tag is $VERSION" >&2
-            exit 1
-          fi
       - name: Validate configuration
         run: |
           set -euo pipefail
@@ -112,11 +84,6 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build or recover exact stable candidate
-        env:
-          SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          RECOVER_DIGEST: ${{ inputs.recover_digest }}
-          RECOVER_IMAGE_ID: ${{ inputs.recover_image_id }}
         run: |
           set -euo pipefail
           if [[ -n "$RECOVER_DIGEST" || -n "$RECOVER_IMAGE_ID" ]]; then
@@ -200,8 +167,6 @@ jobs:
 
       - name: Enforce fixable-critical image vulnerability policy before registry login
         shell: bash
-        env:
-          POLICY_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           trivy --cache-dir "$RUNNER_TEMP/trivy-cache" version --format json > "$RUNNER_TEMP/publication-trivy-version.json"
@@ -217,8 +182,6 @@ jobs:
             "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - name: Check candidate notices and public sqv materials
-        env:
-          POLICY_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           git show "$POLICY_SHA:scripts/check-container-sources.sh" > "$RUNNER_TEMP/check-container-sources.sh"
@@ -245,40 +208,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Revalidate release tag and main ancestry
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
-          VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "ERROR: invalid stable version during promotion: $VERSION" >&2
-            exit 1
-          fi
-
-          current_tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${VERSION}" --jq '.sha')"
-          if [[ "$current_tag_sha" != "$SOURCE_SHA" ]]; then
-            echo "ERROR: release tag moved after validation; expected $SOURCE_SHA, got $current_tag_sha" >&2
-            exit 1
-          fi
-
-          current_main="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')"
-          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
-            echo "ERROR: main advanced since the owner dispatch; check the newest tag and dispatch again" >&2
-            exit 1
-          fi
-          merge_base="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${current_main}" --jq '.merge_base_commit.sha')"
-          if [[ "$merge_base" != "$SOURCE_SHA" ]]; then
-            echo "ERROR: stable source is no longer in current main history" >&2
-            exit 1
-          fi
-
       - name: Publish or reuse immutable version tag
         id: version
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          RECOVER_DIGEST: ${{ inputs.recover_digest }}
         run: |
           set -euo pipefail
           image="${IMAGE_NAME}"
@@ -307,6 +238,7 @@ jobs:
               echo "ERROR: could not safely determine whether immutable version tag exists" >&2
               exit 1
             fi
+            python -I "$RUNNER_TEMP/check_stable_release.py"
             docker tag news-bulletin-playlist:stable-candidate "$version_ref"
             docker push "$version_ref"
             digest="$(docker buildx imagetools inspect "$version_ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
@@ -327,35 +259,6 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "version_ref=$version_ref" >> "$GITHUB_OUTPUT"
 
-      - name: Revalidate release intent immediately before mutable promotion
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
-          VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          current_tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${VERSION}" --jq '.sha')"
-          current_main="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq '.commit.sha')"
-          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
-            echo "ERROR: main advanced since the owner dispatch; check the newest tag and dispatch again" >&2
-            exit 1
-          fi
-          merge_base="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${current_main}" --jq '.merge_base_commit.sha')"
-          if [[ "$current_tag_sha" != "$SOURCE_SHA" || "$merge_base" != "$SOURCE_SHA" ]]; then
-            echo "ERROR: release authorization changed during publication; refusing stable/latest promotion" >&2
-            exit 1
-          fi
-
-          git fetch --no-recurse-submodules --tags origin refs/heads/main:refs/remotes/origin/main
-          test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
-          latest="$(
-            git tag --list 'v*' --merged refs/remotes/origin/main --sort=-version:refname |
-              grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sed -n '1p'
-          )"
-          if [[ "$latest" != "$VERSION" ]]; then
-            echo "ERROR: refusing stable regression; newest stable tag on main is $latest, current tag is $VERSION" >&2
-            exit 1
-          fi
       - name: Promote exact digest to stable aliases
         env:
           IMAGE_DIGEST: ${{ steps.version.outputs.digest }}
@@ -370,6 +273,7 @@ jobs:
             exit 1
           fi
 
+          python -I "$RUNNER_TEMP/check_stable_release.py"
           docker buildx imagetools create \
             --prefer-index=false \
             --tag "${image}:stable" \
@@ -390,4 +294,3 @@ jobs:
             echo "ERROR: immutable version tag changed during stable promotion" >&2
             exit 1
           fi
-

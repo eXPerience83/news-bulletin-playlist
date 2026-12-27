@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -91,16 +92,6 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
     )
     publish = _script_containing(_publish_job(workflow), "local_id=")
     _assert_contains(publish, "publication-image-id.txt", "docker image inspect", '= "$local_id"')
-    if channel == "stable":
-        tag = str(steps[names.index("Validate exact stable release tag")]["run"])
-        for version in ("v1.2.3", "v01.2.3", "v1.2.3-beta", "main", ""):
-            result = subprocess.run(
-                ["bash", "-c", tag], env={"VERSION": version}, capture_output=True, check=False
-            )
-            assert (result.returncode == 0) == (version == "v1.2.3")
-        assert names.index("Validate exact stable release tag") < steps.index(
-            _checkout(_publish_job(workflow))
-        )
 
 
 def test_edge_publication_contract_is_locked() -> None:
@@ -162,6 +153,7 @@ def test_stable_publication_contract_is_locked() -> None:
     inputs = _mapping(dispatch.get("inputs"), "stable inputs")
     version = _mapping(inputs.get("version"), "version input")
     assert version.get("required") == "true"
+    assert _mapping(inputs.get("source_sha"), "approved SHA").get("required") == "true"
     recovery = _mapping(inputs.get("recover_digest"), "recovery input")
     assert recovery.get("required") == "false"
     assert _mapping(inputs.get("recover_image_id"), "original image ID").get("required") == "false"
@@ -172,29 +164,27 @@ def test_stable_publication_contract_is_locked() -> None:
     checkout_with = _mapping(_checkout(publish).get("with"), "stable checkout with")
     assert checkout_with.get("persist-credentials") == "false"
     assert checkout_with.get("fetch-depth") == "0"
-    assert checkout_with.get("ref") == "refs/tags/${{ inputs.version }}"
-
-    validate_tag = _script_containing(publish, "stable publication requires exact SemVer")
-    metadata = _script_containing(publish, "refs/tags/${VERSION}^{commit}")
-    main_history = _script_containing(publish, "git merge-base --is-ancestor")
-    newest_tag = str(
-        next(
-            step["run"]
-            for step in _steps(publish)
-            if step.get("name") == "Require this to be the newest stable SemVer tag"
-        )
-    )
+    assert checkout_with.get("ref") == "${{ github.sha }}"
+    assert publish["env"] == {
+        "VERSION": "${{ inputs.version }}",
+        "SOURCE_SHA": "${{ inputs.source_sha }}",
+        "POLICY_SHA": "${{ github.workflow_sha }}",
+        "RECOVER_DIGEST": "${{ inputs.recover_digest }}",
+        "RECOVER_IMAGE_ID": "${{ inputs.recover_image_id }}",
+    }
+    guard = 'python -I "$RUNNER_TEMP/check_stable_release.py"'
+    metadata = _script_containing(publish, "git switch --detach")
+    load_policy = 'git show "$POLICY_SHA:scripts/check_stable_release.py"'
+    assert metadata.index(load_policy) < metadata.index(guard)
+    assert metadata.index(guard) < metadata.index('git switch --detach "$SOURCE_SHA"')
+    _assert_contains(metadata, 'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"')
     build = _script_containing(publish, "SOURCE_REVISION=${SOURCE_SHA}")
     smoke = _script_containing(publish, "127.0.0.1:18791:8080")
-    revalidate = _script_containing(publish, "release tag moved after validation")
     publish_version = _script_containing(publish, 'version_ref="${image}:${VERSION}"')
-    pre_promote = _script_containing(publish, "release authorization changed during publication")
     promote = _script_containing(publish, '--tag "${image}:stable-amd64"')
 
-    _assert_contains(validate_tag, "^v(0|[1-9][0-9]*)", "VERSION")
-    _assert_contains(metadata, 'source_sha="$(git rev-parse HEAD)"', "tag_sha=")
-    _assert_contains(main_history, "refs/remotes/origin/main", "SOURCE_SHA")
-    _assert_contains(newest_tag, "git tag --list 'v*'", "refs/remotes/origin/main")
+    assert publish_version.index(guard) < publish_version.index('docker push "$version_ref"')
+    assert guard + "\ndocker buildx imagetools create" in promote
     _assert_contains(
         build,
         '--build-arg "SOURCE_REVISION=${SOURCE_SHA}"',
@@ -207,7 +197,6 @@ def test_stable_publication_contract_is_locked() -> None:
         "--cap-drop ALL",
         "--security-opt no-new-privileges:true",
     )
-    _assert_contains(revalidate, "commits/${VERSION}", "branches/main", "SOURCE_SHA")
     _assert_contains(
         build, 'docker pull --platform linux/amd64 "$ref"', '"$SOURCE_SHA"', '"$VERSION"'
     )
@@ -221,10 +210,6 @@ def test_stable_publication_contract_is_locked() -> None:
         'resolved_ref="${image}@${digest}"',
         "resolved_id",
         "local_id",
-    )
-    _assert_contains(pre_promote, "commits/${VERSION}", "branches/main", "SOURCE_SHA")
-    assert pre_promote.index("git fetch --no-recurse-submodules --tags origin") < pre_promote.index(
-        "git tag --list"
     )
     assert promote.index("immutable version tag changed before") < promote.index(
         "imagetools create"
@@ -243,11 +228,131 @@ def test_stable_publication_contract_is_locked() -> None:
     assert '--tag "${image}:edge"' not in promote
 
 
+@pytest.mark.parametrize(
+    ("version", "tags", "recovery", "selected"),
+    [
+        ("v0.1.10", "v0.1.9 release-0.1.10", False, "release-0.1.10"),
+        ("v0.10.0", "v0.9.9 release-0.10.0", False, "release-0.10.0"),
+        ("v1.0.0", "v0.99.99 release-1.0.0", True, "release-1.0.0"),
+        ("v0.1.3", "v0.1.3", True, "v0.1.3"),
+        ("v0.1.3", "v0.1.3", False, None),
+        ("v0.1.3", "v0.1.3 release-0.1.4", True, None),
+        ("v0.1.4", "release-0.1.4 v0.1.10", False, None),
+        ("v0.1.4", "release-0.1.4 release-999.0.0", False, None),
+        ("v0.1.4", "v0.1.4 release-0.1.4", True, None),
+        ("v0.1.4", "v0.1.3 release-0.1.3 release-0.1.4", False, None),
+        ("v0.1.4", "release-0.1.4 release-0.1.5-beta v0.1.07", False, "release-0.1.4"),
+        ("v0.1.4", "", False, None),
+    ],
+)
+def test_stable_git_tag_selection(
+    version: str, tags: str, recovery: bool, selected: str | None
+) -> None:
+    from scripts.check_stable_release import select_ref
+
+    refs = {f"refs/tags/{tag}": "a" * 40 for tag in tags.split()}
+    if selected:
+        assert select_ref(refs, version, recovery) == f"refs/tags/{selected}"
+    else:
+        with pytest.raises(SystemExit):
+            select_ref(refs, version, recovery)
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "v01.1.4",
+        "v0.01.4",
+        "v0.1.04",
+        "v0.1.4-beta",
+        "v0.1.4+meta",
+        "v0.1",
+        "v0.1.4/extra",
+        "0.1.4",
+        "release-0.1.4",
+        "v0.1.4\n",
+        "v0.3.0b1",
+    ],
+)
+def test_stable_rejects_noncanonical_manual_versions(version: str) -> None:
+    from scripts.check_stable_release import select_ref
+
+    with pytest.raises(SystemExit):
+        select_ref({"refs/tags/release-0.1.4": "a" * 40}, version, False)
+
+
+def test_stable_revalidates_current_git_and_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    from scripts import check_stable_release
+
+    source, main, tag_object = "a" * 40, "b" * 40, "c" * 40
+    ref = "refs/tags/release-0.1.4"
+    remote = {"refs/heads/main": main, ref: tag_object}
+    local = {ref: tag_object, ref + "^{commit}": source}
+    files = {
+        source + ":pyproject.toml": '[project]\nversion = "0.1.4"',
+        source + ":src/news_bulletin_playlist/__init__.py": '__version__ = "0.1.4"',
+    }
+
+    def git(*args: str) -> str:
+        match args:
+            case ("ls-remote", "--refs", "origin", *patterns):
+                assert patterns == ["refs/heads/main", "refs/tags/v*", "refs/tags/release-*"]
+                return "\n".join(f"{oid}\t{name}" for name, oid in remote.items())
+            case ("show-ref", "--verify", "--hash", name) | ("rev-parse", "--verify", name):
+                return local[name]
+            case ("show", path):
+                return files[path]
+            case ("merge-base", "--is-ancestor", candidate, policy):
+                assert (candidate, policy) == (source, main)
+                return ""
+        raise AssertionError(args)
+
+    monkeypatch.setattr(check_stable_release, "git", git)
+    for key, value in {
+        "VERSION": "v0.1.4",
+        "SOURCE_SHA": source,
+        "POLICY_SHA": main,
+        "GITHUB_SHA": main,
+        "RECOVER_DIGEST": "",
+        "RECOVER_IMAGE_ID": "",
+    }.items():
+        monkeypatch.setenv(key, value)
+    check_stable_release.validate()
+    for key, value in (
+        ("SOURCE_SHA", "d" * 40),
+        ("SOURCE_SHA", "main"),
+        ("GITHUB_SHA", source),
+        ("RECOVER_DIGEST", "sha256:" + "f" * 64),
+        ("RECOVER_IMAGE_ID", "bad"),
+    ):
+        with monkeypatch.context() as change, pytest.raises(SystemExit):
+            change.setenv(key, value)
+            check_stable_release.validate()
+    for mapping, name, value in (
+        (remote, "refs/heads/main", source),
+        (remote, ref, source),
+        (remote, "refs/tags/release-0.1.10", source),
+        (remote, "refs/tags/v0.1.4", source),
+        (local, ref + "^{commit}", main),
+        (files, source + ":pyproject.toml", '[project]\nversion = "0.3.0b1"'),
+        (files, source + ":src/news_bulletin_playlist/__init__.py", '__version__ = "0.1.5"'),
+    ):
+        with monkeypatch.context() as change, pytest.raises(SystemExit):
+            change.setitem(mapping, name, value)
+            check_stable_release.validate()
+    del remote[ref]
+    with pytest.raises(SystemExit):
+        check_stable_release.validate()
+
+
 def test_stable_recovery_never_creates_or_overwrites_a_version(tmp_path: Path) -> None:
     job = _publish_job(_workflow(STABLE_PATH))
     publish = _script_containing(job, 'version_ref="${image}:${VERSION}"')
     recover = _script_containing(job, 'docker pull --platform linux/amd64 "$ref"')
     promote = _script_containing(job, 'source_ref="${image}@${IMAGE_DIGEST}"')
+    (tmp_path / "check_stable_release.py").write_text(
+        'import os, sys\nsys.exit(int(os.environ["BLOCK"]))\n'
+    )
     docker = tmp_path / "docker"
     docker.write_text(
         """#!/bin/bash
@@ -274,7 +379,8 @@ esac
     image_id = "sha256:" + "c" * 64
     (tmp_path / "publication-image-id.txt").write_text(image_id)
     env = {
-        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "PATH": f"{tmp_path}:{Path(sys.executable).parent}:/usr/bin:/bin",
+        "BLOCK": "0",
         "RUNNER_TEMP": str(tmp_path),
         "GITHUB_OUTPUT": str(tmp_path / "outputs"),
         "LOCAL_ID": image_id,
@@ -308,6 +414,18 @@ esac
         assert (tmp_path / "promoted").exists() == (existing == digest)
         (tmp_path / "promoted").unlink(missing_ok=True)
 
+    # A failed final check must stop both kinds of registry writes.
+    for script, existing in ((publish, ""), (promote, digest)):
+        result = subprocess.run(
+            ["bash", "-c", script],
+            env={**env, "BLOCK": "1", "EXISTING": existing, "RECOVER_DIGEST": ""},
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert not (tmp_path / "promoted").exists()
+        assert not (tmp_path / "written").exists()
+
     for change in (
         {"RECOVER_DIGEST": ""},
         {"RECOVER_IMAGE_ID": ""},
@@ -337,7 +455,7 @@ def test_stable_vulnerability_gate_precedes_registry_login() -> None:
     config = _mapping(steps[scan].get("with"), "Trivy inputs")
     assert config["image-ref"] == "news-bulletin-playlist:stable-candidate"
     assert config["cache"] == "false"
-    assert steps[gate].get("env") == {"POLICY_SHA": "${{ github.workflow_sha }}"}
+    assert _publish_job(_workflow(STABLE_PATH))["env"]["POLICY_SHA"] == "${{ github.workflow_sha }}"
     script = str(steps[gate]["run"])
     _assert_contains(
         script, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"', "enforce"
