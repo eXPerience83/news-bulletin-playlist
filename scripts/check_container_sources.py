@@ -64,11 +64,17 @@ def fingerprints(container, path):
                 if member.isdir():
                     continue
                 require(member.isfile() and name not in result, f"Unexpected path {name}")
+                require(member.size > 0, f"Empty file {name}")
                 result[name] = hashlib.file_digest(tar.extractfile(member), "sha256").hexdigest()
         # Drain the final tar padding before checking the exit code.
         proc.stdout.read()
         require(proc.wait() == 0, f"Cannot read {path}")
     for name, target in aliases.items():
+        visited = {name}
+        while target in aliases:
+            require(target not in visited, f"Cyclic copyright alias {name}")
+            visited.add(target)
+            target = aliases[target]
         if target + "/copyright" in result:
             result[name + "/copyright"] = result[target + "/copyright"]
     return result
@@ -152,7 +158,9 @@ def capture(image, root, policy, expected_id):
         )
         for path in policy["runtime"]:
             if path.startswith("/") and not path.startswith(modules + "/"):
-                runtime[path] = sha(copy(container, path))
+                content = copy(container, path)
+                require(content, f"Empty file {path}")
+                runtime[path] = sha(content)
     finally:
         docker("rm", "-v", container)
     require(runtime["/usr/bin/sqv"] == policy["runtime"]["/usr/bin/sqv"], "Changed sqv bytes")

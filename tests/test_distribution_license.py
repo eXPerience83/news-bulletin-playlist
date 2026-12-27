@@ -1,9 +1,12 @@
 """Public distribution metadata must agree across the project and container."""
 
+import io
 import json
+import tarfile
 import tomllib
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -146,6 +149,32 @@ def test_candidate_changes_are_local_and_exact(reviewed) -> None:
     assert "Base or inherited layers changed" in sources.differences(candidate, policy)
 
 
+@pytest.mark.parametrize("cycle", [False, True])
+def test_copyright_aliases_are_order_independent(monkeypatch, cycle) -> None:
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as tar:
+        for name, target in (("a", "b"), ("b", "a" if cycle else "c")):
+            entry = tarfile.TarInfo(f"doc/{name}")
+            entry.type = tarfile.SYMTYPE
+            entry.linkname = target
+            tar.addfile(entry)
+        notice = tarfile.TarInfo("doc/c/copyright")
+        notice.size = 3
+        tar.addfile(notice, io.BytesIO(b"abc"))
+    proc = MagicMock()
+    proc.__enter__.return_value = proc
+    proc.stdout = io.BytesIO(data.getvalue())
+    proc.wait.return_value = 0
+    monkeypatch.setattr(sources.subprocess, "Popen", lambda *args, **kwargs: proc)
+    if cycle:
+        with pytest.raises(ValueError, match="Cyclic copyright alias"):
+            sources.fingerprints("fixture", "/usr/share/doc")
+    else:
+        assert sources.fingerprints("fixture", "/usr/share/doc") == {
+            f"{name}/copyright": sources.sha(b"abc") for name in "abc"
+        }
+
+
 def test_dpkg_versions_epochs_and_build_links() -> None:
     rows, links, names = sources.installed(
         b"Package: sqv\nStatus: install ok installed\nArchitecture: amd64\n"
@@ -196,6 +225,10 @@ def test_materials_require_exact_pairs_and_current_assets(reviewed, monkeypatch)
     monkeypatch.setattr(sources, "fetch", fetch)
     monkeypatch.setattr(sources, "release", assets.__getitem__)
     sources.check_materials(policy, candidate)
+    with monkeypatch.context() as missing:
+        missing.setattr(sources, "archived", lambda _: set(required) - {"gdbm 1.24-2"})
+        with pytest.raises(ValueError, match="Missing archived materials.*gdbm 1.24-2"):
+            sources.check_materials(policy, candidate)
     candidate["packages"]["libgdbm6t64"][3] = "1.24-3"
     with pytest.raises(ValueError, match="Unclassified sources"):
         sources.check_materials(policy, candidate)
@@ -271,6 +304,12 @@ def test_recovery_binds_candidate_to_original_scan(reviewed, monkeypatch) -> Non
     assert not sources.differences(actual, policy)
     with pytest.raises(ValueError, match="scanned image"):
         sources.capture("stable-candidate", ROOT, policy, "sha256:" + "b" * 64)
+    with monkeypatch.context() as empty:
+        empty.setattr(
+            sources, "copy", lambda c, path: b"" if path.endswith("/GPL-2") else copy(c, path)
+        )
+        with pytest.raises(ValueError, match="Empty file.*GPL-2"):
+            sources.capture("stable-candidate", ROOT, policy, image_id)
     monkeypatch.setattr(sources, "copy", lambda *_: b"bad")
     with pytest.raises(ValueError, match="THIRD_PARTY_NOTICES"):
         sources.capture("stable-candidate", ROOT, policy, image_id)
