@@ -120,8 +120,9 @@ After a partial promotion, inspect all aliases and the version tag. Use the orig
 
 Recovery checks the existing tag, pulls the exact digest and verifies its image ID, AMD64 platform and source/version labels. It repeats smoke, security and source checks and verifies the version tag again before promoting the aliases. It never writes the version tag. Keep the existing immutable references and reconcile the aliases in the next authorized promotion.
 
-Keep the reviewed coverage profile in main until the promotion is complete.
-If the profile has changed or an official descriptor has disappeared, leave
+Keep the reviewed coverage profile, LICENSE and THIRD_PARTY_NOTICES.txt in
+main until the promotion is complete. If any of these has changed or an
+official descriptor has disappeared, leave
 the aliases in place. Compare the original evidence with the recovered image.
 Use a reviewed change on main to restore the applicable profile or replace
 the locator after verifying the same source identity, size and digest.
@@ -206,7 +207,7 @@ layer may vary with the application. Review changes to their scope separately.
 
 Container keeps its existing inventory and adds the actual layer IDs. It
 reports differences offline so an unrelated development PR can continue.
-Missing required local notices, invalid identity or changed sqv bytes fail
+Missing required local notices, invalid identity or changed sqv bytes or identity fail
 immediately. A publisher checks the exact scanned image ID before registry
 login and stops on any unreviewed difference. Stable uses the policy, checker
 and notices from the trusted workflow revision, including during recovery.

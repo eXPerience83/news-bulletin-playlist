@@ -142,6 +142,11 @@ def capture(image, root, policy, expected_id):
         for name, row in packages.items():
             row.append(notices.get(name + "/copyright"))
         runtime = fingerprints(container, SITE)
+        for package in ("babel", "pillow"):
+            pattern = rf"{package}-[^/]+\.dist-info/licenses/LICENSE"
+            require(
+                any(re.fullmatch(pattern, key) for key in runtime), f"Missing {package} LICENSE"
+            )
         app = [
             key
             for key in runtime
@@ -164,6 +169,7 @@ def capture(image, root, policy, expected_id):
     finally:
         docker("rm", "-v", container)
     require(runtime["/usr/bin/sqv"] == policy["runtime"]["/usr/bin/sqv"], "Changed sqv bytes")
+    require(packages.get("sqv") == policy["packages"]["sqv"], "Changed sqv identity or notice")
     missing = [name for name, row in packages.items() if not row[-1]]
     require(not missing, f"Missing Debian copyright notices: {missing}")
     bases = re.findall(r"^FROM\s+(\S+)", Path("Dockerfile").read_text(), re.M | re.I)

@@ -81,14 +81,12 @@ def test_publishers_check_the_reviewed_sources_before_writing() -> None:
     assert "check-container-sources.sh news-bulletin-playlist:ci inventory" in ci
     for channel in ("edge", "beta", "stable"):
         workflow = (workflows / f"publish-{channel}-amd64.yml").read_text()
-        gate = workflow.index("check-container-sources.sh")
+        command = f"check-container-sources.sh news-bulletin-playlist:{channel}-candidate publish"
+        gate = workflow.index(command)
         assert gate < workflow.index("Log in to GHCR") < workflow.index("docker push ")
         if channel != "beta":
             assert gate < workflow.index("docker buildx imagetools create")
-        assert (
-            f"news-bulletin-playlist:{channel}-candidate publish "
-            '"$(cat "$RUNNER_TEMP/publication-image-id.txt")"'
-        ) in workflow
+        assert command + ' "$(cat "$RUNNER_TEMP/publication-image-id.txt")"' in workflow
         if channel == "stable":
             assert 'git show "$POLICY_SHA:scripts/container-sources.json"' in workflow
             assert 'git show "$POLICY_SHA:scripts/check_container_sources.py"' in workflow
@@ -302,6 +300,23 @@ def test_recovery_binds_candidate_to_original_scan(reviewed, monkeypatch) -> Non
     monkeypatch.setattr(sources, "fetch", lambda *_: pytest.fail("Offline capture used network"))
     actual = sources.capture("stable-candidate", ROOT, policy, image_id)
     assert not sources.differences(actual, policy)
+    for package in ("babel", "pillow"):
+        with monkeypatch.context() as missing:
+            missing.setattr(
+                sources,
+                "fingerprints",
+                lambda c, path, package=package: {
+                    k: v
+                    for k, v in fingerprints(c, path).items()
+                    if not k.startswith(package + "-")
+                },
+            )
+            with pytest.raises(ValueError, match=f"Missing {package} LICENSE"):
+                sources.capture("stable-candidate", ROOT, policy, image_id)
+    candidate["packages"]["sqv"][0] = "1.3.0-3+b3"
+    with pytest.raises(ValueError, match="Changed sqv identity"):
+        sources.capture("stable-candidate", ROOT, policy, image_id)
+    candidate["packages"]["sqv"][0] = policy["packages"]["sqv"][0]
     with pytest.raises(ValueError, match="scanned image"):
         sources.capture("stable-candidate", ROOT, policy, "sha256:" + "b" * 64)
     with monkeypatch.context() as empty:
