@@ -112,6 +112,11 @@ def reviewed():
 def test_candidate_changes_are_local_and_exact(reviewed) -> None:
     policy, candidate = reviewed
     assert sources.differences(candidate, policy) == []
+    candidate["layers"].append(sources.EMPTY_LAYER)
+    assert sources.differences(candidate, policy) == []
+    candidate["layers"][-1] = "sha256:" + "2" * 64
+    assert sources.differences(candidate, policy) == ["Base or inherited layers changed"]
+    candidate["layers"].pop()
     candidate["packages"]["libgdbm6t64"][3] = "1.24-3"
     candidate["packages"]["passwd"][3] = "1:4.17.4-2"
     candidate["packages"]["coreutils"][0] = "9.7-4"

@@ -14,6 +14,7 @@ SOURCES = "eXPerience83/third-party-sources"
 PYTHON = "/usr/local/lib/python3.15"
 SITE = "/opt/venv/lib/python3.15/site-packages"
 LICENSES = "/usr/share/licenses/news-bulletin-playlist"
+EMPTY_LAYER = "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
 HEADER = (
     "binary_package\tbinary_version\tarchitecture\tsource_package\tsource_version"
     "\tbuilt_using\tstatic_built_using"
@@ -175,7 +176,9 @@ def differences(candidate, policy):
     changes = []
     layers = candidate["layers"]
     base = policy["layers"]
-    # Four product copies and the data directory follow the immutable base.
+    # BuildKit can append an empty WORKDIR layer after the copies and /data.
+    if layers[-1:] == [EMPTY_LAYER]:
+        layers = layers[:-1]
     if (
         candidate["bases"] != [policy["base"]] * 2
         or layers[: len(base)] != base
