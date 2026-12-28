@@ -271,29 +271,33 @@ def simulate(
     }
 
 
+def referrer_state(digest, tags, auth):
+    index, link = get(f"{REGISTRY}/referrers/{digest}", auth, missing=True)
+    prefix = digest.replace(":", "-")
+    fallback = index is None
+    if fallback:
+        index, link = get(f"{REGISTRY}/manifests/{prefix}", auth, missing=True)
+    state = "unverified"
+    if index is None:
+        state = "api-and-fallback-unavailable"
+    if index and not link and not any(t == prefix or t.startswith(prefix + ".") for t in tags):
+        doc = json.loads(index)
+        if (
+            doc.get("schemaVersion") == 2
+            and doc.get("mediaType") in INDEX
+            and doc.get("manifests") == []
+        ):
+            state = "fallback-empty" if fallback else "api-empty"
+    return state
+
+
 def registry_snapshot(records, tags, token):
     auth = "Bearer " + token
 
     def inspect(digest):
         raw, _ = get(f"{REGISTRY}/manifests/{digest}", auth)
         require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "Digest mismatch")
-        index, link = get(f"{REGISTRY}/referrers/{digest}", auth, missing=True)
-        prefix = digest.replace(":", "-")
-        fallback = index is None
-        if fallback:
-            index, link = get(f"{REGISTRY}/manifests/{prefix}", auth, missing=True)
-        state = "unverified"
-        if index is None:
-            state = "api-and-fallback-unavailable"
-        if index and not link and not any(t == prefix or t.startswith(prefix + ".") for t in tags):
-            doc = json.loads(index)
-            if (
-                doc.get("schemaVersion") == 2
-                and doc.get("mediaType") in INDEX
-                and doc.get("manifests") == []
-            ):
-                state = "fallback-empty" if fallback else "api-empty"
-        return digest, json.loads(raw), state
+        return digest, json.loads(raw), referrer_state(digest, tags, auth)
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(inspect, records))
@@ -496,6 +500,19 @@ def main(*, maintenance=False):
         if len(matches) == 1:
             legacy[tag] = matches[0]
     prs = pull_requests(auth, tags)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        registry_auth = "Bearer " + json.loads(raw)["token"]
+        checked = pool.map(lambda d: referrer_state(d, tags, registry_auth), records)
+        require(dict(zip(records, checked, strict=True)) == refs, "Referrer evidence changed")
+    require(
+        pages(
+            API + "/actions/workflows/container.yml/runs?event=push&status=success",
+            auth,
+            "workflow_runs",
+        )
+        == historical,
+        "Historical publication evidence changed",
+    )
     require(inventory(pages(VERSIONS + "?state=active", auth))[0] == records, "Inventory changed")
     require(
         publication_history(auth, tags, records) == (histories, pending),
