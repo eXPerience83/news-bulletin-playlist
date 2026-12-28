@@ -120,6 +120,8 @@ After a partial promotion, inspect all aliases and the version tag. Use the orig
 
 Recovery checks the existing tag, pulls the exact digest and verifies its image ID, AMD64 platform and source/version labels. It repeats smoke, security and source checks and verifies the version tag again before promoting the aliases. It never writes the version tag. Keep the existing immutable references and reconcile the aliases in the next authorized promotion.
 
+For a run with a `stable-evidence` line, save the original version-step log and unmodified ZIP in private storage before the seven-day expiry. Verify the run, first attempt, owner, workflow, artifact ID, repository and revision in Actions. Use `python3 scripts/verify_stable_evidence.py original.zip version.log --run-id RUN --attempt 1 --artifact-id ID --revision SHA --version VERSION` with those independently recorded values. Check the returned values against the original version push and the live digest. If either original file is lost or the version step stopped before the receipt, stop and reconcile manually. A current tag cannot supply the missing evidence.
+
 Keep the reviewed coverage profile, LICENSE and THIRD_PARTY_NOTICES.txt in
 main until the promotion is complete. If any of these has changed or an
 official descriptor has disappeared, leave

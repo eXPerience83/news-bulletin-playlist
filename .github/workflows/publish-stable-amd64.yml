@@ -193,6 +193,7 @@ jobs:
           (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")")
 
       - name: Upload publication vulnerability evidence
+        id: evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -214,8 +215,12 @@ jobs:
 
       - name: Publish or reuse immutable version tag
         id: version
+        env:
+          EVIDENCE_ID: ${{ steps.evidence.outputs.artifact-id }}
+          EVIDENCE_SHA256: ${{ steps.evidence.outputs.artifact-digest }}
         run: |
           set -euo pipefail
+          [[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ && "$EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]
           image="${IMAGE_NAME}"
           version_ref="${image}:${VERSION}"
           local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
@@ -260,6 +265,9 @@ jobs:
             exit 1
           fi
 
+          printf 'stable-evidence %s %s %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EVIDENCE_ID" "$EVIDENCE_SHA256" \
+            "$SOURCE_SHA" "$local_id" "$VERSION" "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "version_ref=$version_ref" >> "$GITHUB_OUTPUT"
 
