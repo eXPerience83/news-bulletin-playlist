@@ -1,4 +1,4 @@
-"""Read-only inventory of this repository's GHCR versions. No apply mode or approval hash."""
+"""Read-only inventory of this repository's GHCR versions for the channel review."""
 
 import base64
 import collections
@@ -450,10 +450,11 @@ def pull_requests(auth, tags):
     return prs
 
 
-def main():
+def main(*, maintenance=False):
     require(
         os.environ["GITHUB_REPOSITORY"] == OWNER + "/" + REPO
-        and os.environ["GITHUB_REF"] == "refs/heads/main"
+        and os.environ["GITHUB_REF"]
+        == ("refs/heads/maintenance/ghcr-news-20261228" if maintenance else "refs/heads/main")
         and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
         and os.environ["GITHUB_ACTOR_ID"] == "16572400"
         and os.environ["GITHUB_TRIGGERING_ACTOR"] == OWNER
@@ -464,7 +465,9 @@ def main():
     auth = "Bearer " + token
     expected = os.environ["GITHUB_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}", expected), "Expected revision")
-    require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
+    head = json.loads(get(API + "/commits/main", auth)[0])["sha"]
+    if not maintenance:
+        require(head == expected, "Main changed")
     rows = pages(VERSIONS + "?state=active", auth)
     records, tags = inventory(rows)
     histories, pending = publication_history(auth, tags, records)
@@ -499,13 +502,16 @@ def main():
         "Publication history changed",
     )
     require(pull_requests(auth, tags) == prs, "PR state changed")
-    require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
+    require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == head, "Main changed")
     now = datetime.now(UTC)
     mode = os.environ.get("CHANNEL_REVIEW", "false")
     require(mode in ("true", "false"), "Invalid review mode")
     result = simulate(
         rows, docs, refs, runs, prs, now, legacy=legacy, pending=pending, one_off=mode == "true"
     )
+    if maintenance:
+        require(mode == "true", "Expected one-off mode")
+        return head, records, tags, docs, refs, result, json.loads(raw)["token"]
     label = "One-off channel review" if mode == "true" else "30-day read-only review"
     print(label, collections.Counter(row["status"] for row in result.values()))
     print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))

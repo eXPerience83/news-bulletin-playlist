@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from scripts import ghcr_preview as preview
+from scripts import ghcr_retire as writer
 
 NOW = datetime(2026, 12, 28, tzinfo=UTC)
 
@@ -33,6 +34,35 @@ def image():
         "config": {"digest": digest(99)},
         "layers": [],
     }
+
+
+def test_maintenance_stops_on_drift_or_an_unreadable_survivor(monkeypatch):
+    protected = b"fixture"
+    keep = "sha256:" + hashlib.sha256(protected).hexdigest()
+    records = {digest(n): dict(version(n, []), updated_at=NOW.isoformat()) for n in (1, 2)}
+    records[keep] = dict(version(3, ["latest"]), name=keep, updated_at=NOW.isoformat())
+    deleted = []
+
+    def get(url, auth, *, missing=False):
+        if url.endswith(keep):
+            return (protected if not deleted else b"changed"), ""
+        if missing:
+            return None, ""
+        return json.dumps(records[digest(1)]).encode(), ""
+
+    def request(command, **kwargs):
+        deleted.append(command[-1])
+        return type("Response", (), {"stdout": b"HTTP/2 204 No Content"})()
+
+    monkeypatch.setattr(writer, "guard", lambda *args, **kwargs: None)
+    monkeypatch.setattr(writer, "read", lambda _: {"resources": {"core": {"remaining": 500}}})
+    monkeypatch.setattr(preview, "get", get)
+    monkeypatch.setattr(preview, "pages", lambda *args: list(records.values()))
+    monkeypatch.setattr(preview, "registry_snapshot", lambda *args: ({}, {digest(1): "api-empty"}))
+    monkeypatch.setattr(writer.subprocess, "run", request)
+    with pytest.raises(ValueError, match="Survivor unavailable"):
+        writer.retire("head", "main", records, {keep}, [digest(1), digest(2)], "test")
+    assert len(deleted) == 1 and deleted[0].endswith("/1")
 
 
 def test_edges_distinct_and_rollback_closure():

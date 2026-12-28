@@ -1,20 +1,32 @@
-name: GHCR read-only preview
-
+name: GHCR manual maintenance for News
 on:
   workflow_dispatch:
     inputs:
-      channel_review:
-        description: "One-off channel review without an age threshold (read-only)"
+      mode:
+        type: choice
+        options: [preview, apply]
+        default: preview
+      preview_run:
+        type: string
+      approved_plan:
+        type: string
+      reviewed:
         type: boolean
         default: false
-
 permissions: {}
-
+concurrency:
+  group: ghcr-news-maintenance
+  cancel-in-progress: false
+env:
+  CHANNEL_REVIEW: "true"
+  MODE: ${{ inputs.mode }}
+  PREVIEW_RUN: ${{ inputs.preview_run }}
+  APPROVED_PLAN: ${{ inputs.approved_plan }}
 jobs:
   preview:
-    if: github.ref == 'refs/heads/main' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    if: github.ref == 'refs/heads/maintenance/ghcr-news-20261228' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && inputs.mode == 'preview'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read
@@ -24,8 +36,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Compare observed versions without issuing deletion approval
+      - name: Review the exact public inventory
+        id: review
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CHANNEL_REVIEW: ${{ inputs.channel_review }}
-        run: python3 -I scripts/ghcr_preview.py
+        run: python3 scripts/ghcr_retire.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: news-plan-${{ steps.review.outputs.digest }}
+          path: news-plan.json
+          retention-days: 7
+          if-no-files-found: error
+  apply:
+    if: github.ref == 'refs/heads/maintenance/ghcr-news-20261228' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && inputs.mode == 'apply' && inputs.reviewed && inputs.preview_run != '' && inputs.approved_plan != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify the approved plan and retire exact versions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/ghcr_retire.py
