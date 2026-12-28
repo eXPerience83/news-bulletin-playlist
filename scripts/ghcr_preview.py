@@ -152,6 +152,18 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
         keep[digest].add("pin")
     recent = []
     published = set()
+    newest_pr = {}
+    for tag, digest in tags.items():
+        if match := PR.fullmatch(tag):
+            number = int(match[1])
+            if prs.get(number, {}).get("state") != "open":
+                continue
+            try:
+                date = datetime.fromisoformat(records[digest]["created_at"])
+                require(date.tzinfo is not None and date <= now, "Invalid candidate date")
+                newest_pr[number] = max(date, newest_pr.get(number, date))
+            except TypeError, KeyError, ValueError:
+                hold[digest].add("uncertain-date")
     for run in sorted(runs, key=lambda x: x["created_at"], reverse=True):
         if run["status"] != "completed" or run["conclusion"] != "success":
             continue
@@ -166,11 +178,17 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
         if tag in ALIASES or VERSION.fullmatch(tag):
             keep[digest].add(tag)
         elif match := PR.fullmatch(tag):
-            pr = prs.get(int(match[1]), {})
+            number = int(match[1])
+            pr = prs.get(number, {})
             if pr.get("state") == "open":
-                if pr["head"]["sha"].startswith(match[2]):
+                current = pr.get("head", {}).get("sha", "")
+                if re.fullmatch(r"[a-f0-9]{40}", current) and current.startswith(match[2]):
                     keep[digest].add("open-pr")
-                else:
+                elif (
+                    not re.fullmatch(r"[a-f0-9]{40}", current)
+                    or hold.get(digest)
+                    or (datetime.fromisoformat(records[digest]["created_at"]) >= newest_pr[number])
+                ):
                     hold[digest].add("changed-pr-head")
             elif pr.get("state") != "closed" or not pr.get("closed_at"):
                 hold[digest].add("unknown-pr")
@@ -193,15 +211,17 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
             hold[digest].add("uncertain-date")
         if refs[digest] not in ("api-empty", "fallback-empty"):
             hold[digest].add("referrers")
-    queue = list(set(keep) | set(hold))
-    seen = set(queue)
-    while queue:
-        parent = queue.pop()
-        for child in edges[parent]:
-            keep[child].add("retained-parent")
-            if child not in seen:
-                queue.append(child)
-                seen.add(child)
+    # Distinguish dependencies of proven roots from those of unresolved ones.
+    for roots, reason in ((keep, "retained-parent"), (hold, "unresolved-parent")):
+        queue = list(roots)
+        seen = set(queue)
+        while queue:
+            parent = queue.pop()
+            for child in edges[parent]:
+                roots[child].add(reason)
+                if child not in seen:
+                    queue.append(child)
+                    seen.add(child)
     return {
         d: {
             "id": records[d]["id"],
@@ -250,6 +270,9 @@ def main():
     )
     token = os.environ["GITHUB_TOKEN"]
     auth = "Bearer " + token
+    expected = os.environ["GITHUB_SHA"]
+    require(re.fullmatch(r"[a-f0-9]{40}", expected), "Expected revision")
+    require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     rows = pages(VERSIONS + "?state=active", auth)
     records, tags = inventory(rows)
     basic = base64.b64encode(f"{OWNER}:{token}".encode()).decode()
@@ -287,10 +310,17 @@ def main():
         require(pr["number"] == number, "Unexpected PR")
         prs[number] = pr
     require(inventory(pages(VERSIONS + "?state=active", auth))[0] == records, "Inventory changed")
+    require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     now = datetime.now(UTC)
     for age in (720, 24):
         result = simulate(rows, docs, refs, runs, prs, now, age=age, legacy=legacy)
+        # A local observation cannot establish an external pin or a deployed rollback.
+        for row in result.values():
+            if row["status"] == "REVIEW":
+                row["status"] = "HOLD"
+                row["reasons"].append("external-references-not-confirmed")
         print(age, "hours", collections.Counter(row["status"] for row in result.values()))
+        print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))
 
 
 if __name__ == "__main__":

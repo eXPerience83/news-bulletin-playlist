@@ -80,3 +80,37 @@ def test_reject_incomplete_graph_and_ambiguous_inventory():
         preview.inventory(rows + rows)
     with pytest.raises(ValueError, match="Incomplete"):
         preview.simulate(rows, {digest(1): image()}, {}, [], {}, NOW)
+
+
+def test_open_pr_supersession_and_unknown_revision():
+    rows = [
+        version(1, ["candidate-pr-10-abcdef123456"], 120),
+        version(2, ["candidate-pr-10-abcdef123457"], 90),
+        version(3, ["candidate-pr-10-abcdef123458"], 90),
+    ]
+    docs = {row["name"]: image() for row in rows}
+    refs = dict.fromkeys(docs, "api-empty")
+    prs = {10: {"state": "open", "head": {"sha": "abcdef123458" + "0" * 28}}}
+    result = preview.simulate(rows, docs, refs, [], prs, NOW)
+    assert result[digest(1)]["status"] == "REVIEW"
+    assert result[digest(2)]["status"] == "HOLD"
+    assert result[digest(3)]["status"] == "PROTECTED"
+    prs[10]["head"]["sha"] = "unknown"
+    result = preview.simulate(rows, docs, refs, [], prs, NOW)
+    assert all(row["status"] == "HOLD" for row in result.values())
+
+
+def test_unresolved_parent_does_not_prove_a_retained_root():
+    rows = [version(1, ["unknown"]), version(2, [])]
+    docs = {
+        digest(1): {
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [{"digest": digest(2)}],
+        },
+        digest(2): image(),
+    }
+    refs = dict.fromkeys(docs, "api-empty")
+    result = preview.simulate(rows, docs, refs, [], {}, NOW)
+    assert result[digest(2)]["status"] == "HOLD"
+    assert result[digest(2)]["reasons"] == ["unresolved-parent"]
