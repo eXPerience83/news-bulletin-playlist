@@ -36,6 +36,43 @@ def image():
     }
 
 
+def test_maintenance_rejects_unexpected_or_changed_queued_checks(monkeypatch):
+    who = {"id": 16572400}
+    repo = {"id": 1348500883}
+    monkeypatch.setattr(writer, "read", lambda _: {"total_count": 0, "jobs": []})
+    for number, (wid, path, event, branch, when) in writer.READ_ONLY.items():
+        run = dict(
+            id=number,
+            workflow_id=wid,
+            path=path,
+            event=event,
+            head_branch=branch,
+            head_sha=writer.READ_ONLY_HEAD,
+            actor=who,
+            triggering_actor=who,
+            created_at=when,
+            updated_at=when,
+            run_attempt=1,
+            status="queued",
+            conclusion=None,
+            repository=repo,
+            head_repository=repo,
+        )
+        writer.check_read_only_run(run)
+        for change in (
+            dict(id=99),
+            dict(run_attempt=2),
+            dict(status="in_progress"),
+            dict(path="publisher.yml"),
+            dict(head_sha="1" * 40),
+        ):
+            with pytest.raises(ValueError):
+                writer.check_read_only_run({**run, **change})
+    monkeypatch.setattr(writer, "read", lambda _: {"total_count": 1, "jobs": [{}]})
+    with pytest.raises(ValueError):
+        writer.check_read_only_run(run)
+
+
 def test_maintenance_stops_on_drift_or_an_unreadable_survivor(monkeypatch):
     protected = b"fixture"
     keep = "sha256:" + hashlib.sha256(protected).hexdigest()

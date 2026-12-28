@@ -16,12 +16,52 @@ else:
 
 REF = "maintenance/ghcr-news-20261228"
 PUBLISHERS = {348245628: "edge", 410614557: "beta", 348224486: "stable"}
+READ_ONLY = {
+    47900772715: (
+        345197660,
+        ".github/workflows/container.yml",
+        "pull_request",
+        "chore/738-debian-source-inventory",
+        "2026-12-07T19:29:29Z",
+    ),
+    47900628332: (
+        431441799,
+        "dynamic/github-code-scanning/codeql",
+        "dynamic",
+        "refs/pull/739/head",
+        "2026-12-07T19:27:42Z",
+    ),
+}
+READ_ONLY_HEAD = "775339f834d1cdc6bc51b7602b87443acda9e691"
 AUTH = "Bearer " + os.environ.get("GITHUB_TOKEN", "")
 
 
 def read(path):
     url = "https://api.github.com/rate_limit" if path == "/rate_limit" else p.API + path
     return json.loads(p.get(url, AUTH)[0])
+
+
+def check_read_only_run(run):
+    """Two verified News checks. Neither can publish packages or dispatch publishers."""
+    number = run["id"]
+    p.require(number in READ_ONLY, "Unexpected active run")
+    wid, path, event, branch, when = READ_ONLY[number]
+    p.require(
+        run["workflow_id"] == wid
+        and run["path"] == path
+        and run["event"] == event
+        and run["head_branch"] == branch
+        and run["head_sha"] == READ_ONLY_HEAD
+        and run["repository"]["id"] == run["head_repository"]["id"] == 1348500883
+        and run["actor"]["id"] == run["triggering_actor"]["id"] == 16572400
+        and run["status"] == "queued"
+        and run["run_attempt"] == 1
+        and run["conclusion"] is None
+        and run["created_at"] == run["updated_at"] == when,
+        "Queued check changed",
+    )
+    jobs = read(f"/actions/runs/{number}/jobs")
+    p.require(jobs["total_count"] == 0 and jobs["jobs"] == [], "Queued check has jobs")
 
 
 def guard(head, main, *, writing):
@@ -44,9 +84,11 @@ def guard(head, main, *, writing):
             )
     for state in ("queued", "in_progress", "requested", "waiting", "pending"):
         runs = p.pages(p.API + "/actions/runs?status=" + state, AUTH, "workflow_runs")
-        p.require(
-            all(r["id"] == int(os.environ["GITHUB_RUN_ID"]) for r in runs), "Another run is active"
-        )
+        for run in runs:
+            if run["id"] == int(os.environ["GITHUB_RUN_ID"]):
+                continue
+            p.require(state == "queued", "Another run is active")
+            check_read_only_run(run)
 
 
 def select(records, docs, rows):
@@ -204,6 +246,11 @@ def main():
         "Wrong workflow",
     )
     head = os.environ["GITHUB_SHA"]
+    historical = read("/contents/.github/workflows/container.yml?ref=" + READ_ONLY_HEAD)
+    p.require(
+        historical["sha"] == "3c511b0a584949d4ab7366b01547eaaf089ab6c3",
+        "Unexpected historical CI definition",
+    )
     main_sha, records, _, docs, refs, rows, token = p.main(maintenance=True)
     guard(head, main_sha, writing=writing)
     keep, order = select(records, docs, rows)
@@ -232,5 +279,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError:
+    except ValueError as exc:
+        sys.exit(f"Maintenance stopped: {exc}")
+    except KeyError, TypeError, OSError, subprocess.SubprocessError:
         sys.exit("Maintenance stopped. Reconcile all receipts before any new operation.")
