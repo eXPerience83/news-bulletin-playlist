@@ -95,7 +95,7 @@ def select(records, docs, rows):
     keep = {d for d, r in rows.items() if r["status"] == "PROTECTED"}
     candidates = {d for d, r in rows.items() if r["status"] == "REVIEW"}
     p.require(set(rows) == set(records) == set(docs) == keep | candidates, "Unresolved inventory")
-    p.require((len(keep), len(candidates)) == (10, 313), "Changed approved scope")
+    p.require((len(keep), len(candidates)) == (10, 217), "Changed approved scope")
     edges = p.graph(docs)
     p.require(all(edges[d] <= keep for d in keep), "Missing retained dependency")
     # Bidirectional subject edges protect the closure. For retirement, the
@@ -263,6 +263,15 @@ def main():
         "candidates": [manifest(records[d]) for d in order],
         "referrers": refs,
     }
+    # Resume only the exact survivors of the interrupted operation. The
+    # receipt for run 52377405147 confirms the first 96 absent.
+    remaining = dict(plan)
+    remaining.pop("head")
+    scope = hashlib.sha256(json.dumps(remaining, sort_keys=True, separators=(",", ":")).encode())
+    p.require(
+        scope.hexdigest() == "69289baf214c0248f215fac8664ef94ecb94e5ea8fccd298a3e3044d7d7f227d",
+        "Unexpected residual scope",
+    )
     raw = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()
     digest = hashlib.sha256(raw).hexdigest()
     if not writing:
