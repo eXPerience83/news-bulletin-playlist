@@ -177,6 +177,8 @@ def simulate(
         if run["status"] != "completed" or run["conclusion"] != "success":
             continue
         tag = "sha-" + run["head_sha"]
+        if tag not in tags and len(recent) < 2:
+            raise ValueError("Unresolved recent successful Edge tag")
         if tag in tags:
             published.add(tag)
             if tags[tag] not in recent and len(recent) < 2:
@@ -190,7 +192,7 @@ def simulate(
                 v
                 for t, v in tags.items()
                 if VERSION.fullmatch(t)
-                and (t.startswith("beta-") or "-" in t) == (channel == "beta")
+                and (t.startswith("beta-") if channel == "beta" else "-" not in t)
             }
             require(
                 roots and all(tags[t] in roots for t in (channel, channel + "-amd64") if t in tags),

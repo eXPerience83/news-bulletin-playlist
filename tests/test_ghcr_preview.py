@@ -111,6 +111,15 @@ def test_one_off_selects_by_channel_only_and_normal_review_keeps_thirty_days():
         preview.simulate(rows, docs, refs, runs[:2], {}, NOW, one_off=True)
     with pytest.raises(ValueError):
         preview.simulate(rows, docs, refs, runs, {}, NOW, one_off=True, pins=set())
+    missing = copy.deepcopy(rows)
+    missing[1]["metadata"]["container"]["tags"] = []
+    for mode in (False, True):
+        with pytest.raises(ValueError, match="Unresolved recent successful Edge"):
+            preview.simulate(missing, docs, refs, runs, {}, NOW, one_off=mode)
+    wrong_beta = copy.deepcopy(rows)
+    wrong_beta[4]["metadata"]["container"]["tags"] = ["v1.0.0-rc1", "beta"]
+    with pytest.raises(ValueError, match="Unresolved beta roots"):
+        preview.simulate(wrong_beta, docs, refs, runs, {}, NOW, one_off=True)
 
 
 def test_reject_incomplete_graph_and_ambiguous_inventory():
