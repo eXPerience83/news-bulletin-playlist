@@ -128,6 +128,26 @@ def test_partial_promotion_and_missing_referrers_are_not_retirement_evidence():
         preview.simulate(rows, docs, refs, [], {}, NOW, pending={digest(3)})
 
 
+def test_double_404_requires_explicit_pins_and_preserves_their_closure():
+    rows = [version(1, []), version(2, []), version(3, []), version(4, [])]
+    docs = {row["name"]: image() for row in rows}
+    docs[digest(1)] = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [{"digest": digest(2)}],
+    }
+    refs = dict.fromkeys(docs, "api-and-fallback-unavailable")
+    refs[digest(4)] = "unverified"
+    initial = preview.simulate(rows, docs, refs, [], {}, NOW)
+    assert all(row["status"] == "HOLD" for row in initial.values())
+    reviewed = preview.simulate(rows, docs, refs, [], {}, NOW, pins={digest(1)})
+    assert reviewed[digest(1)]["status"] == reviewed[digest(2)]["status"] == "PROTECTED"
+    assert reviewed[digest(3)]["status"] == "REVIEW"
+    assert reviewed[digest(4)]["status"] == "HOLD"
+    with pytest.raises(ValueError, match="Incomplete graph"):
+        preview.simulate(rows, docs, refs, [], {}, NOW, pins={digest(5)})
+
+
 def test_history_blocks_an_active_writer_and_identifies_an_interruption(monkeypatch):
     run = {
         "status": "completed",

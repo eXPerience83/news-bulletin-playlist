@@ -140,8 +140,11 @@ def graph(docs):
     return edges
 
 
-def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, pending=()):
+def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pending=()):
+    """Keep double 404s on hold until the operator supplies the complete external pin set."""
     records, tags = inventory(rows)
+    pins_supplied = pins is not None
+    pins = set(pins or ())
     require(
         set(records) == set(docs) == set(refs) and set(pins) <= records.keys(), "Incomplete graph"
     )
@@ -211,6 +214,10 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, pending=
                 keep[digest].add("grace")
         except ValueError, TypeError, KeyError:
             hold[digest].add("uncertain-date")
+        if refs[digest] == "api-and-fallback-unavailable" and pins_supplied:
+            # Complete inventory and graph were checked above. The closure pass
+            # still protects descendants of retained and unresolved roots.
+            continue
         if refs[digest] not in ("api-empty", "fallback-empty"):
             hold[digest].add("referrers")
             if refs[digest] == "api-and-fallback-unavailable":
