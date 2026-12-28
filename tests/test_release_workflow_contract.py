@@ -394,7 +394,20 @@ esac
         "PLATFORM": "linux/amd64",
         "VERSION_REF": "ghcr.io/experience83/news-bulletin-playlist:v1.2.3",
         "IMAGE_DIGEST": digest,
+        "GITHUB_RUN_ID": "15",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "EVIDENCE_ID": "27",
+        "EVIDENCE_SHA256": "e" * 64,
     }
+    for field in ("EVIDENCE_ID", "EVIDENCE_SHA256"):
+        result = subprocess.run(
+            ["bash", "-c", publish],
+            env={**env, field: "", "EXISTING": "", "RECOVER_DIGEST": ""},
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert not (tmp_path / "written").exists()
     for existing in (digest, "", "sha256:" + "b" * 64):
         result = subprocess.run(
             ["bash", "-c", publish],
@@ -403,6 +416,11 @@ esac
             check=False,
         )
         assert (result.returncode == 0) == (existing == digest)
+        if existing == digest:
+            assert (
+                f"stable-evidence 15 1 27 {'e' * 64} {'d' * 40} {image_id} v1.2.3 {digest}"
+                in result.stdout.decode()
+            )
         assert not (tmp_path / "written").exists()
         result = subprocess.run(
             ["bash", "-c", promote],
