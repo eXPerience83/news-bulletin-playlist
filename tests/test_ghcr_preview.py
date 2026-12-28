@@ -107,6 +107,12 @@ def test_one_off_selects_by_channel_only_and_normal_review_keeps_thirty_days():
     assert result[digest(1)]["status"] == "REVIEW"
     assert all(result[digest(i)]["status"] == "PROTECTED" for i in range(2, 8))
     assert preview.simulate(rows, docs, refs, runs, {}, NOW)[digest(1)]["status"] == "PROTECTED"
+    old = copy.deepcopy(rows)
+    old[0]["created_at"] = "2026-01-01T00:00:00Z"
+    review = preview.simulate(old, docs, refs, runs, {}, NOW)
+    assert review[digest(1)]["status"] == "HOLD"
+    assert "referrers-double-404" in review[digest(1)]["reasons"]
+    assert all(review[digest(i)]["status"] == "PROTECTED" for i in range(2, 8))
     with pytest.raises(ValueError):
         preview.simulate(rows, docs, refs, runs[:2], {}, NOW, one_off=True)
     with pytest.raises(ValueError):
@@ -279,6 +285,12 @@ def test_earlier_edge_must_precede_failed_retry_with_no_promotion():
     }
     args = ({"edge": [failed, success]}, {"sha-" + revision: digest(1)})
     assert not preview.interrupted_references(*args, records=records, jobs=jobs)
+    missing_job = dict(success, id=3)
+    history = {"edge": [failed, missing_job, success]}
+    assert not preview.interrupted_references(history, args[1], records=records, jobs=jobs)
+    assert preview.interrupted_references(
+        {"edge": [failed, missing_job]}, args[1], records=records, jobs=jobs
+    ) == {digest(1)}
     jobs[2]["steps"][promote]["result"] = "failure"
     assert preview.interrupted_references(*args, records=records, jobs=jobs) == {digest(1)}
     jobs[2]["steps"][promote]["result"] = "skipped"

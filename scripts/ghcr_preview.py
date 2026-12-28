@@ -238,9 +238,11 @@ def simulate(
                 keep[digest].add("grace")
         except ValueError, TypeError, KeyError:
             hold[digest].add("uncertain-date")
-        if refs[digest] == "api-and-fallback-unavailable" and (channels_verified or pins_supplied):
-            # Complete inventory and graph were checked above. The closure pass
-            # protects the descendants of retained and unresolved roots.
+        if refs[digest] == "api-and-fallback-unavailable" and (
+            (one_off and channels_verified) or (pins_supplied and pins)
+        ):
+            # Only the explicit one-off channel selection or verified pins
+            # can use the observed graph when both referrer endpoints return 404.
             continue
         if refs[digest] not in ("api-empty", "fallback-empty"):
             hold[digest].add("referrers")
@@ -332,7 +334,9 @@ def earlier_edge_proven(failed, runs, record, jobs):
                 or run["workflow_id"] != failed["workflow_id"]
             ):
                 continue
-            earlier = jobs[run["id"]]
+            earlier = jobs.get(run["id"])
+            if not earlier:
+                continue
             step = earlier["steps"][immutable]
             if (
                 earlier["head_sha"] == revision
