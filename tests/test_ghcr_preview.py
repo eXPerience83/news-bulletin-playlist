@@ -364,6 +364,22 @@ def test_preview_rechecks_pr_heads_and_is_repeatable(monkeypatch):
     with pytest.raises(ValueError, match="two distinct"):
         preview.main()
     monkeypatch.delenv("CHANNEL_REVIEW")
+    with monkeypatch.context() as scoped:
+        states = iter(["api-empty", "unverified"])
+        scoped.setattr(preview, "referrer_state", lambda *args: next(states))
+        with pytest.raises(ValueError, match="Referrer evidence changed"):
+            preview.main()
+    with monkeypatch.context() as scoped:
+        history = iter([[], [{"id": 42}]])
+        scoped.setattr(
+            preview,
+            "pages",
+            lambda url, auth, key=None: (
+                next(history) if "container.yml" in url else [] if key else rows
+            ),
+        )
+        with pytest.raises(ValueError, match="Historical publication evidence changed"):
+            preview.main()
     reads = iter([pr, dict(pr, state="closed")])
     monkeypatch.setattr(
         preview,
