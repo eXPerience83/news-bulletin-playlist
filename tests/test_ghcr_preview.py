@@ -45,7 +45,7 @@ def test_edges_distinct_and_rollback_closure():
         version(3, ["sha-" + "3" * 40, "sha-" + "4" * 40, "edge"]),
         version(4, []),
         version(5, ["v0.1.3"]),
-        version(6, [], 24),
+        version(6, [], 720),
         version(7, ["candidate-pr-10-abcdef123456"]),
         version(8, ["sha-abcdef0"]),
     ]
@@ -84,9 +84,9 @@ def test_reject_incomplete_graph_and_ambiguous_inventory():
 
 def test_open_pr_supersession_and_unknown_revision():
     rows = [
-        version(1, ["candidate-pr-10-abcdef123456"], 120),
-        version(2, ["candidate-pr-10-abcdef123457"], 90),
-        version(3, ["candidate-pr-10-abcdef123458"], 90),
+        version(1, ["candidate-pr-10-abcdef123456"], 820),
+        version(2, ["candidate-pr-10-abcdef123457"], 790),
+        version(3, ["candidate-pr-10-abcdef123458"], 790),
     ]
     docs = {row["name"]: image() for row in rows}
     refs = dict.fromkeys(docs, "api-empty")

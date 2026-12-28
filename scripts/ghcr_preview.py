@@ -140,12 +140,11 @@ def graph(docs):
     return edges
 
 
-def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24, pending=()):
+def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, pending=()):
     records, tags = inventory(rows)
     require(
         set(records) == set(docs) == set(refs) and set(pins) <= records.keys(), "Incomplete graph"
     )
-    require(age in (24, 720), "Unsupported simulation")
     edges = graph(docs)
     keep, hold = collections.defaultdict(set), collections.defaultdict(set)
     for digest in pins:
@@ -208,7 +207,7 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24, 
             created = datetime.fromisoformat(row["created_at"])
             if created.tzinfo is None or created > now:
                 raise ValueError
-            if now - created <= timedelta(hours=age):
+            if now - created <= timedelta(days=30):
                 keep[digest].add("grace")
         except ValueError, TypeError, KeyError:
             hold[digest].add("uncertain-date")
@@ -342,15 +341,14 @@ def main():
     require(publication_history(auth, tags) == (histories, pending), "Publication history changed")
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     now = datetime.now(UTC)
-    for age in (720, 24):
-        result = simulate(rows, docs, refs, runs, prs, now, age=age, legacy=legacy, pending=pending)
-        # A local observation cannot establish an external pin or a deployed rollback.
-        for row in result.values():
-            if row["status"] == "REVIEW":
-                row["status"] = "HOLD"
-                row["reasons"].append("external-references-not-confirmed")
-        print(age, "hours", collections.Counter(row["status"] for row in result.values()))
-        print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))
+    result = simulate(rows, docs, refs, runs, prs, now, legacy=legacy, pending=pending)
+    # A local observation cannot establish an external pin or a deployed rollback.
+    for row in result.values():
+        if row["status"] == "REVIEW":
+            row["status"] = "HOLD"
+            row["reasons"].append("external-references-not-confirmed")
+    print("30 days", collections.Counter(row["status"] for row in result.values()))
+    print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))
 
 
 if __name__ == "__main__":
