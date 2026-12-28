@@ -417,10 +417,14 @@ esac
         )
         assert (result.returncode == 0) == (existing == digest)
         if existing == digest:
-            assert (
+            receipts = [
+                line
+                for line in result.stdout.decode().splitlines()
+                if line.startswith("stable-evidence ")
+            ]
+            assert receipts == [
                 f"stable-evidence 15 1 27 {'e' * 64} {'d' * 40} {image_id} v1.2.3 {digest}"
-                in result.stdout.decode()
-            )
+            ]
         assert not (tmp_path / "written").exists()
         result = subprocess.run(
             ["bash", "-c", promote],
