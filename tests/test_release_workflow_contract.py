@@ -81,7 +81,7 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
         assert result.returncode != 0, key
 
     names = [step.get("name") for step in steps]
-    gate = names.index("Enforce fixable-critical image vulnerability policy before registry login")
+    gate = names.index("Enforce critical image vulnerability policy before registry login")
     assert gate < names.index("Log in to GHCR")
     audit = str(steps[gate]["run"])
     _assert_contains(
@@ -450,7 +450,7 @@ def test_stable_vulnerability_gate_precedes_registry_login() -> None:
     steps = _steps(_publish_job(_workflow(STABLE_PATH)))
     names = [step.get("name") for step in steps]
     scan = names.index("Scan the exact tested stable image for OS and Python vulnerabilities")
-    gate = names.index("Enforce fixable-critical image vulnerability policy before registry login")
+    gate = names.index("Enforce critical image vulnerability policy before registry login")
     assert names.index("Stop stable candidate") < scan < gate < names.index("Log in to GHCR")
     config = _mapping(steps[scan].get("with"), "Trivy inputs")
     assert config["image-ref"] == "news-bulletin-playlist:stable-candidate"

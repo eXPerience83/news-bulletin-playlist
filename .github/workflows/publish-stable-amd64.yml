@@ -165,7 +165,7 @@ jobs:
           cache: false
           cache-dir: ${{ runner.temp }}/trivy-cache
 
-      - name: Enforce fixable-critical image vulnerability policy before registry login
+      - name: Enforce critical image vulnerability policy before registry login
         shell: bash
         run: |
           set -euo pipefail

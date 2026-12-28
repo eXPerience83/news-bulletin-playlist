@@ -21,8 +21,11 @@ export PATH="$scratch/bin:$PATH"
 export GITHUB_REPOSITORY=fixture/repository GITHUB_RUN_ID=123
 export GITHUB_RUN_ATTEMPT=2 SCAN_ATTEMPT=2
 export API_TRACE="$scratch/api-trace"
-export IMAGE_REF="ghcr.io/experience83/news-bulletin-playlist@sha256:$(printf 'a%.0s' {1..64})"
+IMAGE_REF="ghcr.io/experience83/news-bulletin-playlist@sha256:$(printf 'a%.0s' {1..64})"
+export IMAGE_REF
 export HIGH=3 FIXABLE_HIGH=1 CRITICAL=1 FIXABLE_CRITICAL=1
+FINGERPRINT="$(printf 'b%.0s' {1..64})"
+export CHANNEL=edge KNOWN=0 FINGERPRINT
 export FIXTURE="$scratch/issues.json" TRACE="$scratch/trace"
 run() { bash "$root/reconcile-published-image-alert.sh"; }
 reject() { if run; then echo 'ERROR: expected rejection' >&2; exit 1; fi; }
@@ -34,14 +37,18 @@ run
 rm "$TRACE"
 jq -n --arg title "$title" --arg marker "$marker" '[{number:42,title:$title,body:$marker,state:"open",user:{login:"github-actions[bot]"}}]' > "$FIXTURE"
 run
-[[ "$(cat "$TRACE")" == edit ]]
+[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
 rm "$TRACE"
 jq '.[0].state="closed"' "$FIXTURE" > "$scratch/closed"
 mv "$scratch/closed" "$FIXTURE"
 run
-[[ "$(cat "$TRACE")" == $'edit\nreopen' ]]
+[[ "$(cat "$TRACE")" == $'edit\nreopen\ncomment' ]]
 rm "$TRACE"
-export FIXABLE_CRITICAL=0
+export FIXABLE_CRITICAL=0 HIGH=0 FIXABLE_HIGH=0
+run
+[[ "$(cat "$TRACE")" == $'edit\nreopen\ncomment' ]]
+rm "$TRACE"
+export CRITICAL=0
 run
 [[ ! -e "$TRACE" ]]
 jq '.[0].state="open"' "$FIXTURE" > "$scratch/open"
@@ -58,7 +65,7 @@ done
 export SCAN_ATTEMPT=2
 cp "$FIXTURE" "$scratch/original"
 # Malformed pages must never be treated as an empty issue listing.
-export FIXABLE_CRITICAL=1
+export FIXABLE_CRITICAL=1 CRITICAL=1
 for page in '{}' '[{}]' 'null' '' '[{"title":"other","number":0}]' \
   '[{"title":"other","number":42,"pull_request":false}]'; do
   printf '%s\n' "$page" > "$FIXTURE"
@@ -72,9 +79,21 @@ reject
 # A valid paginated result retains the alert from the later page.
 { printf '[]\n'; cat "$scratch/original"; } > "$FIXTURE"
 run
-[[ "$(cat "$TRACE")" == edit ]]
+[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
 rm "$TRACE"
 cp "$scratch/original" "$FIXTURE"
+export HIGH=1 KNOWN=1 CRITICAL=0 FIXABLE_CRITICAL=0
+run
+[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
+rm "$TRACE"
+jq --arg identity "<!-- review-fingerprint:$FINGERPRINT -->" '.[0].body += $identity' "$scratch/original" > "$FIXTURE"
+run
+[[ ! -e "$TRACE" ]]
+FINGERPRINT="$(printf 'c%.0s' {1..64})"
+run
+[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
+rm "$TRACE"
+export HIGH=0 KNOWN=0 CRITICAL=1
 export FIXABLE_CRITICAL=0
 jq '.[0].user.login="human"' "$scratch/original" > "$FIXTURE"
 reject

@@ -8,25 +8,30 @@ if [[ ! "${SCAN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ || "$SCAN_ATTEMPT" != "${GITHUB_RUN
   exit 1
 fi
 : "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$IMAGE_REF" "$HIGH" "$FIXABLE_HIGH" "$CRITICAL" "$FIXABLE_CRITICAL"
+[[ "$FINGERPRINT" =~ ^[0-9a-f]{64}$ && "$CHANNEL" =~ ^(edge|beta|stable)$ ]]
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
 [[ "$IMAGE_REF" =~ ^ghcr\.io/experience83/news-bulletin-playlist@sha256:[a-f0-9]{64}$ ]]
-for count in "$HIGH" "$FIXABLE_HIGH" "$CRITICAL" "$FIXABLE_CRITICAL"; do
+for count in "$HIGH" "$FIXABLE_HIGH" "$CRITICAL" "$FIXABLE_CRITICAL" "$KNOWN"; do
   [[ "$count" =~ ^(0|[1-9][0-9]{0,8})$ ]] || exit 1
 done
-(( FIXABLE_HIGH <= HIGH && FIXABLE_CRITICAL <= CRITICAL ))
+(( FIXABLE_HIGH <= HIGH && FIXABLE_CRITICAL <= CRITICAL && KNOWN <= HIGH + CRITICAL ))
 title='[security] published image vulnerability alert'
+if [[ "$CHANNEL" != edge ]]; then title="$title ($CHANNEL)"; fi
 marker='<!-- news-bulletin-playlist-periodic-rescan-alert -->'
+identity="<!-- review-fingerprint:$FINGERPRINT -->"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 body="$scratch/body.md"
 {
   printf '%s\n\n' "$marker"
-  printf 'Weekly published Edge AMD64 security rescan.\n\n'
+  printf '%s\n\n' "$identity"
+  printf 'Published AMD64 security rescan for %s.\n\n' "$CHANNEL"
   printf -- '- Exact image: %s\n' "$IMAGE_REF"
   printf -- '- High: %s (%s fixable)\n' "$HIGH" "$FIXABLE_HIGH"
   printf -- '- Critical: %s (%s fixable)\n' "$CRITICAL" "$FIXABLE_CRITICAL"
+  printf -- '- Findings in the CISA KEV catalog: %s\n' "$KNOWN"
   printf -- '- Scan and evidence: https://github.com/%s/actions/runs/%s/attempts/%s\n\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$SCAN_ATTEMPT"
-  printf 'The alert opens for fixable CRITICAL findings only. Counts are findings, not necessarily distinct CVEs. A failed or incomplete scan cannot close the alert.\n'
+  printf 'The report covers high and critical findings. A failed or incomplete scan cannot close the alert.\n'
 } > "$body"
 
 # Match the exact title and marker and require the GitHub Actions bot identity.
@@ -56,7 +61,13 @@ if (( count == 1 )); then
   state="$(jq -er '.[0].state' <<<"$issues")"
   [[ "$number" =~ ^[1-9][0-9]*$ && ( "$state" == open || "$state" == closed ) ]]
 fi
-if (( FIXABLE_CRITICAL > 0 )); then
+if (( HIGH + CRITICAL > 0 )); then
+  if [[ "$state" == open ]] && jq -e --arg identity "$identity" '.[0].body | contains($identity)' \
+      <<<"$issues" >/dev/null; then
+    echo 'The digest and findings are already recorded.'
+    exit 0
+  fi
+  printf '\n@eXPerience83 Review the new or changed findings for %s.\n' "$CHANNEL" >> "$body"
   if [[ -z "$number" ]]; then
     gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
   else
@@ -64,6 +75,8 @@ if (( FIXABLE_CRITICAL > 0 )); then
     if [[ "$state" == closed ]]; then
       gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
     fi
+    gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
+      --body "@eXPerience83 Findings changed for $CHANNEL. Review run $GITHUB_RUN_ID."
   fi
 elif [[ "$state" == open ]]; then
   gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
