@@ -180,6 +180,7 @@ def test_expiring_image_admission():
                 with patch.dict(os.environ, {key: value}):
                     rejected(run)
             for changed in (
+                {"user": None},
                 {"user": {**comment["user"], "id": 0}},
                 {"updated_at": expiry},
                 {"body": comment["body"] + "."},

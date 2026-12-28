@@ -28,7 +28,8 @@ def decision(comment, digest, now, *, after=None):
     user = comment["user"]
     match = DECISION.fullmatch(comment["body"])
     if (
-        user.get("id") != OWNER_ID
+        not isinstance(user, dict)
+        or user.get("id") != OWNER_ID
         or user.get("login") != OWNER
         or user.get("type") != "User"
         or comment.get("author_association") != "OWNER"
