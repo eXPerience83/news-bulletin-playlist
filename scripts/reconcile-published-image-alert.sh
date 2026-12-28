@@ -62,7 +62,10 @@ if (( count == 1 )); then
   [[ "$number" =~ ^[1-9][0-9]*$ && ( "$state" == open || "$state" == closed ) ]]
 fi
 if (( HIGH + CRITICAL > 0 )); then
-  if [[ "$state" == open ]] && jq -e --arg identity "$identity" '.[0].body | contains($identity)' \
+  if [[ "$state" == closed ]]; then
+    gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
+  fi
+  if jq -e --arg identity "$identity" '.[0].body | contains($identity)' \
       <<<"$issues" >/dev/null; then
     echo 'The digest and findings are already recorded.'
     exit 0
@@ -71,12 +74,10 @@ if (( HIGH + CRITICAL > 0 )); then
   if [[ -z "$number" ]]; then
     gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
   else
-    gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-    if [[ "$state" == closed ]]; then
-      gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
-    fi
+    # Commit the new fingerprint only after the notification succeeds.
     gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
       --body "@eXPerience83 Findings changed for $CHANNEL. Review run $GITHUB_RUN_ID."
+    gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
   fi
 elif [[ "$state" == open ]]; then
   gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"

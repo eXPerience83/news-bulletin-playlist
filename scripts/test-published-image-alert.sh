@@ -12,6 +12,7 @@ if [[ "$1" == api ]]; then
   cat "$FIXTURE"
 elif [[ "$1" == issue ]]; then
   printf '%s\n' "$2" >> "$TRACE"
+  if [[ "$2" == comment && "${FAIL_COMMENT:-}" == yes ]]; then exit 1; fi
 else
   exit 90
 fi
@@ -36,17 +37,20 @@ run
 [[ "$(cat "$TRACE")" == create ]]
 rm "$TRACE"
 jq -n --arg title "$title" --arg marker "$marker" '[{number:42,title:$title,body:$marker,state:"open",user:{login:"github-actions[bot]"}}]' > "$FIXTURE"
+FAIL_COMMENT=yes reject
+[[ "$(cat "$TRACE")" == comment ]]
+rm "$TRACE"
 run
-[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
+[[ "$(cat "$TRACE")" == $'comment\nedit' ]]
 rm "$TRACE"
 jq '.[0].state="closed"' "$FIXTURE" > "$scratch/closed"
 mv "$scratch/closed" "$FIXTURE"
 run
-[[ "$(cat "$TRACE")" == $'edit\nreopen\ncomment' ]]
+[[ "$(cat "$TRACE")" == $'reopen\ncomment\nedit' ]]
 rm "$TRACE"
 export FIXABLE_CRITICAL=0 HIGH=0 FIXABLE_HIGH=0
 run
-[[ "$(cat "$TRACE")" == $'edit\nreopen\ncomment' ]]
+[[ "$(cat "$TRACE")" == $'reopen\ncomment\nedit' ]]
 rm "$TRACE"
 export CRITICAL=0
 run
@@ -79,19 +83,26 @@ reject
 # A valid paginated result retains the alert from the later page.
 { printf '[]\n'; cat "$scratch/original"; } > "$FIXTURE"
 run
-[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
+[[ "$(cat "$TRACE")" == $'comment\nedit' ]]
 rm "$TRACE"
 cp "$scratch/original" "$FIXTURE"
 export HIGH=1 KNOWN=1 CRITICAL=0 FIXABLE_CRITICAL=0
 run
-[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
+[[ "$(cat "$TRACE")" == $'comment\nedit' ]]
 rm "$TRACE"
 jq --arg identity "<!-- review-fingerprint:$FINGERPRINT -->" '.[0].body += $identity' "$scratch/original" > "$FIXTURE"
 run
 [[ ! -e "$TRACE" ]]
+jq '.[0].state="closed"' "$FIXTURE" > "$scratch/closed"
+mv "$scratch/closed" "$FIXTURE"
+run
+[[ "$(cat "$TRACE")" == reopen ]]
+rm "$TRACE"
+jq '.[0].state="open"' "$FIXTURE" > "$scratch/open"
+mv "$scratch/open" "$FIXTURE"
 FINGERPRINT="$(printf 'c%.0s' {1..64})"
 run
-[[ "$(cat "$TRACE")" == $'edit\ncomment' ]]
+[[ "$(cat "$TRACE")" == $'comment\nedit' ]]
 rm "$TRACE"
 export HIGH=0 KNOWN=0 CRITICAL=1
 export FIXABLE_CRITICAL=0

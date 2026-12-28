@@ -169,10 +169,7 @@ jobs:
           cache: false
           cache-dir: ${{ runner.temp }}/trivy-cache
 
-      - name: Enforce critical image vulnerability policy before registry login
-        env:
-          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
-          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
+      - name: Collect exact publication scan evidence
         shell: bash
         run: |
           set -euo pipefail
@@ -186,19 +183,6 @@ jobs:
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
           git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh" > "$RUNNER_TEMP/check-image-vulnerabilities.sh"
           git show "$POLICY_SHA:scripts/critical_admission.py" > "$RUNNER_TEMP/critical_admission.py"
-          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
-            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
-
-      - name: Check exact candidate coverage and public materials
-        run: |
-          set -euo pipefail
-          git show "$POLICY_SHA:scripts/check-container-sources.sh" > "$RUNNER_TEMP/check-container-sources.sh"
-          git show "$POLICY_SHA:scripts/check_container_sources.py" > "$RUNNER_TEMP/check_container_sources.py"
-          git show "$POLICY_SHA:scripts/container-sources.json" > "$RUNNER_TEMP/container-sources.json"
-          git show "$POLICY_SHA:LICENSE" > "$RUNNER_TEMP/LICENSE"
-          git show "$POLICY_SHA:THIRD_PARTY_NOTICES.txt" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES.txt"
-          cp Dockerfile "$RUNNER_TEMP/Dockerfile"
-          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")")
 
       - name: Upload publication vulnerability evidence
         if: always()
@@ -212,6 +196,27 @@ jobs:
             ${{ runner.temp }}/publication-source-revision.txt
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Enforce critical image vulnerability policy before registry login
+        env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
+
+      - name: Check exact candidate coverage and public materials
+        run: |
+          set -euo pipefail
+          git show "$POLICY_SHA:scripts/check-container-sources.sh" > "$RUNNER_TEMP/check-container-sources.sh"
+          git show "$POLICY_SHA:scripts/check_container_sources.py" > "$RUNNER_TEMP/check_container_sources.py"
+          git show "$POLICY_SHA:scripts/container-sources.json" > "$RUNNER_TEMP/container-sources.json"
+          git show "$POLICY_SHA:LICENSE" > "$RUNNER_TEMP/LICENSE"
+          git show "$POLICY_SHA:THIRD_PARTY_NOTICES.txt" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES.txt"
+          cp Dockerfile "$RUNNER_TEMP/Dockerfile"
+          (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")")
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -231,8 +236,6 @@ jobs:
           version_ref="${image}:${VERSION}"
           local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
           test "$(docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}')" = "$local_id"
-          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
-            "$local_id" --recheck
 
           inspect_error="$(mktemp)"
           trap 'rm -f "$inspect_error"' EXIT
@@ -257,6 +260,8 @@ jobs:
             fi
             python -I "$RUNNER_TEMP/check_stable_release.py"
             docker tag news-bulletin-playlist:stable-candidate "$version_ref"
+            bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+              "$local_id" --recheck
             docker push "$version_ref"
             digest="$(docker buildx imagetools inspect "$version_ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then

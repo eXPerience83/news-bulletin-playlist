@@ -135,7 +135,14 @@ def approve(repo, workflows, source, images, *, issue, recheck=False):
         )
         if not isinstance(comments, list) or len(comments) >= 100:
             raise ValueError("Incomplete owner decision listing")
-        matching = [c for c in comments if c["body"].startswith("Accept CRITICAL " + digest)]
+        matching = [
+            c
+            for c in comments
+            if isinstance(c.get("user"), dict)
+            and c["user"].get("id") == OWNER_ID
+            and c["user"].get("login") == OWNER
+            and c["body"].startswith("Accept CRITICAL " + digest)
+        ]
         if len(matching) > 1:
             raise ValueError("Ambiguous owner decisions")
         if matching:

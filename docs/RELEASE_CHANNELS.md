@@ -110,7 +110,7 @@ After validation, the exact release digest is promoted to:
 - `stable-amd64`;
 - `latest`.
 
-Stable scans the exact tested image before registry login, using the policy from the executing workflow revision in main history. A manual retry must use the current trusted workflow. Critical findings, including those without a fix, and incomplete evidence prevent publication.
+Stable scans the exact tested image before registry login, using the policy from the executing workflow revision in main history. A manual retry must use the current trusted workflow. Incomplete evidence always prevents publication. Critical findings, including those without a fix, block publication by default. Only the owner's [explicit, expiring decision for the exact report and attempt](SECURITY_CHECKS.md) can authorize an exception.
 
 The stable workflow does not rewrite the integrated `sha-<full-main-sha>` tag; that tag belongs to the edge build for that `main` revision. The versioned stable tag and immutable registry digest are the authoritative exact references for the stable build.
 

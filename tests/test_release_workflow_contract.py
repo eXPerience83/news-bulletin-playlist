@@ -84,7 +84,12 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
 
     names = [step.get("name") for step in steps]
     gate = names.index("Enforce critical image vulnerability policy before registry login")
-    assert gate < names.index("Log in to GHCR")
+    assert (
+        names.index("Collect exact publication scan evidence")
+        < names.index("Upload publication vulnerability evidence")
+        < gate
+        < names.index("Log in to GHCR")
+    )
     audit = str(steps[gate]["run"])
     assert steps[gate]["env"]["CRITICAL_REVIEW_ISSUE"] == "${{ inputs.critical_review_issue }}"
     _assert_contains(
@@ -96,7 +101,45 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
     publish = _script_containing(_publish_job(workflow), "local_id=")
     _assert_contains(publish, "publication-image-id.txt", "docker image inspect", '= "$local_id"')
     _assert_contains(publish, ' "$local_id" --recheck')
-    assert publish.index("--recheck") < publish.index("docker push")
+    assert (
+        publish.index("imagetools inspect")
+        < publish.index("--recheck")
+        < publish.index("docker push")
+    )
+
+
+def test_published_scan_reconciliation_requires_current_channel_evidence(tmp_path: Path):
+    jobs = _mapping(_workflow(EDGE_PATH.with_name("rescan-published-image.yml"))["jobs"], "jobs")
+    job = _mapping(jobs["reconcile-alert"], "reconciliation")
+    condition = str(job["if"])
+    _assert_contains(condition, "refs/heads/main", "!cancelled()", "result == 'failure'")
+    assert "pull_request" not in condition
+    script = _script_containing(job, "published-scan-complete.txt")
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    receipt = evidence / "published-scan-complete.txt"
+    version = evidence / "published-trivy-version.json"
+    env = {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2", "CHANNEL": "stable"}
+    check = script.split("export SCAN_ATTEMPT=")[0]
+    for token in ("42:1:stable", "42:2:edge", "42:2:stable"):
+        receipt.write_text(token)
+        version.write_text("{}")
+        result = subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=False)
+        assert result.returncode != 0
+    version.write_text(
+        json.dumps(
+            {
+                "Version": "1",
+                "VulnerabilityDB": {
+                    "Version": 2,
+                    "UpdatedAt": "a",
+                    "DownloadedAt": "b",
+                    "NextUpdate": "c",
+                },
+            }
+        )
+    )
+    subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=True)
 
 
 def test_expiring_image_admission():
@@ -159,10 +202,16 @@ def test_expiring_image_admission():
             "GITHUB_EVENT_NAME": "workflow_dispatch",
             "GITHUB_REF": "refs/heads/main",
         }
-        with patch.dict(os.environ, env, clear=True), patch.object(gate, "read_comments") as read:
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(gate, "read_comments") as read,
+            patch.object(gate, "datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = now
             read.return_value = [comment, comment]
             rejected(lambda: run(recheck=False))
-            read.return_value = [comment]
+            outsider = {**comment, "user": {**comment["user"], "id": 0}}
+            read.return_value = [outsider, comment]
             run(recheck=False)
             read.return_value = comment
             run()
@@ -584,7 +633,6 @@ def test_stable_vulnerability_gate_precedes_registry_login() -> None:
     assert config["image-ref"] == "news-bulletin-playlist:stable-candidate"
     assert config["cache"] == "false"
     assert _publish_job(_workflow(STABLE_PATH))["env"]["POLICY_SHA"] == "${{ github.workflow_sha }}"
-    script = str(steps[gate]["run"])
-    _assert_contains(
-        script, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"', "enforce"
-    )
+    evidence = str(steps[names.index("Collect exact publication scan evidence")]["run"])
+    _assert_contains(evidence, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"')
+    _assert_contains(str(steps[gate]["run"]), "enforce")
