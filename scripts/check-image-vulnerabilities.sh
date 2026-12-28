@@ -15,7 +15,17 @@ if [[ ! "$4" =~ ^sha256:[a-f0-9]{64}$ ]] ||
   exit 1
 fi
 
-jq -e --arg image "$image" '
+# Historical releases predate some runtime dependencies. Only these immutable
+# digests may use their own inventory, and only for read-only baseline scans.
+jq -e --arg image "$image" --arg mode "$mode" '
+  def python_package($name; $version):
+    any(.Results[] | select(.Class == "lang-pkgs" and .Type == "python-pkg") | .Packages[]?;
+        (.Name | ascii_downcase) == $name and ($version == "" or .Version == $version));
+  def published_revision($digest; $revision; $version):
+    $mode == "baseline" and
+    $image == ("ghcr.io/experience83/news-bulletin-playlist@sha256:" + $digest) and
+    .Metadata.ImageConfig.config.Labels["org.opencontainers.image.revision"] == $revision and
+    python_package("news-bulletin-playlist"; $version);
   .SchemaVersion == 2 and .ArtifactType == "container_image" and
   .ArtifactName == $image and
   (if $image | contains("@sha256:") then (.Metadata.RepoDigests | index($image)) != null else true end) and
@@ -23,10 +33,12 @@ jq -e --arg image "$image" '
   any(.Results[]; .Class == "os-pkgs" and (.Packages | type == "array" and length > 0)) and
   any(.Results[]; .Class == "lang-pkgs" and .Type == "python-pkg" and
       (.Packages | type == "array" and length > 0)) and
-  any(.Results[] | select(.Class == "lang-pkgs" and .Type == "python-pkg") | .Packages[]?;
-      (.Name | ascii_downcase) == "babel") and
-  any(.Results[] | select(.Class == "lang-pkgs" and .Type == "python-pkg") | .Packages[]?;
-      (.Name | ascii_downcase) == "pillow") and
+  ((python_package("babel"; "") and python_package("pillow"; "")) or
+   published_revision("89125d411978be00d9303d0151b8b3b180093aa30fc970f9fdc3ff70b934844c";
+                      "a2cbf55bb6523bcdec5038acf56a5e18dbf9f1c6"; "0.1.3") or
+   (published_revision("be9fb38c10c3136bb5c3521e017331e3bc6b52bd8a903f04d0e5d649742bf5ec";
+                       "fe54dc4d7f2e312380822e7d46250e0079b8c43c"; "0.3.0b1") and
+    python_package("pillow"; "13.0.0"))) and
   all(.Results[]; (.Vulnerabilities == null or (.Vulnerabilities | type == "array"))) and
   all(.Results[] | .Vulnerabilities[]?;
       (.Severity == "HIGH" or .Severity == "CRITICAL") and

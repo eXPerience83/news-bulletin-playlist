@@ -2,6 +2,8 @@
 
 The existing weekly AMD64 rescan resolves Edge, Stable and the supported immutable Beta tag to exact digests. Each channel keeps its own seven-day evidence with scanner and database metadata and the CISA KEV snapshot. Update the Beta reference when support changes.
 
+The published Stable 0.1.3 predates Pillow and Babel. Beta 0.3.0b1 predates Babel. Only the exact recorded digests, source revisions and application versions can use these historical inventories in baseline mode. All publication candidates require the full current coverage.
+
 PR runs are read-only. Only scheduled or manual runs on main can reconcile alerts. The writer downloads the current attempt's artifact and validates the image, report and catalog before looking up an issue. A failed or partial scan cannot close an alert. Re-run all jobs to refresh the entire attempt.
 
 Each channel has one bot-owned issue. The Edge issue retains its original title. Its fingerprint includes the digest, finding identities, severity, patch versions and KEV membership. New or changed HIGH and CRITICAL findings prompt an owner mention. An unchanged open alert needs no update. A complete clean scan closes the matching alert. Ambiguous or human-owned issues stop reconciliation.
