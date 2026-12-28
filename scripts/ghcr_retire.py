@@ -112,7 +112,11 @@ def verify_preview(head, digest):
         == {"preview": "success", "apply": "skipped", "test": "success"},
         "Expected successful independent preview",
     )
-    artifacts = read("/actions/runs/" + run_id + "/artifacts")["artifacts"]
+    artifacts = [
+        a
+        for a in read("/actions/runs/" + run_id + "/artifacts")["artifacts"]
+        if a["name"].startswith("news-plan-")
+    ]
     p.require(
         len(artifacts) == 1
         and not artifacts[0]["expired"]
