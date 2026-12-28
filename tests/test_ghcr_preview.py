@@ -161,9 +161,18 @@ def test_history_blocks_an_active_writer_and_identifies_an_interruption(monkeypa
         return [run] if run["path"].split("/")[-1] in url else []
 
     monkeypatch.setattr(preview, "pages", history)
-    tags = {"sha-" + "1" * 40: digest(1)}
+    tags = {
+        "sha-" + "1" * 40: digest(1),
+        "beta-0.3.0b1-" + "1" * 40: digest(2),
+        "beta-0.3.0b1-" + "2" * 40: digest(3),
+        "v0.1.3": digest(4),
+    }
     _, pending = preview.publication_history("fixture", tags)
-    assert pending == {digest(1)}
+    assert pending == {digest(2)}
+    for channel, expected in (("edge", 1), ("stable", 4)):
+        run["path"] = f".github/workflows/publish-{channel}-amd64.yml"
+        _, pending = preview.publication_history("fixture", tags)
+        assert pending == {digest(expected)}
     run["status"] = "queued"
     with pytest.raises(ValueError, match="still active"):
         preview.publication_history("fixture", tags)

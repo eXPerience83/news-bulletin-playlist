@@ -272,10 +272,40 @@ def registry_snapshot(records, tags, token):
     return {d: doc for d, doc, _ in results}, {d: ref for d, _, ref in results}
 
 
+def interrupted_references(histories, tags):
+    """Keep the possible publication targets of each failed run within its own channel."""
+    pending = set()
+    for channel, runs in histories.items():
+        for run in runs:
+            if run["conclusion"] == "success":
+                continue
+            revision = run["head_sha"]
+            if channel == "edge":
+                tag = "sha-" + revision
+                if tag in tags:
+                    pending.add(tags[tag])
+            elif channel == "beta":
+                pending.update(
+                    digest
+                    for tag, digest in tags.items()
+                    if tag.startswith("beta-")
+                    and tag.endswith("-" + revision)
+                    and VERSION.fullmatch(tag)
+                )
+            elif channel == "stable":
+                # The dispatch SHA is the policy revision, not the version input.
+                # A run listing cannot distinguish versioned Stable targets.
+                pending.update(
+                    digest
+                    for tag, digest in tags.items()
+                    if tag.startswith("v") and VERSION.fullmatch(tag)
+                )
+    return pending
+
+
 def publication_history(auth, tags):
     """Observe the three current publisher histories, without assuming writer exclusion."""
     histories = {}
-    pending = set()
     for channel in ("edge", "beta", "stable"):
         path = f"publish-{channel}-amd64.yml"
         runs = pages(API + f"/actions/workflows/{path}/runs?branch=main", auth, "workflow_runs")
@@ -287,13 +317,8 @@ def publication_history(auth, tags):
                 "Unexpected publication history",
             )
             require(run["status"] == "completed", "Publication still active")
-            if run["conclusion"] != "success":
-                # Preserve any matching immutable reference for separate reconciliation.
-                tag = "sha-" + run["head_sha"]
-                if tag in tags:
-                    pending.add(tags[tag])
         histories[channel] = runs
-    return histories, pending
+    return histories, interrupted_references(histories, tags)
 
 
 def main():
