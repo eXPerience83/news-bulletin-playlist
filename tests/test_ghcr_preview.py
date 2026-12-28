@@ -114,3 +114,36 @@ def test_unresolved_parent_does_not_prove_a_retained_root():
     result = preview.simulate(rows, docs, refs, [], {}, NOW)
     assert result[digest(2)]["status"] == "HOLD"
     assert result[digest(2)]["reasons"] == ["unresolved-parent"]
+
+
+def test_partial_promotion_and_missing_referrers_are_not_retirement_evidence():
+    rows = [version(1, ["sha-" + "1" * 40]), version(2, [])]
+    docs = {row["name"]: image() for row in rows}
+    refs = {digest(1): "api-empty", digest(2): "api-and-fallback-unavailable"}
+    result = preview.simulate(rows, docs, refs, [], {}, NOW, pending={digest(1)})
+    assert result[digest(1)]["status"] == result[digest(2)]["status"] == "HOLD"
+    assert "partial-promotion" in result[digest(1)]["reasons"]
+    assert "referrers-double-404" in result[digest(2)]["reasons"]
+    with pytest.raises(ValueError, match="Unknown partial"):
+        preview.simulate(rows, docs, refs, [], {}, NOW, pending={digest(3)})
+
+
+def test_history_blocks_an_active_writer_and_identifies_an_interruption(monkeypatch):
+    run = {
+        "status": "completed",
+        "conclusion": "failure",
+        "head_branch": "main",
+        "head_sha": "1" * 40,
+        "path": ".github/workflows/publish-beta-amd64.yml",
+    }
+
+    def history(url, auth, key):
+        return [run] if run["path"].split("/")[-1] in url else []
+
+    monkeypatch.setattr(preview, "pages", history)
+    tags = {"sha-" + "1" * 40: digest(1)}
+    _, pending = preview.publication_history("fixture", tags)
+    assert pending == {digest(1)}
+    run["status"] = "queued"
+    with pytest.raises(ValueError, match="still active"):
+        preview.publication_history("fixture", tags)

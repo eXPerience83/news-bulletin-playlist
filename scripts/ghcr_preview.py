@@ -140,7 +140,7 @@ def graph(docs):
     return edges
 
 
-def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
+def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24, pending=()):
     records, tags = inventory(rows)
     require(
         set(records) == set(docs) == set(refs) and set(pins) <= records.keys(), "Incomplete graph"
@@ -150,6 +150,9 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
     keep, hold = collections.defaultdict(set), collections.defaultdict(set)
     for digest in pins:
         keep[digest].add("pin")
+    require(set(pending) <= records.keys(), "Unknown partial promotion")
+    for digest in pending:
+        hold[digest].add("partial-promotion")
     recent = []
     published = set()
     newest_pr = {}
@@ -173,7 +176,7 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
             if tags[tag] not in recent and len(recent) < 2:
                 recent.append(tags[tag])
     for n, digest in enumerate(recent):
-        keep[digest].add("latest-main" if n == 0 else "rollback")
+        keep[digest].add("latest-main" if n == 0 else "previous-edge")
     for tag, digest in tags.items():
         if tag in ALIASES or VERSION.fullmatch(tag):
             keep[digest].add(tag)
@@ -211,6 +214,8 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
             hold[digest].add("uncertain-date")
         if refs[digest] not in ("api-empty", "fallback-empty"):
             hold[digest].add("referrers")
+            if refs[digest] == "api-and-fallback-unavailable":
+                hold[digest].add("referrers-double-404")
     # Distinguish dependencies of proven roots from those of unresolved ones.
     for roots, reason in ((keep, "retained-parent"), (hold, "unresolved-parent")):
         queue = list(roots)
@@ -240,9 +245,12 @@ def registry_snapshot(records, tags, token):
         require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "Digest mismatch")
         index, link = get(f"{REGISTRY}/referrers/{digest}", auth, missing=True)
         prefix = digest.replace(":", "-")
-        if index is None:
+        fallback = index is None
+        if fallback:
             index, link = get(f"{REGISTRY}/manifests/{prefix}", auth, missing=True)
         state = "unverified"
+        if index is None:
+            state = "api-and-fallback-unavailable"
         if index and not link and not any(t == prefix or t.startswith(prefix + ".") for t in tags):
             doc = json.loads(index)
             if (
@@ -250,12 +258,36 @@ def registry_snapshot(records, tags, token):
                 and doc.get("mediaType") in INDEX
                 and doc.get("manifests") == []
             ):
-                state = "api-empty"
+                state = "fallback-empty" if fallback else "api-empty"
         return digest, json.loads(raw), state
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(inspect, records))
     return {d: doc for d, doc, _ in results}, {d: ref for d, _, ref in results}
+
+
+def publication_history(auth, tags):
+    """Observe the three current publisher histories, without assuming writer exclusion."""
+    histories = {}
+    pending = set()
+    for channel in ("edge", "beta", "stable"):
+        path = f"publish-{channel}-amd64.yml"
+        runs = pages(API + f"/actions/workflows/{path}/runs?branch=main", auth, "workflow_runs")
+        for run in runs:
+            require(
+                run["path"] == f".github/workflows/{path}"
+                and run["head_branch"] == "main"
+                and re.fullmatch(r"[a-f0-9]{40}", run["head_sha"]),
+                "Unexpected publication history",
+            )
+            require(run["status"] == "completed", "Publication still active")
+            if run["conclusion"] != "success":
+                # Preserve any matching immutable reference for separate reconciliation.
+                tag = "sha-" + run["head_sha"]
+                if tag in tags:
+                    pending.add(tags[tag])
+        histories[channel] = runs
+    return histories, pending
 
 
 def main():
@@ -275,15 +307,12 @@ def main():
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     rows = pages(VERSIONS + "?state=active", auth)
     records, tags = inventory(rows)
+    histories, pending = publication_history(auth, tags)
     basic = base64.b64encode(f"{OWNER}:{token}".encode()).decode()
     query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{IMAGE}:pull"})
     raw, _ = get("https://ghcr.io/token?" + query, "Basic " + basic)
     docs, refs = registry_snapshot(records, tags, json.loads(raw)["token"])
-    runs = pages(
-        API + "/actions/workflows/publish-edge-amd64.yml/runs?branch=main&status=completed",
-        auth,
-        "workflow_runs",
-    )
+    runs = histories["edge"]
     historical = pages(
         API + "/actions/workflows/container.yml/runs?event=push&status=success",
         auth,
@@ -310,10 +339,11 @@ def main():
         require(pr["number"] == number, "Unexpected PR")
         prs[number] = pr
     require(inventory(pages(VERSIONS + "?state=active", auth))[0] == records, "Inventory changed")
+    require(publication_history(auth, tags) == (histories, pending), "Publication history changed")
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     now = datetime.now(UTC)
     for age in (720, 24):
-        result = simulate(rows, docs, refs, runs, prs, now, age=age, legacy=legacy)
+        result = simulate(rows, docs, refs, runs, prs, now, age=age, legacy=legacy, pending=pending)
         # A local observation cannot establish an external pin or a deployed rollback.
         for row in result.values():
             if row["status"] == "REVIEW":
