@@ -110,6 +110,18 @@ def reviewed():
     return policy, candidate
 
 
+def test_notice_change_without_version_change_and_source_delta(reviewed) -> None:
+    policy, candidate = reviewed
+    candidate["packages"]["bash"][-1] = "f" * 64
+    candidate["packages"].pop("coreutils")
+    candidate["packages"]["new"] = candidate["packages"]["bash"].copy()
+    changes = sources.differences(candidate, policy)
+    assert any("bash notice SHA-256" in row for row in changes)
+    assert any("Removed packages coreutils" in row for row in changes)
+    assert any("Added packages new" in row for row in changes)
+    assert len(changes) == 3
+
+
 def test_candidate_changes_are_local_and_exact(reviewed) -> None:
     policy, candidate = reviewed
     assert sources.differences(candidate, policy) == []
