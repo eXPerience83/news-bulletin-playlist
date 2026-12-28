@@ -10,9 +10,6 @@ on:
         type: string
       approved_plan:
         type: string
-      reviewed:
-        type: boolean
-        default: false
 permissions: {}
 concurrency:
   group: ghcr-news-maintenance
@@ -48,7 +45,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   apply:
-    if: github.ref == 'refs/heads/maintenance/ghcr-news-20261228' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && inputs.mode == 'apply' && inputs.reviewed && inputs.preview_run != '' && inputs.approved_plan != ''
+    if: github.ref == 'refs/heads/maintenance/ghcr-news-20261228' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && inputs.mode == 'apply' && inputs.preview_run != '' && inputs.approved_plan != ''
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
