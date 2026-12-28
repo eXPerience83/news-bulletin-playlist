@@ -21,6 +21,12 @@ def test_original_receipt_and_missing_evidence(tmp_path):
     receipt = f"stable-evidence 15 1 27 {checksum} {args['revision']} {image} v1.2.3 {digest}"
     log.write_text("Verificación original\n" + receipt + "\n", encoding="utf-8")
     assert verify(archive, log, **args) == (image, digest)
+    prefix = "publish\tPublish or reuse immutable version tag\t2026-12-28T13:07:49.519Z "
+    log.write_text(
+        prefix + "printf 'stable-evidence %s %s %s %s %s %s %s %s\\n'\n" + prefix + receipt,
+        encoding="utf-8-sig",
+    )
+    assert verify(archive, log, **args) == (image, digest)
     for key, value in (
         ("run_id", 16),
         ("attempt", 2),
@@ -30,7 +36,14 @@ def test_original_receipt_and_missing_evidence(tmp_path):
     ):
         with pytest.raises(ValueError):
             verify(archive, log, **{**args, key: value})
-    for text in ("", receipt + "\n" + receipt, receipt.replace(image, digest)):
+    for text in (
+        "",
+        receipt + "\n" + receipt,
+        receipt.replace(image, digest),
+        receipt + "\n" + prefix + "stable-evidence 15",
+        "stable-evidence\n" + receipt,
+        receipt + "\n2026-12-28T13:07:49Z stable-evidence broken",
+    ):
         log.write_text(text)
         with pytest.raises(ValueError):
             verify(archive, log, **args)

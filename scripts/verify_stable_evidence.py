@@ -15,11 +15,13 @@ def verify(archive, log, *, run_id, attempt, artifact_id, revision, version):
         raise ValueError("Invalid source revision or version")
     if not archive.is_file() or not log.is_file():
         raise ValueError("Original evidence unavailable or expired")
-    matches = [
-        row.split("stable-evidence ", 1)[1].split()
-        for row in log.read_text(encoding="utf-8").splitlines()
-        if "stable-evidence " in row and re.search(r"stable-evidence [0-9]+ ", row)
-    ]
+    matches = []
+    for row in log.read_text(encoding="utf-8-sig").splitlines():
+        # gh run view --log may prefix job and step names. The echoed printf is code.
+        output = row.split("\t", 2)[-1].lstrip()
+        output = re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\s+", "", output)
+        if re.match(r"^stable-evidence(?:\s|$)", output):
+            matches.append(output.split()[1:])
     if len(matches) != 1 or len(matches[0]) != 8:
         raise ValueError("Expected exactly one original version receipt")
     run, number, asset, digest, source, image, recorded_version, published = matches[0]
