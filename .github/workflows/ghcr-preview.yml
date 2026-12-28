@@ -2,6 +2,11 @@ name: GHCR read-only preview
 
 on:
   workflow_dispatch:
+    inputs:
+      channel_review:
+        description: "One-off channel review without an age threshold (read-only)"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -22,4 +27,5 @@ jobs:
       - name: Compare observed versions without issuing deletion approval
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CHANNEL_REVIEW: ${{ inputs.channel_review }}
         run: python3 -I scripts/ghcr_preview.py

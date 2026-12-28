@@ -77,6 +77,42 @@ def test_edges_distinct_and_rollback_closure():
     assert preview.simulate(rows, docs, refs, runs, prs, NOW)[digest(1)]["status"] == "HOLD"
 
 
+def test_one_off_selects_by_channel_only_and_normal_review_keeps_thirty_days():
+    rows = [
+        version(1, ["sha-" + "1" * 40, "dev"], 2),
+        version(2, ["sha-" + "2" * 40]),
+        version(3, ["sha-" + "3" * 40, "edge"]),
+        version(4, ["v1.0.0"]),
+        version(5, ["beta-1.1.0b1-" + "b" * 40]),
+        version(6, ["latest"]),
+        version(7, []),
+    ]
+    docs = {row["name"]: image() for row in rows}
+    docs[digest(2)] = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [{"digest": digest(7)}],
+    }
+    refs = dict.fromkeys(docs, "api-and-fallback-unavailable")
+    runs = [
+        dict(
+            head_sha=str(i) * 40,
+            status="completed",
+            conclusion="success",
+            created_at=f"2026-12-0{i}T00:00:00Z",
+        )
+        for i in (1, 2, 3)
+    ]
+    result = preview.simulate(rows, docs, refs, runs, {}, NOW, one_off=True)
+    assert result[digest(1)]["status"] == "REVIEW"
+    assert all(result[digest(i)]["status"] == "PROTECTED" for i in range(2, 8))
+    assert preview.simulate(rows, docs, refs, runs, {}, NOW)[digest(1)]["status"] == "PROTECTED"
+    with pytest.raises(ValueError):
+        preview.simulate(rows, docs, refs, runs[:2], {}, NOW, one_off=True)
+    with pytest.raises(ValueError):
+        preview.simulate(rows, docs, refs, runs, {}, NOW, one_off=True, pins=set())
+
+
 def test_reject_incomplete_graph_and_ambiguous_inventory():
     rows = [version(1, ["stable"])]
     doc = image()
@@ -204,6 +240,43 @@ def test_only_later_success_on_same_reference_can_resolve_interruption(channel):
         assert preview.interrupted_references({channel: [failure, changed]}, tags) == {digest(1)}
 
 
+def test_earlier_edge_must_precede_failed_retry_with_no_promotion():
+    revision = "1" * 40
+    run = dict(head_sha=revision, run_attempt=1, workflow_id=7)
+    success = dict(run, id=1, conclusion="success", created_at="2026-12-01T10:00:00Z")
+    failed = dict(
+        run,
+        id=2,
+        conclusion="failure",
+        created_at="2026-12-01T11:00:00Z",
+        run_started_at="2026-12-01T11:00:01Z",
+    )
+    immutable = "Publish or reuse immutable main SHA tag"
+    promote = "Promote exact digest to edge aliases"
+    jobs = {
+        1: dict(
+            success,
+            steps={
+                immutable: dict(
+                    result="success", start="2026-12-01T10:01:00Z", end="2026-12-01T10:02:00Z"
+                ),
+                promote: dict(result="success", end="2026-12-01T10:03:00Z"),
+            },
+        ),
+        2: dict(failed, steps={immutable: dict(result="failure"), promote: dict(result="skipped")}),
+    }
+    records = {
+        digest(1): dict(created_at="2026-12-01T10:01:30Z", updated_at="2026-12-01T10:01:30Z")
+    }
+    args = ({"edge": [failed, success]}, {"sha-" + revision: digest(1)})
+    assert not preview.interrupted_references(*args, records=records, jobs=jobs)
+    jobs[2]["steps"][promote]["result"] = "failure"
+    assert preview.interrupted_references(*args, records=records, jobs=jobs) == {digest(1)}
+    jobs[2]["steps"][promote]["result"] = "skipped"
+    records[digest(1)]["updated_at"] = failed["run_started_at"]
+    assert preview.interrupted_references(*args, records=records, jobs=jobs) == {digest(1)}
+
+
 def test_http_errors_are_bounded_and_do_not_disclose_credentials(monkeypatch, capsys):
     sentinels = ("access-fixture", "refresh-fixture", "auth-fixture", "verifier-fixture")
     payload = " ".join(sentinels).encode()
@@ -278,6 +351,10 @@ def test_preview_rechecks_pr_heads_and_is_repeatable(monkeypatch):
         results.append(json.loads(out.getvalue().splitlines()[-1])["rows"])
     assert results[0] == results[1] and rows == original
     assert results[0][row["name"]]["status"] == "PROTECTED"
+    monkeypatch.setenv("CHANNEL_REVIEW", "true")
+    with pytest.raises(ValueError, match="two distinct"):
+        preview.main()
+    monkeypatch.delenv("CHANNEL_REVIEW")
     reads = iter([pr, dict(pr, state="closed")])
     monkeypatch.setattr(
         preview,

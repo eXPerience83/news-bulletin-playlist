@@ -30,8 +30,6 @@ ALIASES = {
     "beta-amd64",
     "edge",
     "edge-amd64",
-    "dev",
-    "dev-amd64",
 }
 INDEX = {
     "application/vnd.oci.image.index.v1+json",
@@ -142,9 +140,12 @@ def graph(docs):
     return edges
 
 
-def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pending=()):
-    """Keep double 404s on hold until the operator supplies the complete external pin set."""
+def simulate(
+    rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pending=(), one_off=False
+):
+    """Review only. The one-off selection does not change the ordinary 30-day rule."""
     records, tags = inventory(rows)
+    require(not one_off or pins is None, "One-off review uses the published channels")
     pins_supplied = pins is not None
     pins = set(pins or ())
     require(
@@ -180,11 +181,28 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pendin
             published.add(tag)
             if tags[tag] not in recent and len(recent) < 2:
                 recent.append(tags[tag])
+    edge_aliases = {tags[t] for t in ("edge", "edge-amd64") if t in tags}
+    channels_verified = len(recent) == 2 and edge_aliases == {recent[0]}
+    if one_off:
+        require(channels_verified, "Cannot verify the latest two distinct published Edge images")
+        for channel in ("stable", "beta"):
+            roots = {
+                v
+                for t, v in tags.items()
+                if VERSION.fullmatch(t)
+                and (t.startswith("beta-") or "-" in t) == (channel == "beta")
+            }
+            require(
+                roots and all(tags[t] in roots for t in (channel, channel + "-amd64") if t in tags),
+                f"Unresolved {channel} roots",
+            )
     for n, digest in enumerate(recent):
-        keep[digest].add("latest-main" if n == 0 else "previous-edge")
+        keep[digest].add("current-edge" if n == 0 else "previous-edge")
     for tag, digest in tags.items():
         if tag in ALIASES or VERSION.fullmatch(tag):
             keep[digest].add(tag)
+        elif tag in ("dev", "dev-amd64"):
+            continue
         elif match := PR.fullmatch(tag):
             number = int(match[1])
             pr = prs.get(number, {})
@@ -214,13 +232,13 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pendin
             created = datetime.fromisoformat(row["created_at"])
             if created.tzinfo is None or created > now:
                 raise ValueError
-            if now - created <= timedelta(days=30):
+            if not one_off and now - created <= timedelta(days=30):
                 keep[digest].add("grace")
         except ValueError, TypeError, KeyError:
             hold[digest].add("uncertain-date")
-        if refs[digest] == "api-and-fallback-unavailable" and pins_supplied:
+        if refs[digest] == "api-and-fallback-unavailable" and (channels_verified or pins_supplied):
             # Complete inventory and graph were checked above. The closure pass
-            # still protects descendants of retained and unresolved roots.
+            # protects the descendants of retained and unresolved roots.
             continue
         if refs[digest] not in ("api-empty", "fallback-empty"):
             hold[digest].add("referrers")
@@ -280,7 +298,52 @@ def registry_snapshot(records, tags, token):
     return {d: doc for d, doc, _ in results}, {d: ref for d, _, ref in results}
 
 
-def interrupted_references(histories, tags):
+def earlier_edge_proven(failed, runs, record, jobs):
+    """The immutable version predates a failed retry that never reached promotion."""
+    if not jobs or failed.get("run_attempt") != 1 or failed.get("conclusion") != "failure":
+        return False
+    revision = failed["head_sha"]
+    immutable = "Publish or reuse immutable main SHA tag"
+    promote = "Promote exact digest to edge aliases"
+    try:
+        retry = jobs[failed["id"]]
+        if (
+            retry["head_sha"] != revision
+            or retry["run_attempt"] != 1
+            or retry["conclusion"] != "failure"
+            or retry["steps"][immutable]["result"] != "failure"
+            or retry["steps"][promote]["result"] != "skipped"
+        ):
+            return False
+        created = record["created_at"]
+        if created != record["updated_at"] or created >= failed["run_started_at"]:
+            return False
+        for run in runs:
+            if (
+                run["head_sha"] != revision
+                or run["conclusion"] != "success"
+                or run.get("run_attempt") != 1
+                or run["workflow_id"] != failed["workflow_id"]
+            ):
+                continue
+            earlier = jobs[run["id"]]
+            step = earlier["steps"][immutable]
+            if (
+                earlier["head_sha"] == revision
+                and earlier["run_attempt"] == 1
+                and earlier["conclusion"] == "success"
+                and step["result"] == "success"
+                and step["start"] <= created <= step["end"]
+                and earlier["steps"][promote]["result"] == "success"
+                and earlier["steps"][promote]["end"] < failed["run_started_at"]
+            ):
+                return True
+    except KeyError, TypeError:
+        return False
+    return False
+
+
+def interrupted_references(histories, tags, *, records=None, jobs=None):
     """Keep the possible publication targets of each failed run within its own channel."""
     pending = set()
     for channel, runs in histories.items():
@@ -299,6 +362,8 @@ def interrupted_references(histories, tags):
             if channel == "edge":
                 tag = "sha-" + revision
                 if tag in tags:
+                    if records and earlier_edge_proven(run, runs, records[tags[tag]], jobs):
+                        continue
                     pending.add(tags[tag])
             elif channel == "beta":
                 pending.update(
@@ -319,7 +384,7 @@ def interrupted_references(histories, tags):
     return pending
 
 
-def publication_history(auth, tags):
+def publication_history(auth, tags, records=None):
     """Observe the three current publisher histories, without assuming writer exclusion."""
     histories = {}
     for channel in ("edge", "beta", "stable"):
@@ -334,7 +399,39 @@ def publication_history(auth, tags):
             )
             require(run["status"] == "completed", "Publication still active")
         histories[channel] = runs
-    return histories, interrupted_references(histories, tags)
+    jobs = {}
+    if records:
+        edge = histories["edge"]
+        failed = {
+            r["head_sha"]
+            for r in edge
+            if r["conclusion"] == "failure" and "sha-" + r["head_sha"] in tags
+        }
+        for run in edge:
+            if run["head_sha"] not in failed or run["conclusion"] not in ("failure", "success"):
+                continue
+            number = run["id"]
+            try:
+                listing = pages(f"{API}/actions/runs/{number}/jobs?filter=latest", auth, "jobs")
+                if len(listing) != 1 or listing[0]["run_id"] != number:
+                    continue
+                job = listing[0]
+                jobs[number] = {
+                    "head_sha": job["head_sha"],
+                    "run_attempt": job["run_attempt"],
+                    "conclusion": job["conclusion"],
+                    "steps": {
+                        s["name"]: {
+                            "start": s["started_at"],
+                            "end": s["completed_at"],
+                            "result": s["conclusion"],
+                        }
+                        for s in job["steps"]
+                    },
+                }
+            except ValueError, KeyError, TypeError:
+                continue
+    return histories, interrupted_references(histories, tags, records=records, jobs=jobs)
 
 
 def pull_requests(auth, tags):
@@ -368,7 +465,7 @@ def main():
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     rows = pages(VERSIONS + "?state=active", auth)
     records, tags = inventory(rows)
-    histories, pending = publication_history(auth, tags)
+    histories, pending = publication_history(auth, tags, records)
     basic = base64.b64encode(f"{OWNER}:{token}".encode()).decode()
     query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{IMAGE}:pull"})
     raw, _ = get("https://ghcr.io/token?" + query, "Basic " + basic)
@@ -395,17 +492,20 @@ def main():
             legacy[tag] = matches[0]
     prs = pull_requests(auth, tags)
     require(inventory(pages(VERSIONS + "?state=active", auth))[0] == records, "Inventory changed")
-    require(publication_history(auth, tags) == (histories, pending), "Publication history changed")
+    require(
+        publication_history(auth, tags, records) == (histories, pending),
+        "Publication history changed",
+    )
     require(pull_requests(auth, tags) == prs, "PR state changed")
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     now = datetime.now(UTC)
-    result = simulate(rows, docs, refs, runs, prs, now, legacy=legacy, pending=pending)
-    # A local observation cannot establish an external pin or a deployed rollback.
-    for row in result.values():
-        if row["status"] == "REVIEW":
-            row["status"] = "HOLD"
-            row["reasons"].append("external-references-not-confirmed")
-    print("30 days", collections.Counter(row["status"] for row in result.values()))
+    mode = os.environ.get("CHANNEL_REVIEW", "false")
+    require(mode in ("true", "false"), "Invalid review mode")
+    result = simulate(
+        rows, docs, refs, runs, prs, now, legacy=legacy, pending=pending, one_off=mode == "true"
+    )
+    label = "One-off channel review" if mode == "true" else "30-day read-only review"
+    print(label, collections.Counter(row["status"] for row in result.values()))
     print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))
 
 
