@@ -17,7 +17,7 @@ def verify(archive, log, *, run_id, attempt, artifact_id, revision, version):
         raise ValueError("Original evidence unavailable or expired")
     matches = [
         row.split("stable-evidence ", 1)[1].split()
-        for row in log.read_text().splitlines()
+        for row in log.read_text(encoding="utf-8").splitlines()
         if "stable-evidence " in row and re.search(r"stable-evidence [0-9]+ ", row)
     ]
     if len(matches) != 1 or len(matches[0]) != 8:

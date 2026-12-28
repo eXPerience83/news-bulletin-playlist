@@ -265,9 +265,12 @@ jobs:
             exit 1
           fi
 
-          printf 'stable-evidence %s %s %s %s %s %s %s %s\n' \
-            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EVIDENCE_ID" "$EVIDENCE_SHA256" \
-            "$SOURCE_SHA" "$local_id" "$VERSION" "$digest"
+          # A recovery may have its own scan, but cannot originate new recovery evidence.
+          if [[ -z "$RECOVER_DIGEST" ]]; then
+            printf 'stable-evidence %s %s %s %s %s %s %s %s\n' \
+              "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EVIDENCE_ID" "$EVIDENCE_SHA256" \
+              "$SOURCE_SHA" "$local_id" "$VERSION" "$digest"
+          fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "version_ref=$version_ref" >> "$GITHUB_OUTPUT"
 

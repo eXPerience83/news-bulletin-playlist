@@ -19,7 +19,7 @@ def test_original_receipt_and_missing_evidence(tmp_path):
         z.writestr("publication-trivy-version.json", "{}")
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     receipt = f"stable-evidence 15 1 27 {checksum} {args['revision']} {image} v1.2.3 {digest}"
-    log.write_text(receipt + "\n")
+    log.write_text("Verificación original\n" + receipt + "\n", encoding="utf-8")
     assert verify(archive, log, **args) == (image, digest)
     for key, value in (
         ("run_id", 16),
