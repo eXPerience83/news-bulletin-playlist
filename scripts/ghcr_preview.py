@@ -72,6 +72,8 @@ def get(url, auth, *, missing=False):
         if missing and error.code == 404:
             return None, ""
         raise ValueError(f"GHCR preview HTTP {error.code}") from None
+    except OSError, urllib.error.URLError:
+        raise ValueError("GHCR preview request failed") from None
 
 
 def pages(url, auth, key=None):
@@ -150,6 +152,7 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pendin
     )
     edges = graph(docs)
     keep, hold = collections.defaultdict(set), collections.defaultdict(set)
+    historical = set()
     for digest in pins:
         keep[digest].add("pin")
     require(set(pending) <= records.keys(), "Unknown partial promotion")
@@ -202,7 +205,8 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pendin
             and re.fullmatch(r"[a-f0-9]{40}", (legacy or {}).get(tag, ""))
             and legacy[tag].startswith(tag[4:])
         ):
-            continue
+            # A unique run proves provenance. Operational roots still determine retention.
+            historical.add(digest)
         elif tag not in published:
             hold[digest].add("unverified-publication")
     for digest, row in records.items():
@@ -237,7 +241,11 @@ def simulate(rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pendin
         d: {
             "id": records[d]["id"],
             "status": "PROTECTED" if d in keep else "HOLD" if d in hold else "REVIEW",
-            "reasons": sorted(keep[d] | hold[d]),
+            "reasons": sorted(
+                keep[d]
+                | hold[d]
+                | ({"verified-historical-publication"} if d in historical else set())
+            ),
         }
         for d in records
     }
@@ -276,10 +284,18 @@ def interrupted_references(histories, tags):
     """Keep the possible publication targets of each failed run within its own channel."""
     pending = set()
     for channel, runs in histories.items():
+        successful = {}
+        if channel in ("edge", "beta"):
+            for run in runs:
+                if run["conclusion"] == "success" and run.get("created_at"):
+                    revision = run["head_sha"]
+                    successful[revision] = max(successful.get(revision, ""), run["created_at"])
         for run in runs:
             if run["conclusion"] == "success":
                 continue
             revision = run["head_sha"]
+            if run.get("created_at") and successful.get(revision, "") > run["created_at"]:
+                continue
             if channel == "edge":
                 tag = "sha-" + revision
                 if tag in tags:
@@ -319,6 +335,20 @@ def publication_history(auth, tags):
             require(run["status"] == "completed", "Publication still active")
         histories[channel] = runs
     return histories, interrupted_references(histories, tags)
+
+
+def pull_requests(auth, tags):
+    prs = {}
+    for number in sorted({int(m[1]) for tag in tags if (m := PR.fullmatch(tag))}):
+        raw, _ = get(f"{API}/pulls/{number}", auth)
+        pr = json.loads(raw)
+        require(pr["number"] == number, "Unexpected PR")
+        prs[number] = {
+            "state": pr["state"],
+            "closed_at": pr.get("closed_at"),
+            "head": {"sha": pr.get("head", {}).get("sha", "")},
+        }
+    return prs
 
 
 def main():
@@ -363,14 +393,10 @@ def main():
         ]
         if len(matches) == 1:
             legacy[tag] = matches[0]
-    prs = {}
-    for number in sorted({int(m[1]) for tag in tags if (m := PR.fullmatch(tag))}):
-        raw, _ = get(f"{API}/pulls/{number}", auth)
-        pr = json.loads(raw)
-        require(pr["number"] == number, "Unexpected PR")
-        prs[number] = pr
+    prs = pull_requests(auth, tags)
     require(inventory(pages(VERSIONS + "?state=active", auth))[0] == records, "Inventory changed")
     require(publication_history(auth, tags) == (histories, pending), "Publication history changed")
+    require(pull_requests(auth, tags) == prs, "PR state changed")
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     now = datetime.now(UTC)
     result = simulate(rows, docs, refs, runs, prs, now, legacy=legacy, pending=pending)
@@ -384,4 +410,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError, KeyError, TypeError, OSError, AttributeError:
+        raise SystemExit("GHCR preview stopped: invalid, incomplete or changed evidence") from None

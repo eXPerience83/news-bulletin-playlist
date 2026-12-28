@@ -1,3 +1,9 @@
+import copy
+import hashlib
+import io
+import json
+import urllib.error
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -66,6 +72,7 @@ def test_edges_distinct_and_rollback_closure():
         rows, docs, refs, runs, prs, NOW, legacy={"sha-abcdef0": "abcdef0" + "0" * 33}
     )
     assert result[digest(8)]["status"] == "REVIEW"
+    assert result[digest(8)]["reasons"] == ["verified-historical-publication"]
     refs[digest(1)] = "unverified"
     assert preview.simulate(rows, docs, refs, runs, prs, NOW)[digest(1)]["status"] == "HOLD"
 
@@ -176,3 +183,110 @@ def test_history_blocks_an_active_writer_and_identifies_an_interruption(monkeypa
     run["status"] = "queued"
     with pytest.raises(ValueError, match="still active"):
         preview.publication_history("fixture", tags)
+
+
+@pytest.mark.parametrize("channel", ["beta", "edge", "stable"])
+def test_only_later_success_on_same_reference_can_resolve_interruption(channel):
+    revision = "1" * 40
+    tag = {"beta": "beta-0.3.0b1-" + revision, "edge": "sha-" + revision, "stable": "v0.1.3"}[
+        channel
+    ]
+    tags = {tag: digest(1)}
+    failure = dict(head_sha=revision, conclusion="failure", created_at="2026-12-01T00:00:00Z")
+    success = dict(head_sha=revision, conclusion="success", created_at="2026-12-02T00:00:00Z")
+    assert preview.interrupted_references({channel: [success, failure]}, tags) == (
+        {digest(1)} if channel == "stable" else set()
+    )
+    for changed in (
+        dict(success, head_sha="2" * 40),
+        dict(success, created_at=failure["created_at"]),
+    ):
+        assert preview.interrupted_references({channel: [failure, changed]}, tags) == {digest(1)}
+
+
+def test_http_errors_are_bounded_and_do_not_disclose_credentials(monkeypatch, capsys):
+    sentinels = ("access-fixture", "refresh-fixture", "auth-fixture", "verifier-fixture")
+    payload = " ".join(sentinels).encode()
+    url = preview.API + "/test"
+
+    class Response(io.BytesIO):
+        headers = {}
+
+    class Opener:
+        def open(self, request, timeout):
+            assert timeout == 30
+            if request.full_url == url:
+                raise urllib.error.HTTPError(url, 302, payload.decode(), {}, io.BytesIO(payload))
+            return Response(payload + b"x" * (4 * 1024**2))
+
+    def build(handler):
+        assert isinstance(handler, preview.NoRedirect)
+        assert handler.redirect_request(None, None, 302, "", {}, url) is None
+        return Opener()
+
+    monkeypatch.setattr(preview.urllib.request, "build_opener", build)
+    for endpoint, match in ((url, "HTTP 302"), (url + "/large", "Response too large")):
+        with pytest.raises(ValueError, match=match) as error:
+            preview.get(endpoint, sentinels[2])
+        output = capsys.readouterr()
+        assert all(value not in str(error.value) + output.out + output.err for value in sentinels)
+    monkeypatch.setattr(preview, "get", lambda *args: (b'{"total_count":1,"workflow_runs":[]}', ""))
+    with pytest.raises(ValueError, match="Incomplete run history"):
+        preview.pages(url + "?branch=main", "fixture", "workflow_runs")
+
+
+def test_preview_rechecks_pr_heads_and_is_repeatable(monkeypatch):
+    revision = "a" * 40
+    row = version(1, ["candidate-pr-10-abcdef123456"])
+    raw = json.dumps(image()).encode()
+    row["name"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+    rows = [row]
+    original = copy.deepcopy(rows)
+    env = {
+        "GITHUB_REPOSITORY": preview.OWNER + "/" + preview.REPO,
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_ACTOR_ID": "16572400",
+        "GITHUB_TRIGGERING_ACTOR": preview.OWNER,
+        "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_SHA": revision,
+        "GITHUB_TOKEN": "fixture-token",
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(preview, "pages", lambda url, auth, key=None: [] if key else rows)
+    pr = {"number": 10, "state": "open", "head": {"sha": "abcdef123456" + "0" * 28}}
+
+    def get(url, auth, *, missing=False):
+        if url.endswith("/commits/main"):
+            return json.dumps({"sha": revision}).encode(), ""
+        if url.endswith("/pulls/10"):
+            return json.dumps(pr).encode(), ""
+        if url.startswith("https://ghcr.io/token?"):
+            return b'{"token":"ephemeral-fixture"}', ""
+        if url.endswith(row["name"]) and not missing:
+            return raw, ""
+        assert missing
+        return None, ""
+
+    monkeypatch.setattr(preview, "get", get)
+    results = []
+    for _ in range(2):
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+            preview.main()
+        assert "fixture" not in out.getvalue() + err.getvalue()
+        results.append(json.loads(out.getvalue().splitlines()[-1])["rows"])
+    assert results[0] == results[1] and rows == original
+    assert results[0][row["name"]]["status"] == "PROTECTED"
+    reads = iter([pr, dict(pr, state="closed")])
+    monkeypatch.setattr(
+        preview,
+        "get",
+        lambda url, auth, **kwargs: (
+            (json.dumps(next(reads)).encode(), "")
+            if url.endswith("/pulls/10")
+            else get(url, auth, **kwargs)
+        ),
+    )
+    with pytest.raises(ValueError, match="PR state changed"):
+        preview.main()
