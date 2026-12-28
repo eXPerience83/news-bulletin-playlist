@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -84,6 +86,7 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
     gate = names.index("Enforce critical image vulnerability policy before registry login")
     assert gate < names.index("Log in to GHCR")
     audit = str(steps[gate]["run"])
+    assert steps[gate]["env"]["CRITICAL_REVIEW_ISSUE"] == "${{ inputs.critical_review_issue }}"
     _assert_contains(
         audit,
         "publication-vulnerabilities.json",
@@ -92,6 +95,104 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
     )
     publish = _script_containing(_publish_job(workflow), "local_id=")
     _assert_contains(publish, "publication-image-id.txt", "docker image inspect", '= "$local_id"')
+    _assert_contains(publish, ' "$local_id" --recheck')
+    assert publish.index("--recheck") < publish.index("docker push")
+
+
+def test_expiring_image_admission():
+    import os
+    import tempfile
+    from datetime import datetime, timedelta
+    from unittest.mock import patch
+
+    from scripts import critical_admission as gate
+
+    repo = "eXPerience83/fixture"
+    source = "a" * 40
+    workflow = f"{repo}/.github/workflows/publish.yml@refs/heads/main"
+    images = {"candidate": ["sha256:" + "b" * 64, "c" * 64]}
+    scope = {
+        "repository": repo,
+        "workflow": workflow,
+        "policy": source,
+        "source": source,
+        "run": "123",
+        "attempt": 1,
+        "issue": "9",
+        "images": images,
+    }
+    now = datetime.now(UTC).replace(microsecond=0)
+    expiry = (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    digest = gate.fingerprint(scope)
+    comment = {
+        "id": 42,
+        "user": {"id": gate.OWNER_ID, "login": gate.OWNER, "type": "User"},
+        "author_association": "OWNER",
+        "issue_url": f"https://api.github.com/repos/{repo}/issues/9",
+        "body": f"Accept CRITICAL {digest} until {expiry} because synthetic test",
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+
+    def run(candidate=images, *, recheck=True):
+        gate.approve(repo, ("publish.yml",), source, candidate, issue="9", recheck=recheck)
+
+    def rejected(call):
+        try:
+            call()
+        except ValueError:
+            return
+        raise AssertionError("Unexpected approval")
+
+    with tempfile.TemporaryDirectory() as directory:
+        env = {
+            "RUNNER_TEMP": directory,
+            "GITHUB_REPOSITORY": repo,
+            "GITHUB_WORKFLOW_REF": workflow,
+            "GITHUB_WORKFLOW_SHA": source,
+            "GITHUB_SHA": source,
+            "GITHUB_RUN_ID": "123",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_ACTOR": gate.OWNER,
+            "GITHUB_ACTOR_ID": str(gate.OWNER_ID),
+            "GITHUB_TRIGGERING_ACTOR": gate.OWNER,
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main",
+        }
+        with patch.dict(os.environ, env, clear=True), patch.object(gate, "read_comments") as read:
+            read.return_value = [comment, comment]
+            rejected(lambda: run(recheck=False))
+            read.return_value = [comment]
+            run(recheck=False)
+            read.return_value = comment
+            run()
+            for changed in (
+                {"candidate": ["sha256:" + "d" * 64, "c" * 64]},
+                {"candidate": ["sha256:" + "b" * 64, "d" * 64]},
+            ):
+                rejected(lambda changed=changed: run(changed))
+            for key, value in (
+                ("GITHUB_RUN_ATTEMPT", "2"),
+                ("GITHUB_RUN_ID", "124"),
+                ("GITHUB_ACTOR_ID", "0"),
+                ("GITHUB_REF", "refs/heads/other"),
+            ):
+                with patch.dict(os.environ, {key: value}):
+                    rejected(run)
+            for changed in (
+                {"user": {**comment["user"], "id": 0}},
+                {"updated_at": expiry},
+                {"body": comment["body"] + "."},
+                {"issue_url": "other"},
+            ):
+                read.return_value = {**comment, **changed}
+                rejected(run)
+            rejected(lambda: gate.decision(comment, digest, datetime.fromisoformat(expiry)))
+            rejected(
+                lambda: gate.decision(
+                    {**comment, "body": comment["body"].split(" because")[0]}, digest, now
+                )
+            )
 
 
 def test_edge_publication_contract_is_locked() -> None:
@@ -134,6 +235,7 @@ def test_edge_publication_contract_is_locked() -> None:
         "local_id",
     )
     _assert_contains(pre_promote_guard, "branches/main", "SOURCE_SHA")
+    assert promote.index("--recheck") < promote.index("docker buildx imagetools create")
     _assert_contains(
         promote,
         'source_ref="${image}@${IMAGE_DIGEST}"',
@@ -184,7 +286,11 @@ def test_stable_publication_contract_is_locked() -> None:
     promote = _script_containing(publish, '--tag "${image}:stable-amd64"')
 
     assert publish_version.index(guard) < publish_version.index('docker push "$version_ref"')
-    assert guard + "\ndocker buildx imagetools create" in promote
+    assert (
+        promote.index(guard)
+        < promote.index("--recheck")
+        < promote.index("docker buildx imagetools create")
+    )
     _assert_contains(
         build,
         '--build-arg "SOURCE_REVISION=${SOURCE_SHA}"',
@@ -378,6 +484,27 @@ esac
     digest = "sha256:" + "a" * 64
     image_id = "sha256:" + "c" * 64
     (tmp_path / "publication-image-id.txt").write_text(image_id)
+    (tmp_path / "check-image-vulnerabilities.sh").write_bytes(
+        (STABLE_PATH.parents[2] / "scripts/check-image-vulnerabilities.sh").read_bytes()
+    )
+    (tmp_path / "publication-vulnerabilities.json").write_text(
+        json.dumps(
+            {
+                "SchemaVersion": 2,
+                "ArtifactType": "container_image",
+                "ArtifactName": "news-bulletin-playlist:stable-candidate",
+                "Metadata": {"ImageID": image_id},
+                "Results": [
+                    {"Class": "os-pkgs", "Packages": [{"Name": "libc6"}]},
+                    {
+                        "Class": "lang-pkgs",
+                        "Type": "python-pkg",
+                        "Packages": [{"Name": "Babel"}, {"Name": "Pillow"}],
+                    },
+                ],
+            }
+        )
+    )
     env = {
         "PATH": f"{tmp_path}:{Path(sys.executable).parent}:/usr/bin:/bin",
         "BLOCK": "0",

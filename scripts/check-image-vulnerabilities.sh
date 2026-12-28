@@ -2,7 +2,8 @@
 # Validate coverage before reporting or enforcing the publication policy.
 set -euo pipefail
 
-if [[ $# != 4 || ( "$1" != baseline && "$1" != enforce ) ]]; then
+if [[ ( $# != 4 && $# != 5 ) || ( "$1" != baseline && "$1" != enforce ) ||
+      ( $# == 5 && ( "$1" != enforce || "$5" != --recheck ) ) ]]; then
   echo 'Usage: check-image-vulnerabilities.sh baseline|enforce IMAGE REPORT.json EXPECTED_IMAGE_ID' >&2
   exit 2
 fi
@@ -63,7 +64,12 @@ fi
 if [[ "$mode" == baseline ]] && (( $(jq -r '.high + .critical' <<<"$counts") > 0 )); then
   printf '::warning::Review the exact image scan. %s\n' "$summary" >&2
 fi
-if [[ "$mode" == enforce ]] && (( $(jq -r '.critical' <<<"$counts") > 0 )); then
+if [[ "$mode" == enforce ]] && { (( $(jq -r '.critical' <<<"$counts") > 0 )) ||
+  [[ ${5:-} == --recheck && -e "${RUNNER_TEMP:?}/critical-admission.json" ]]; }; then
+  if [[ -n ${CRITICAL_REVIEW_ISSUE:-} ]]; then
+    python3 -I "$(dirname "$0")/critical_admission.py" "$image" "$report" "$4" "${5:-}"
+    exit 0
+  fi
   echo 'ERROR: critical vulnerabilities require an explicit publication decision' >&2
   exit 1
 fi

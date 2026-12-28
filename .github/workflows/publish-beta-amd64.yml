@@ -4,6 +4,10 @@ on:
   # Explicit owner-initiated beta only; never publish automatically.
   workflow_dispatch:
     inputs:
+      critical_review_issue:
+        description: "Optional issue for a live owner decision on this exact build"
+        required: false
+        type: string
       source_sha:
         description: Exact 40-character current main SHA to publish as an immutable beta
         required: true
@@ -153,6 +157,9 @@ jobs:
           cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Enforce critical image vulnerability policy before registry login
+        env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -209,6 +216,8 @@ jobs:
       - name: Publish or reuse immutable beta SHA tag
         id: immutable
         env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ github.sha }}
           SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
         run: |
           set -euo pipefail
@@ -217,6 +226,8 @@ jobs:
           sha_ref="${image}:${beta_tag}"
           local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
           test "$(docker image inspect news-bulletin-playlist:beta-candidate --format '{{.Id}}')" = "$local_id"
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:beta-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$local_id" --recheck
 
           inspect_error="$(mktemp)"
           trap 'rm -f "$inspect_error"' EXIT

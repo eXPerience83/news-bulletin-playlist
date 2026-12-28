@@ -3,6 +3,10 @@ name: Publish stable AMD64
 on:
   workflow_dispatch:
     inputs:
+      critical_review_issue:
+        description: "Optional issue for a live owner decision on this exact build"
+        required: false
+        type: string
       version:
         description: "Exact Docker version to publish or recover (vMAJOR.MINOR.PATCH)"
         required: true
@@ -166,6 +170,9 @@ jobs:
           cache-dir: ${{ runner.temp }}/trivy-cache
 
       - name: Enforce critical image vulnerability policy before registry login
+        env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -178,6 +185,7 @@ jobs:
           docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
           git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh" > "$RUNNER_TEMP/check-image-vulnerabilities.sh"
+          git show "$POLICY_SHA:scripts/critical_admission.py" > "$RUNNER_TEMP/critical_admission.py"
           bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
             "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
@@ -214,12 +222,17 @@ jobs:
 
       - name: Publish or reuse immutable version tag
         id: version
+        env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           image="${IMAGE_NAME}"
           version_ref="${image}:${VERSION}"
           local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
           test "$(docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}')" = "$local_id"
+          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$local_id" --recheck
 
           inspect_error="$(mktemp)"
           trap 'rm -f "$inspect_error"' EXIT
@@ -265,6 +278,8 @@ jobs:
 
       - name: Promote exact digest to stable aliases
         env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
           IMAGE_DIGEST: ${{ steps.version.outputs.digest }}
           VERSION_REF: ${{ steps.version.outputs.version_ref }}
         run: |
@@ -278,6 +293,8 @@ jobs:
           fi
 
           python -I "$RUNNER_TEMP/check_stable_release.py"
+          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")" --recheck
           docker buildx imagetools create \
             --prefer-index=false \
             --tag "${image}:stable" \
