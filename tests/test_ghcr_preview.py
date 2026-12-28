@@ -307,7 +307,7 @@ def test_earlier_edge_must_precede_failed_retry_with_no_promotion():
     records = {
         digest(1): dict(created_at="2026-12-01T10:01:30Z", updated_at="2026-12-01T10:01:30Z")
     }
-    args = ({"edge": [failed, success]}, {"sha-" + revision: digest(1)})
+    args = ({"edge": [failed, dict(success, id=3), success]}, {"sha-" + revision: digest(1)})
     assert not preview.interrupted_references(*args, records=records, jobs=jobs)
     jobs[2]["steps"][promote]["result"] = "failure"
     assert preview.interrupted_references(*args, records=records, jobs=jobs) == {digest(1)}

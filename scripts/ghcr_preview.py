@@ -330,6 +330,7 @@ def earlier_edge_proven(failed, runs, record, jobs):
                 or run["conclusion"] != "success"
                 or run.get("run_attempt") != 1
                 or run["workflow_id"] != failed["workflow_id"]
+                or run["id"] not in jobs
             ):
                 continue
             earlier = jobs[run["id"]]

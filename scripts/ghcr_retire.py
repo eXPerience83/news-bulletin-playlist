@@ -102,12 +102,14 @@ def verify_preview(head, digest):
         and run["run_attempt"] == 1
         and run["actor"]["id"] == run["triggering_actor"]["id"] == 16572400
         and run["conclusion"] == "success"
-        and run["path"] == ".github/workflows/ghcr-preview.yml",
+        and run["workflow_id"] == 343790686
+        and run["path"] == ".github/workflows/ci.yml",
         "Invalid preview",
     )
     jobs = read("/actions/runs/" + run_id + "/jobs")["jobs"]
     p.require(
-        {j["name"]: j["conclusion"] for j in jobs} == {"preview": "success", "apply": "skipped"},
+        {j["name"]: j["conclusion"] for j in jobs}
+        == {"preview": "success", "apply": "skipped", "test": "success"},
         "Expected successful independent preview",
     )
     artifacts = read("/actions/runs/" + run_id + "/artifacts")["artifacts"]
@@ -192,6 +194,11 @@ def retire(head, main, records, keep, order, token):
 def main():
     writing = os.environ["MODE"] == "apply"
     p.require(os.environ["MODE"] in {"preview", "apply"}, "Invalid mode")
+    p.require(
+        os.environ["GITHUB_WORKFLOW_REF"]
+        == f"{p.OWNER}/{p.REPO}/.github/workflows/ci.yml@refs/heads/{REF}",
+        "Wrong workflow",
+    )
     head = os.environ["GITHUB_SHA"]
     main_sha, records, _, docs, refs, rows, token = p.main(maintenance=True)
     guard(head, main_sha, writing=writing)
