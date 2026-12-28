@@ -1,0 +1,25 @@
+name: GHCR read-only preview
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compare observed versions without issuing deletion approval
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ghcr_preview.py

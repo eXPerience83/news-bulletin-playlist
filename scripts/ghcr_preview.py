@@ -1,0 +1,297 @@
+"""Read-only inventory of this repository's GHCR versions. No apply mode or approval hash."""
+
+import base64
+import collections
+import hashlib
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+OWNER = "eXPerience83"
+REPO = "news-bulletin-playlist"
+IMAGE = f"experience83/{REPO}"
+REGISTRY = f"https://ghcr.io/v2/{IMAGE}"
+API = f"https://api.github.com/repos/{OWNER}/{REPO}"
+VERSIONS = f"https://api.github.com/users/{OWNER}/packages/container/{REPO}/versions"
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+SHA = re.compile(r"sha-([0-9a-f]{40})")
+PR = re.compile(r"candidate-pr-([1-9][0-9]*)-([0-9a-f]{12})")
+VERSION = re.compile(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?|beta-\d[\w.]*-[a-f0-9]{40}")
+ALIASES = {
+    "latest",
+    "stable",
+    "stable-amd64",
+    "beta",
+    "beta-amd64",
+    "edge",
+    "edge-amd64",
+    "dev",
+    "dev-amd64",
+}
+INDEX = {
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+}
+MANIFEST = {
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def require(condition, label):
+    if not condition:
+        raise ValueError(label)
+
+
+def get(url, auth, *, missing=False):
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": auth,
+            "Accept": ", ".join(
+                sorted(INDEX | MANIFEST | {"application/json", "application/vnd.github+json"})
+            ),
+        },
+    )
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as reply:
+            data = reply.read(4 * 1024**2 + 1)
+            require(len(data) <= 4 * 1024**2, "Response too large")
+            return data, reply.headers.get("Link", "")
+    except urllib.error.HTTPError as error:
+        if missing and error.code == 404:
+            return None, ""
+        raise ValueError(f"GHCR preview HTTP {error.code}") from None
+
+
+def pages(url, auth, key=None):
+    rows = []
+    for page in range(1, 21):
+        data, link = get(f"{url}&per_page=100&page={page}", auth)
+        value = json.loads(data)
+        batch = value[key] if key else value
+        require(isinstance(batch, list) and len(batch) <= 100, "Invalid page")
+        rows.extend(batch)
+        if 'rel="next"' not in link:
+            require(not key or len(rows) == value["total_count"], "Incomplete run history")
+            return rows
+    raise ValueError("Pagination bound exceeded")
+
+
+def inventory(rows):
+    records, tags, ids = {}, {}, set()
+    for row in rows:
+        digest, vid = row["name"], row["id"]
+        require(
+            DIGEST.fullmatch(digest)
+            and type(vid) is int
+            and vid > 0
+            and vid not in ids
+            and digest not in records,
+            "Duplicate or invalid identity",
+        )
+        ids.add(vid)
+        records[digest] = row
+        names = row["metadata"]["container"]["tags"]
+        require(isinstance(names, list), "Invalid alias list")
+        for tag in names:
+            require(isinstance(tag, str) and tag and tag not in tags, "Duplicate tag")
+            tags[tag] = digest
+    require(records, "Empty inventory")
+    return records, tags
+
+
+def graph(docs):
+    edges = collections.defaultdict(set)
+    for digest, doc in docs.items():
+        kind = doc["mediaType"]
+        require(doc["schemaVersion"] == 2 and kind in INDEX | MANIFEST, "Unknown manifest")
+        if kind in INDEX:
+            require(doc["manifests"], "Empty index")
+            for item in doc["manifests"]:
+                child = item["digest"]
+                require(child in docs, "Missing index child")
+                edges[digest].add(child)
+                subject = item.get("annotations", {}).get("vnd.docker.reference.digest")
+                if subject:
+                    require(subject in docs, "Missing attestation subject")
+                    edges[subject].add(child)
+                    edges[child].add(subject)
+        else:
+            for item in [doc["config"], *doc["layers"]]:
+                require(DIGEST.fullmatch(item["digest"]), "Invalid descriptor")
+        if "subject" in doc:
+            subject = doc["subject"]["digest"]
+            require(subject in docs, "Unverified orphan")
+            edges[subject].add(digest)
+            edges[digest].add(subject)
+        for value in doc.get("annotations", {}).values():
+            edges[digest].update(set(DIGEST.findall(value)) & docs.keys())
+    return edges
+
+
+def simulate(rows, docs, refs, runs, prs, now, *, pins=(), legacy=None, age=24):
+    records, tags = inventory(rows)
+    require(
+        set(records) == set(docs) == set(refs) and set(pins) <= records.keys(), "Incomplete graph"
+    )
+    require(age in (24, 720), "Unsupported simulation")
+    edges = graph(docs)
+    keep, hold = collections.defaultdict(set), collections.defaultdict(set)
+    for digest in pins:
+        keep[digest].add("pin")
+    recent = []
+    published = set()
+    for run in sorted(runs, key=lambda x: x["created_at"], reverse=True):
+        if run["status"] != "completed" or run["conclusion"] != "success":
+            continue
+        tag = "sha-" + run["head_sha"]
+        if tag in tags:
+            published.add(tag)
+            if tags[tag] not in recent and len(recent) < 2:
+                recent.append(tags[tag])
+    for n, digest in enumerate(recent):
+        keep[digest].add("latest-main" if n == 0 else "rollback")
+    for tag, digest in tags.items():
+        if tag in ALIASES or VERSION.fullmatch(tag):
+            keep[digest].add(tag)
+        elif match := PR.fullmatch(tag):
+            pr = prs.get(int(match[1]), {})
+            if pr.get("state") == "open":
+                if pr["head"]["sha"].startswith(match[2]):
+                    keep[digest].add("open-pr")
+                else:
+                    hold[digest].add("changed-pr-head")
+            elif pr.get("state") != "closed" or not pr.get("closed_at"):
+                hold[digest].add("unknown-pr")
+        elif (
+            re.fullmatch(r"sha-[0-9a-f]{7}", tag)
+            and re.fullmatch(r"[a-f0-9]{40}", (legacy or {}).get(tag, ""))
+            and legacy[tag].startswith(tag[4:])
+        ):
+            continue
+        elif tag not in published:
+            hold[digest].add("unverified-publication")
+    for digest, row in records.items():
+        try:
+            created = datetime.fromisoformat(row["created_at"])
+            if created.tzinfo is None or created > now:
+                raise ValueError
+            if now - created <= timedelta(hours=age):
+                keep[digest].add("grace")
+        except ValueError, TypeError, KeyError:
+            hold[digest].add("uncertain-date")
+        if refs[digest] not in ("api-empty", "fallback-empty"):
+            hold[digest].add("referrers")
+    queue = list(set(keep) | set(hold))
+    seen = set(queue)
+    while queue:
+        parent = queue.pop()
+        for child in edges[parent]:
+            keep[child].add("retained-parent")
+            if child not in seen:
+                queue.append(child)
+                seen.add(child)
+    return {
+        d: {
+            "id": records[d]["id"],
+            "status": "PROTECTED" if d in keep else "HOLD" if d in hold else "REVIEW",
+            "reasons": sorted(keep[d] | hold[d]),
+        }
+        for d in records
+    }
+
+
+def registry_snapshot(records, tags, token):
+    auth = "Bearer " + token
+
+    def inspect(digest):
+        raw, _ = get(f"{REGISTRY}/manifests/{digest}", auth)
+        require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "Digest mismatch")
+        index, link = get(f"{REGISTRY}/referrers/{digest}", auth, missing=True)
+        prefix = digest.replace(":", "-")
+        if index is None:
+            index, link = get(f"{REGISTRY}/manifests/{prefix}", auth, missing=True)
+        state = "unverified"
+        if index and not link and not any(t == prefix or t.startswith(prefix + ".") for t in tags):
+            doc = json.loads(index)
+            if (
+                doc.get("schemaVersion") == 2
+                and doc.get("mediaType") in INDEX
+                and doc.get("manifests") == []
+            ):
+                state = "api-empty"
+        return digest, json.loads(raw), state
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(inspect, records))
+    return {d: doc for d, doc, _ in results}, {d: ref for d, _, ref in results}
+
+
+def main():
+    require(
+        os.environ["GITHUB_REPOSITORY"] == OWNER + "/" + REPO
+        and os.environ["GITHUB_REF"] == "refs/heads/main"
+        and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+        and os.environ["GITHUB_ACTOR_ID"] == "16572400"
+        and os.environ["GITHUB_TRIGGERING_ACTOR"] == OWNER
+        and os.environ["GITHUB_RUN_ATTEMPT"] == "1",
+        "Expected first owner dispatch",
+    )
+    token = os.environ["GITHUB_TOKEN"]
+    auth = "Bearer " + token
+    rows = pages(VERSIONS + "?state=active", auth)
+    records, tags = inventory(rows)
+    basic = base64.b64encode(f"{OWNER}:{token}".encode()).decode()
+    query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{IMAGE}:pull"})
+    raw, _ = get("https://ghcr.io/token?" + query, "Basic " + basic)
+    docs, refs = registry_snapshot(records, tags, json.loads(raw)["token"])
+    runs = pages(
+        API + "/actions/workflows/publish-edge-amd64.yml/runs?branch=main&status=completed",
+        auth,
+        "workflow_runs",
+    )
+    historical = pages(
+        API + "/actions/workflows/container.yml/runs?event=push&status=success",
+        auth,
+        "workflow_runs",
+    )
+    legacy = {}
+    for tag in tags:
+        if not re.fullmatch(r"sha-[0-9a-f]{7}", tag):
+            continue
+        matches = [
+            r["head_sha"]
+            for r in historical
+            if r["head_sha"].startswith(tag[4:])
+            and r["event"] == "push"
+            and r["path"] == ".github/workflows/container.yml"
+            and r["conclusion"] == "success"
+        ]
+        if len(matches) == 1:
+            legacy[tag] = matches[0]
+    prs = {}
+    for number in sorted({int(m[1]) for tag in tags if (m := PR.fullmatch(tag))}):
+        raw, _ = get(f"{API}/pulls/{number}", auth)
+        pr = json.loads(raw)
+        require(pr["number"] == number, "Unexpected PR")
+        prs[number] = pr
+    require(inventory(pages(VERSIONS + "?state=active", auth))[0] == records, "Inventory changed")
+    now = datetime.now(UTC)
+    for age in (720, 24):
+        result = simulate(rows, docs, refs, runs, prs, now, age=age, legacy=legacy)
+        print(age, "hours", collections.Counter(row["status"] for row in result.values()))
+
+
+if __name__ == "__main__":
+    main()

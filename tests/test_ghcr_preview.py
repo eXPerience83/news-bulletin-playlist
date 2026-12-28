@@ -1,0 +1,82 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from scripts import ghcr_preview as preview
+
+NOW = datetime(2026, 12, 28, tzinfo=UTC)
+
+
+def digest(n):
+    return f"sha256:{n:064x}"
+
+
+def version(n, tags, age=800):
+    return {
+        "name": digest(n),
+        "id": n,
+        "metadata": {"container": {"tags": tags}},
+        "created_at": (NOW - timedelta(hours=age)).isoformat(),
+    }
+
+
+def image():
+    return {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": {"digest": digest(99)},
+        "layers": [],
+    }
+
+
+def test_edges_distinct_and_rollback_closure():
+    runs = [
+        {
+            "head_sha": str(i) * 40,
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": f"2026-12-0{i}T00:00:00Z",
+        }
+        for i in range(1, 5)
+    ]
+    rows = [
+        version(1, ["sha-" + "1" * 40]),
+        version(2, ["sha-" + "2" * 40]),
+        version(3, ["sha-" + "3" * 40, "sha-" + "4" * 40, "edge"]),
+        version(4, []),
+        version(5, ["v0.1.3"]),
+        version(6, [], 24),
+        version(7, ["candidate-pr-10-abcdef123456"]),
+        version(8, ["sha-abcdef0"]),
+    ]
+    docs = {r["name"]: image() for r in rows}
+    docs[digest(2)] = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "manifests": [{"digest": digest(4)}],
+    }
+    refs = dict.fromkeys(docs, "api-empty")
+    prs = {10: {"state": "open", "head": {"sha": "abcdef123456" + "0" * 28}}}
+    result = preview.simulate(rows, docs, refs, runs, prs, NOW)
+    assert result[digest(1)]["status"] == "REVIEW"
+    for n in range(2, 8):
+        assert result[digest(n)]["status"] == "PROTECTED"
+    assert result[digest(8)]["status"] == "HOLD"
+    result = preview.simulate(
+        rows, docs, refs, runs, prs, NOW, legacy={"sha-abcdef0": "abcdef0" + "0" * 33}
+    )
+    assert result[digest(8)]["status"] == "REVIEW"
+    refs[digest(1)] = "unverified"
+    assert preview.simulate(rows, docs, refs, runs, prs, NOW)[digest(1)]["status"] == "HOLD"
+
+
+def test_reject_incomplete_graph_and_ambiguous_inventory():
+    rows = [version(1, ["stable"])]
+    doc = image()
+    doc["subject"] = {"digest": digest(2)}
+    with pytest.raises(ValueError, match="orphan"):
+        preview.simulate(rows, {digest(1): doc}, {digest(1): "api-empty"}, [], {}, NOW)
+    with pytest.raises(ValueError, match="Duplicate"):
+        preview.inventory(rows + rows)
+    with pytest.raises(ValueError, match="Incomplete"):
+        preview.simulate(rows, {digest(1): image()}, {}, [], {}, NOW)
