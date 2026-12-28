@@ -240,6 +240,13 @@ def test_materials_require_exact_pairs_and_current_assets(reviewed, monkeypatch)
     monkeypatch.setattr(sources, "fetch", fetch)
     monkeypatch.setattr(sources, "release", assets.__getitem__)
     sources.check_materials(policy, candidate)
+    reference = next(iter(policy["official"]))
+    original = replies[reference]
+    replies[reference] = b"x" * len(original)
+    with pytest.raises(ValueError, match="Incorrect official source descriptor"):
+        sources.check_materials(policy, candidate)
+    replies[reference] = original
+
     with monkeypatch.context() as missing:
         missing.setattr(sources, "archived", lambda _: set(required) - {"gdbm 1.24-2"})
         with pytest.raises(ValueError, match="Missing archived materials.*gdbm 1.24-2"):
@@ -257,6 +264,11 @@ def test_materials_require_exact_pairs_and_current_assets(reviewed, monkeypatch)
         sources.check_materials(policy, candidate)
     manifest += b"x"
     with pytest.raises(ValueError, match="Incorrect manifest"):
+        sources.check_materials(policy, candidate)
+
+    manifest = manifest.removesuffix(b"x").replace(tag.encode(), b"unlisted-release")
+    policy["manifests"][tag] = sources.sha(manifest)
+    with pytest.raises(ValueError, match="Invalid material"):
         sources.check_materials(policy, candidate)
 
 

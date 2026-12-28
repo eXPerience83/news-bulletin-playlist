@@ -226,26 +226,107 @@ source set and relevant files, then update the decision and the affected
 fingerprints together. Repeat the check on the same image. Never infer
 delivery from the existence of a similar version.
 
-For this candidate, seven exact pairs have notice decisions (debconf, libbsd,
-libmd, ncurses, pcre2, tzdata and zlib). The 37 official references pin Debian
-descriptors by URL, size and digest. They record technical identification
-for mixed or unresolved cases. Check the complete source set and the applicable
-delivery terms before relying on any reference. The 65 sqv inputs are tied to
-the pinned source guide. The shared archive covers five installed pairs and
-five more linked identities. The gate compares public manifests, direct
-locators, release asset names, sizes and digests, and the original CPython
-asset. Use the archive's separate retrieval checks for public bytes.
+### Reviewed Debian coverage for the AMD64 candidate
 
-**Publication hold.** The current policy requires additional materials for
-13 installed pairs. See the [proposed batches](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8123696393)
-and [historical digest record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8123692748).
-After separate authorization and verified delivery, add only the accepted
-manifest pins to the policy. For a different route, document the decision
-and its exact scope before changing the classification. Preserve outstanding
-questions on source delivery, notices and relinking. A passing technical
-check alone gives no authority to publish. The historical Stable image
-predates the current guide and product license. Preserve its own evidence
-and resolve its distribution scope separately.
+The [candidate inventory](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8130264243)
+maps 88 installed packages to 62 source pairs. The local image ID
+`sha256:cac25019e223555fa6876ac0604ab6e80d12e45840af12afe251af960e6af85b`
+identifies the image from revision `2651b343ce39d47416c1584a5dce1fa8274c4d83`.
+Its [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/52155702966/artifacts/17994398190)
+and [Trivy scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/52155702966/artifacts/17994187897)
+support this coverage. The tree matches main at `8ec3c768b2524d245eeeff97091c7f5315699713`.
+Use the registry digests below for the earlier deliveries. The policy requires
+archived materials for 42 installed pairs and five additional linked identities.
+The policy retains the [notice and reference decisions](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8130276166)
+for the reviewed files only.
+
+- **Notices.** Keep the installed copyright and license texts for debconf,
+  libbsd, libmd, ncurses, pcre2, tzdata and zlib. The policy pins each binary,
+  source version, architecture and notice hash.
+- **Official references.** The 13 links below identify the exact Debian
+  descriptors. Keep the notices for the installed files. For libcap2 and
+  libzstd1 use the BSD option. For cdebconf, lz4 and xxhash the decision
+  covers only the installed libraries. For OpenSSL retain the Apache license
+  and applicable NOTICE for the executable, library and legacy provider.
+  The Debian keyring decision covers keys, links and documentation. The
+  xz-utils decision covers only liblzma5 and its SONAME link under 0BSD.
+- **Archive.** The nine candidate lots below supplement the three existing
+  manifests in the [sqv and shared Debian records](#accessing-the-sqv-sources).
+  The archive includes the generated dash material, init-system-helpers
+  scripts, netbase data, PAM, Perl and the sources for libgcc-s1 and
+  libstdc++6. Keep the installed notices and common license texts alongside
+  the [container notices](../THIRD_PARTY_NOTICES.txt).
+
+| Official source | Descriptor SHA-256 | Bytes |
+|---|---|---:|
+| [bzip2 1.0.8-6](https://deb.debian.org/debian/pool/main/b/bzip2/bzip2_1.0.8-6.dsc) | `cd3bfd77254a6b5ef1be144bdc90a0dd374bc8206afd98ba4abf828741b79820` | 1604 |
+| [cdebconf 0.280](https://deb.debian.org/debian/pool/main/c/cdebconf/cdebconf_0.280.dsc) | `36cdaa45fca445d2164fbdd81faad9918d748fa703678d8af237354d5744b1d1` | 2703 |
+| [debian-archive-keyring 2025.1](https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1.dsc) | `09604bd8d4562a1e942e5d1a19a6b82447cbdeb2e7c7f0df7c32a2503647ea47` | 1267 |
+| [libcap2 1:2.75-10+deb13u1](https://deb.debian.org/debian/pool/main/libc/libcap2/libcap2_2.75-10+deb13u1.dsc) | `cb6af220de216655ec55bb1f5abf3fa8f03e82c9956f120b313056e895c02ea6` | 2714 |
+| [libffi 3.4.8-2](https://deb.debian.org/debian/pool/main/libf/libffi/libffi_3.4.8-2.dsc) | `4424defe3f37c0084f062e03330b2ba3d3f927367c33be455cfacf7f85a78161` | 1948 |
+| [libselinux 3.8.1-1](https://deb.debian.org/debian/pool/main/libs/libselinux/libselinux_3.8.1-1.dsc) | `e430b782a396e266f86c32fa779efadebfd40e6a0d10ddbd786fc47905f723b9` | 3013 |
+| [libzstd 1.5.7+dfsg-1+deb13u1](https://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.7+dfsg-1+deb13u1.dsc) | `32f2d49685864a4f03f639ac59cfd19674b650e1f2b007705b01342cb0fd5cc3` | 2403 |
+| [lz4 1.10.0-4](https://deb.debian.org/debian/pool/main/l/lz4/lz4_1.10.0-4.dsc) | `394c635aa75a21cd5896680e48821c05336645072ae866b2717d53f36b9ba851` | 1941 |
+| [mpdecimal 4.0.1-5](https://deb.debian.org/debian/pool/main/m/mpdecimal/mpdecimal_4.0.1-5.dsc) | `c9a381b980ac0a886d573e860736fb7f9bd8a89fb7cc590f6a5edf3db73ce7c9` | 2109 |
+| [openssl 3.5.10-1~deb13u1](https://deb.debian.org/debian-security/pool/updates/main/o/openssl/openssl_3.5.10-1~deb13u1.dsc) | `6f27da43277909bd1552ee6b8e3b004d42d49f3482366fb5a87338f354771b8f` | 2717 |
+| [sqlite3 3.46.1-7+deb13u2](https://deb.debian.org/debian/pool/main/s/sqlite3/sqlite3_3.46.1-7+deb13u2.dsc) | `46e1eec171e11108fc436e45309b635b601029726b6ffd3bf435bb474e511638` | 2673 |
+| [xxhash 0.8.3-2](https://deb.debian.org/debian/pool/main/x/xxhash/xxhash_0.8.3-2.dsc) | `9d1f7aaace7871fbdb8775d756c6eaca84e6ad5d8e9c6ac465b7e0adc06ff90c` | 1969 |
+| [xz-utils 5.8.1-1+deb13u2](https://deb.debian.org/debian-security/pool/updates/main/x/xz-utils/xz-utils_5.8.1-1+deb13u2.dsc) | `f02574465dcb7da3d5b7bdfc20ea350248c3371b0df36bb005152af80d61cdfc` | 2562 |
+
+The gate checks the 13 descriptors, pinned public manifests, direct locators,
+asset names, sizes and digests, the sqv guide and the original CPython asset.
+For a change in files, licenses, links, modifications or delivery terms,
+review the affected decision before reuse. Stop on missing materials,
+unclassified pairs, changed identities or unreviewed layers.
+
+### Published Debian source sets
+
+Use the [catalogued recovery procedure](https://github.com/eXPerience83/third-party-sources/blob/0890b2bc5379a1810cdb933425a0596337127f9c/docs/debian-sqv-source-access.md#recover-a-cataloged-identity)
+from a trusted checkout at `0890b2bc5379a1810cdb933425a0596337127f9c`.
+Select the exact source and version from the inventory. The TSV maps each
+native filename to its size, digest and release. The reader verifies the
+files and descriptor before extraction. See the [public recovery receipts](https://github.com/eXPerience83/third-party-sources/issues/6#issuecomment-8132356843).
+
+| Lot | Release | TSV SHA-256 and pinned manifest |
+|---|---|---|
+| 1 | [debian-trixie-files-e543426a7b09](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-e543426a7b09) | [`78d9733d3e5228aba99922f298e1662fce36a318afb2b108f35f7a6d38d2b98b`](https://github.com/eXPerience83/third-party-sources/blob/3f130a22b2163fc30ce55f04c1e08b89e31e2218/manifests/debian-trixie-files-e543426a7b09.tsv) |
+| 3 | [debian-trixie-files-7dd80015dd01](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-7dd80015dd01) | [`5af4477c31b79eda5a2d801f9321a457737bd3cd75f1cd75075835c4f5a3d663`](https://github.com/eXPerience83/third-party-sources/blob/7d141e62778ebd8b70f7a8109a16d08414a475dc/manifests/debian-trixie-files-7dd80015dd01.tsv) |
+| 4 | [debian-trixie-files-ab9977d8013a](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-ab9977d8013a) | [`2055651491fd9ab1ee5ab86828f8fb6f27525a2a58328143ef29998822377b21`](https://github.com/eXPerience83/third-party-sources/blob/6d8b9c9584e4519bad9fcd4b747ef2cb0c98c47b/manifests/debian-trixie-files-ab9977d8013a.tsv) |
+| 6 | [debian-trixie-files-de0b59e2e020](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-de0b59e2e020) | [`d63205cb5c7f68f761c95d39c9658ac3408d3e53473ba884f893517e1599b664`](https://github.com/eXPerience83/third-party-sources/blob/6e642b028d88088430a88f695f94628d1fb403a9/manifests/debian-trixie-files-de0b59e2e020.tsv) |
+| 7 | [debian-trixie-files-7133b770ff98](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-7133b770ff98) | [`b0d2ed9d660d873bcfa02f70a60b85f4baad90a965b302b4c2be330e47952f6b`](https://github.com/eXPerience83/third-party-sources/blob/379295977d331d7d6a6828f912d20be8176f715f/manifests/debian-trixie-files-7133b770ff98.tsv) |
+| 8 | [debian-trixie-files-23b19c69b6c0](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-23b19c69b6c0) | [`a870b03620e80c9e3211191f5e81882016b0fa0fc99cd4ee94a56a434f536478`](https://github.com/eXPerience83/third-party-sources/blob/fc54150fcc1735595c7c3dec80b25c256ec565d7/manifests/debian-trixie-files-23b19c69b6c0.tsv) |
+| 9 | [debian-trixie-files-113b4f56c4fa](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-113b4f56c4fa) | [`58c9ec878864a2b9155937cbb074936f674ab6a1ec1e352bd48fbb5fb9aeec82`](https://github.com/eXPerience83/third-party-sources/blob/7c44dc79dee4f508fe6dbff8548e2bf3daa110a1/manifests/debian-trixie-files-113b4f56c4fa.tsv) |
+| 10 | [debian-trixie-files-4fcf8aabfea3](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-4fcf8aabfea3) | [`958414d2e09743a0e9b91d85b0a42fa2403cf593a8fba9bcd471af4d0bc78ede`](https://github.com/eXPerience83/third-party-sources/blob/85c83d5f137e55238a82ed002b474b92a9b540ae/manifests/debian-trixie-files-4fcf8aabfea3.tsv) |
+| 11 | [debian-trixie-files-6b05d21f3ce8](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-6b05d21f3ce8) | [`f610e9e08f2f5d56e3c365a002411cfbab0a26b94d784dd2e8e26f54ee2d9c21`](https://github.com/eXPerience83/third-party-sources/blob/ce557a1f8459a259430ceaa922b3513178b88608/manifests/debian-trixie-files-6b05d21f3ce8.tsv) |
+| 2 | [debian-trixie-files-3d0f6fb5db46](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-3d0f6fb5db46) | [`49f0e5eee8d6efacfdd2f84bb27c29e0fe2ad47a9c280304b35044aeedb362cc`](https://github.com/eXPerience83/third-party-sources/blob/97e6bae9fd2398af611fbd9aa4f0cc551c053e2d/manifests/debian-trixie-files-3d0f6fb5db46.tsv) |
+| 5 | [debian-trixie-files-5981d11bfe8f](https://github.com/eXPerience83/third-party-sources/releases/tag/debian-trixie-files-5981d11bfe8f) | [`113104bbe98bd3c3af7286f7a3459a92f9a0fa642669dc0682b902184df9c5bb`](https://github.com/eXPerience83/third-party-sources/blob/0890b2bc5379a1810cdb933425a0596337127f9c/manifests/debian-trixie-files-5981d11bfe8f.tsv) |
+
+### Earlier deliveries
+
+Match the [four delivery records](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8123692748)
+by index and AMD64 manifest. All four include shadow `1:4.17.4-2` in lot 1.
+The candidate uses `1:4.17.5-0+deb13u1` from that same lot. Lot 2 provides
+glibc `2.41-12+deb13u4` for Stable and Beta and `2.41-12+deb13u5` for
+Edge on 4 December. Both use the original from lot 1. Edge on 15 December
+and the candidate use `2.41-12+deb13u6`. Lot 5 preserves apt `3.0.3` for
+Stable. Lots 2 and 5 are historical only.
+
+Keep CPython 3.14.7 for Stable, 3.15.2 for Beta and Edge on 4 December,
+and 3.15.3 for Edge on 15 December and the candidate. Use the [historical
+reconciliation](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8131228532)
+for the other ten source differences. The historical base-files and
+ca-certificates source scope and the liblzma5 file scope still need review.
+Stable requires a separate distribution decision.
+
+**Publication hold.** Before distribution, verify anonymous access from the
+GHCR offer to the matching digest, inventory, notices and sources. Confirm
+the delivery terms, compatible library replacement and a working sqv relink.
+Before authorizing a dispatch, the owner must decide how to verify access
+for the exact digest. Edge and Stable can promote aliases in the same run
+that writes the version reference. Beta writes its immutable reference in
+that run. The workflows verify image identity. A recipient must also be
+able to reach the matching materials anonymously from the offer.
+A passing technical check alone gives no authority to publish.
 
 For each new delivery keep this guide alongside the download instructions.
 Record the immutable registry digest, selected manifest, architecture, version,
@@ -280,9 +361,9 @@ docker buildx imagetools create --dry-run \
 Use the [distribution record](https://github.com/eXPerience83/news-bulletin-playlist/issues/738) to match the recipient's image to the exact source identities. The [durable receipt](https://github.com/eXPerience83/news-bulletin-playlist/issues/738#issuecomment-8077449284) retains the source pairs, version delta and projection hashes. The linked CI reports are temporary. A local build, a registry digest and a deployed instance each need their own evidence.
 
 - **Published Edge, checked 2026-12-25.** The public index `sha256:98fd8949d3a2f50ff54d4746628a548b08527721ae785a9eefb0bcba3750643a` selects Linux AMD64 manifest `sha256:afb803b895d4694a94b2cd8c551b8add6fcbc9464c73b2340d6176c815181539`. Its configuration identifies `f62f0f662d6deb6fd1908e231ee8ed2c70c3ac5a`. The [published-image scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51063675017/artifacts/17547649167) matches the ordered layer identities.
-- **Local candidate.** The [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17744092206) and [scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17743447898) identify `sha256:b0350d8108a0e82514f2913e3e749cf28acbd597b304d4bb5d7c80ec0dbd58fc` from `a7b9dee571bee2d90e40363c7cf93af902b90061`. Its tree matches the integrated #773 tree. The subsequent #774 changed only cover-rendering CI, its documentation and tests. The candidate uses a different Python base and all four inherited layers differ.
+- **Earlier local candidate from #773.** The [inventory](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17744092206) and [scan](https://github.com/eXPerience83/news-bulletin-playlist/actions/runs/51526941566/artifacts/17743447898) identify `sha256:b0350d8108a0e82514f2913e3e749cf28acbd597b304d4bb5d7c80ec0dbd58fc` from `a7b9dee571bee2d90e40363c7cf93af902b90061`. Its tree matches the integrated #773 tree. The subsequent #774 changed only cover-rendering CI, its documentation and tests. The #773 candidate uses a different Python base and all four inherited layers differ from Edge. For current coverage use the [reviewed AMD64 inventory](#reviewed-debian-coverage-for-the-amd64-candidate).
 
-Both reports show 88 Debian packages mapping to 62 source pairs. The version delta is `shadow` for `login.defs` and `passwd`. Edge uses `1:4.17.4-2` and the candidate uses `1:4.17.5-0+deb13u1`. Both installed notice paths in the candidate match the [earlier Debian copyright text](https://sources.debian.org/data/main/s/shadow/1%3A4.17.4-2/debian/copyright) with SHA-256 `305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3`. Preserve the notices and assess the GPL-covered files actually included. Keep the two source versions separate.
+The Edge and #773 reports show 88 Debian packages mapping to 62 source pairs. The version delta is `shadow` for `login.defs` and `passwd`. Edge uses `1:4.17.4-2` and the candidate uses `1:4.17.5-0+deb13u1`. Both installed notice paths in the candidate match the [earlier Debian copyright text](https://sources.debian.org/data/main/s/shadow/1%3A4.17.4-2/debian/copyright) with SHA-256 `305494b6f5f6bb65ead9160077d4fdf45ccdf06de7c958ff96f27a632b8729a3`. Preserve the notices and assess the GPL-covered files actually included. Keep the two source versions separate.
 
 The common source identities include glibc `2.41-12+deb13u6`, libzstd `1.5.7+dfsg-1+deb13u1`, OpenSSL `3.5.10-1~deb13u1` and rust-sequoia-sqv `1.3.0-3`. Reuse exact evidence for the applicable files. Retain the original notices, check the corresponding source and replacement requirements for linked libraries, and distinguish OpenSSL and zstd library terms from other files in their source packages.
 
