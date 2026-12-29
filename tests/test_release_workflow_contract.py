@@ -57,6 +57,21 @@ def _assert_contains(script: str, *tokens: str) -> None:
         assert token in script, f"missing release-workflow contract token: {token!r}"
 
 
+def test_scheduled_ghcr_review_has_only_read_permissions() -> None:
+    workflow = _workflow(EDGE_PATH.with_name("ghcr-preview.yml"))
+    assert set(_mapping(workflow["on"], "trigger")) == {"schedule", "workflow_dispatch"}
+    assert workflow["permissions"] == {}
+    jobs = _mapping(workflow["jobs"], "jobs")
+    assert set(jobs) == {"preview"}
+    preview = _mapping(jobs["preview"], "preview")
+    assert preview["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+        "packages": "read",
+    }
+
+
 @pytest.mark.parametrize("channel", ["edge", "beta", "stable"])
 def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
     workflow = _workflow(EDGE_PATH.with_name(f"publish-{channel}-amd64.yml"))

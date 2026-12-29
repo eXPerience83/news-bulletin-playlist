@@ -1,6 +1,8 @@
 name: GHCR read-only preview
 
 on:
+  schedule:
+    - cron: "37 4 * * 3"
   workflow_dispatch:
     inputs:
       channel_review:
@@ -12,7 +14,12 @@ permissions: {}
 
 jobs:
   preview:
-    if: github.ref == 'refs/heads/main' && github.actor_id == '16572400' && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    if: >-
+      github.repository == 'eXPerience83/news-bulletin-playlist' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.actor_id == '16572400' &&
+      github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -30,5 +37,5 @@ jobs:
       - name: Compare observed versions without issuing deletion approval
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CHANNEL_REVIEW: ${{ inputs.channel_review }}
+          CHANNEL_REVIEW: ${{ inputs.channel_review || 'false' }}
         run: python3 -I scripts/ghcr_preview.py

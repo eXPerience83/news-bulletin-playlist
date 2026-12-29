@@ -141,11 +141,23 @@ def graph(docs):
 
 
 def simulate(
-    rows, docs, refs, runs, prs, now, *, pins=None, legacy=None, pending=(), one_off=False
+    rows,
+    docs,
+    refs,
+    runs,
+    prs,
+    now,
+    *,
+    pins=None,
+    legacy=None,
+    pending=(),
+    one_off=False,
+    weekly=False,
 ):
     """Review only. The one-off selection does not change the ordinary 30-day rule."""
     records, tags = inventory(rows)
     require(not one_off or pins is None, "One-off review uses the published channels")
+    require(not weekly or not one_off, "Weekly review requires the ordinary grace period")
     pins_supplied = pins is not None
     pins = set(pins or ())
     require(
@@ -173,10 +185,14 @@ def simulate(
                 newest_pr[number] = max(date, newest_pr.get(number, date))
             except TypeError, KeyError, ValueError:
                 hold[digest].add("uncertain-date")
-    for run in sorted(runs, key=lambda x: x["created_at"], reverse=True):
+    for run in sorted(runs, key=lambda x: (x["created_at"], x.get("id", 0)), reverse=True):
         if run["status"] != "completed" or run["conclusion"] != "success":
             continue
         tag = "sha-" + run["head_sha"]
+        if tag in published and len(recent) < 2:
+            # A mutable tag cannot prove that two deliveries of the same source
+            # used the same index. Never substitute an older source for the second.
+            raise ValueError("Ambiguous recent Edge deliveries for the same source")
         if tag not in tags and len(recent) < 2:
             raise ValueError("Unresolved recent successful Edge tag")
         if tag in tags:
@@ -185,7 +201,7 @@ def simulate(
                 recent.append(tags[tag])
     edge_aliases = {tags[t] for t in ("edge", "edge-amd64") if t in tags}
     channels_verified = len(recent) == 2 and edge_aliases == {recent[0]}
-    if one_off:
+    if one_off or weekly:
         require(channels_verified, "Cannot verify the latest two distinct published Edge images")
         for channel in ("stable", "beta"):
             roots = {
@@ -459,15 +475,23 @@ def pull_requests(auth, tags):
 
 
 def main():
+    weekly = os.environ["GITHUB_EVENT_NAME"] == "schedule"
     require(
         os.environ["GITHUB_REPOSITORY"] == OWNER + "/" + REPO
         and os.environ["GITHUB_REF"] == "refs/heads/main"
-        and os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
-        and os.environ["GITHUB_ACTOR_ID"] == "16572400"
-        and os.environ["GITHUB_TRIGGERING_ACTOR"] == OWNER
+        and (
+            weekly
+            or (
+                os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+                and os.environ["GITHUB_ACTOR_ID"] == "16572400"
+                and os.environ["GITHUB_TRIGGERING_ACTOR"] == OWNER
+            )
+        )
         and os.environ["GITHUB_RUN_ATTEMPT"] == "1",
-        "Expected first owner dispatch",
+        "Expected first scheduled review or owner dispatch",
     )
+    mode = os.environ.get("CHANNEL_REVIEW", "false")
+    require(mode in ("true", "false") and not (weekly and mode == "true"), "Invalid review mode")
     token = os.environ["GITHUB_TOKEN"]
     auth = "Bearer " + token
     expected = os.environ["GITHUB_SHA"]
@@ -522,14 +546,22 @@ def main():
     require(pull_requests(auth, tags) == prs, "PR state changed")
     require(json.loads(get(API + "/commits/main", auth)[0])["sha"] == expected, "Main changed")
     now = datetime.now(UTC)
-    mode = os.environ.get("CHANNEL_REVIEW", "false")
-    require(mode in ("true", "false"), "Invalid review mode")
     result = simulate(
-        rows, docs, refs, runs, prs, now, legacy=legacy, pending=pending, one_off=mode == "true"
+        rows,
+        docs,
+        refs,
+        runs,
+        prs,
+        now,
+        legacy=legacy,
+        pending=pending,
+        one_off=mode == "true",
+        weekly=weekly,
     )
     label = "One-off channel review" if mode == "true" else "30-day read-only review"
     print(label, collections.Counter(row["status"] for row in result.values()))
-    print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))
+    if not weekly:
+        print(json.dumps({"revision": expected, "observed_utc": now.isoformat(), "rows": result}))
 
 
 if __name__ == "__main__":
