@@ -113,6 +113,14 @@ def test_one_off_selects_by_channel_only_and_normal_review_keeps_thirty_days():
     assert review[digest(1)]["status"] == "HOLD"
     assert "referrers-double-404" in review[digest(1)]["reasons"]
     assert all(review[digest(i)]["status"] == "PROTECTED" for i in range(2, 8))
+    assert preview.simulate(old, docs, refs, runs, {}, NOW, weekly=True) == review
+    with pytest.raises(ValueError, match="ordinary grace period"):
+        preview.simulate(rows, docs, refs, runs, {}, NOW, weekly=True, one_off=True)
+    with pytest.raises(ValueError, match="two distinct"):
+        preview.simulate(rows, docs, refs, runs[:2], {}, NOW, weekly=True)
+    repeated = [*runs, dict(runs[-1], created_at="2026-12-04T00:00:00Z")]
+    with pytest.raises(ValueError, match="Ambiguous recent Edge deliveries"):
+        preview.simulate(rows, docs, refs, repeated, {}, NOW, weekly=True)
     with pytest.raises(ValueError):
         preview.simulate(rows, docs, refs, runs[:2], {}, NOW, one_off=True)
     with pytest.raises(ValueError):
@@ -372,6 +380,43 @@ def test_preview_rechecks_pr_heads_and_is_repeatable(monkeypatch):
         results.append(json.loads(out.getvalue().splitlines()[-1])["rows"])
     assert results[0] == results[1] and rows == original
     assert results[0][row["name"]]["status"] == "PROTECTED"
+    with monkeypatch.context() as scoped:
+        scoped.setenv("GITHUB_EVENT_NAME", "schedule")
+        scoped.setenv("CHANNEL_REVIEW", "true")
+        with pytest.raises(ValueError, match="Invalid review mode"):
+            preview.main()
+        scoped.setenv("CHANNEL_REVIEW", "false")
+        with pytest.raises(ValueError, match="two distinct"):
+            preview.main()
+        published = [
+            version(1, ["sha-" + "a" * 40, "edge"]),
+            version(2, ["sha-" + "b" * 40]),
+            version(3, ["v1.0.0"]),
+            version(4, ["beta-1.1.0b1-" + "c" * 40]),
+        ]
+        runs = [
+            dict(head_sha=letter * 40, status="completed", conclusion="success", created_at=date)
+            for letter, date in (("a", "2026-12-02T00:00:00Z"), ("b", "2026-12-01T00:00:00Z"))
+        ]
+        manifests = {r["name"]: image() for r in published}
+        scoped.setattr(preview, "pages", lambda url, auth, key=None: [] if key else published)
+        scoped.setattr(preview, "publication_history", lambda *args: ({"edge": runs}, set()))
+        scoped.setattr(preview, "referrer_state", lambda *args: "api-empty")
+        scoped.setattr(
+            preview,
+            "registry_snapshot",
+            lambda *args: (manifests, dict.fromkeys(manifests, "api-empty")),
+        )
+        with redirect_stdout(io.StringIO()) as out:
+            preview.main()
+        assert out.getvalue().splitlines() == ["30-day read-only review Counter({'PROTECTED': 4})"]
+        scoped.setenv("GITHUB_RUN_ATTEMPT", "2")
+        with pytest.raises(ValueError, match="first scheduled"):
+            preview.main()
+    with monkeypatch.context() as scoped:
+        scoped.setenv("GITHUB_ACTOR_ID", "0")
+        with pytest.raises(ValueError, match="owner dispatch"):
+            preview.main()
     monkeypatch.setenv("CHANNEL_REVIEW", "true")
     with pytest.raises(ValueError, match="two distinct"):
         preview.main()
