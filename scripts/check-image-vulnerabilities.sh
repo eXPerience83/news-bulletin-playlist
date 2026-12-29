@@ -11,7 +11,7 @@ mode="$1"
 image="$2"
 report="$3"
 if [[ ! "$4" =~ ^sha256:[a-f0-9]{64}$ ]] ||
-  ! jq -e --arg id "$4" '.Metadata.ImageID == $id' "$report" >/dev/null; then
+  ! jq -es --arg id "$4" 'length == 1 and (.[0] | type == "object" and .Metadata.ImageID == $id)' "$report" >/dev/null; then
   echo 'ERROR: Trivy report does not identify the tested image' >&2
   exit 1
 fi
@@ -50,7 +50,9 @@ jq -e --arg image "$image" --arg mode "$mode" '
       (.Status != "fixed" or ((.FixedVersion // "") | test("\\S"))))
 ' "$report" >/dev/null || { echo 'ERROR: incomplete or mismatched Trivy image report' >&2; exit 1; }
 
-counts="$(jq -c '[.Results[] | .Vulnerabilities[]?] | {
+counts="$(jq -ces '
+  if length != 1 or (.[0] | type != "object") then error("Expected one Trivy report") else .[0] end |
+  [.Results[] | .Vulnerabilities[]?] | {
   high: (map(select(.Severity == "HIGH")) | length),
   fixable_high: (map(select(.Severity == "HIGH" and (.FixedVersion // "") != "")) | length),
   critical: (map(select(.Severity == "CRITICAL")) | length),
@@ -61,10 +63,16 @@ printf '%s\n' "$summary"
 if [[ -v GITHUB_STEP_SUMMARY && -n "$GITHUB_STEP_SUMMARY" ]]; then
   printf '### Image vulnerability audit (%s)\n\n%s\n' "$mode" "$summary" >> "$GITHUB_STEP_SUMMARY"
 fi
-if [[ "$mode" == baseline ]] && (( $(jq -r '.high + .critical' <<<"$counts") > 0 )); then
+total="$(jq -er '.high + .critical' <<<"$counts")"
+critical="$(jq -er '.critical' <<<"$counts")"
+if [[ ! "$total" =~ ^[0-9]+$ || ! "$critical" =~ ^[0-9]+$ ]]; then
+  echo 'ERROR: invalid vulnerability counts' >&2
+  exit 1
+fi
+if (( total > 0 )); then
   printf '::warning::Review the exact image scan. %s\n' "$summary" >&2
 fi
-if [[ "$mode" == enforce ]] && { (( $(jq -r '.critical' <<<"$counts") > 0 )) ||
+if [[ "$mode" == enforce ]] && { (( critical > 0 )) ||
   [[ ${5:-} == --recheck && -e "${RUNNER_TEMP:?}/critical-admission.json" ]]; }; then
   if [[ -n ${CRITICAL_REVIEW_ISSUE:-} ]]; then
     python3 -I "$(dirname "$0")/critical_admission.py" "$image" "$report" "$4" "${5:-}"
