@@ -2,6 +2,11 @@ name: Publish edge AMD64
 
 on:
   workflow_dispatch:
+    inputs:
+      critical_review_issue:
+        description: "Optional issue for a live owner decision on this exact build"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -135,7 +140,7 @@ jobs:
           cache: false
           cache-dir: ${{ runner.temp }}/trivy-cache
 
-      - name: Enforce fixable-critical image vulnerability policy before registry login
+      - name: Collect exact publication scan evidence
         shell: bash
         run: |
           set -euo pipefail
@@ -147,13 +152,6 @@ jobs:
             (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/publication-trivy-version.json" >/dev/null
           docker image inspect news-bulletin-playlist:edge-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
-          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
-            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
-
-      - name: Check exact candidate coverage and public materials
-        run: |
-          set -euo pipefail
-          bash scripts/check-container-sources.sh news-bulletin-playlist:edge-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - name: Upload publication vulnerability evidence
         if: always()
@@ -167,6 +165,21 @@ jobs:
             ${{ runner.temp }}/publication-source-revision.txt
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Enforce critical image vulnerability policy before registry login
+        env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
+
+      - name: Check exact candidate coverage and public materials
+        run: |
+          set -euo pipefail
+          bash scripts/check-container-sources.sh news-bulletin-playlist:edge-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -192,6 +205,8 @@ jobs:
       - name: Publish or reuse immutable main SHA tag
         id: immutable
         env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ github.sha }}
           SOURCE_SHA: ${{ steps.meta.outputs.source_sha }}
         run: |
           set -euo pipefail
@@ -215,6 +230,8 @@ jobs:
               exit 1
             fi
             docker tag news-bulletin-playlist:edge-candidate "$sha_ref"
+            bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+              "$local_id" --recheck
             docker push "$sha_ref"
             digest="$(docker buildx imagetools inspect "$sha_ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -248,6 +265,8 @@ jobs:
 
       - name: Promote exact digest to edge aliases
         env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ github.sha }}
           IMAGE_DIGEST: ${{ steps.immutable.outputs.digest }}
           SHA_REF: ${{ steps.immutable.outputs.sha_ref }}
         run: |
@@ -255,6 +274,8 @@ jobs:
           image="${IMAGE_NAME}"
           source_ref="${image}@${IMAGE_DIGEST}"
 
+          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:edge-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")" --recheck
           docker buildx imagetools create \
             --prefer-index=false \
             --tag "${image}:edge" \
