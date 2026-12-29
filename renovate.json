@@ -158,6 +158,13 @@
       "internalChecksFilter": "strict"
     },
     {
+      "description": "Only mirror same-tag Python digests in the reviewed inventory",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["scripts/container-sources.json"],
+      "matchUpdateTypes": ["major", "minor", "patch", "replacement", "pinDigest", "rollback"],
+      "enabled": false
+    },
+    {
       "description": "Require owner approval for the intentional CI Python minor selection; do not suppress vulnerability proposals",
       "matchManagers": [
         "github-actions"
@@ -252,6 +259,17 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Mirror the Dockerfile Python digest without regenerating the reviewed evidence",
+      "managerFilePatterns": ["/^scripts\\/container-sources\\.json$/"],
+      "matchStrings": [
+        "(?:^|\\n)  \"base\": \"python:(?<currentValue>[0-9.]+-slim-trixie)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "python",
+      "versioningTemplate": "docker"
+    },
     {
       "customType": "regex",
       "description": "Track the explicit actionlint CLI release in Workflow Security",

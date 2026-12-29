@@ -214,6 +214,12 @@ layer may vary with the application. Review changes to their scope separately.
 Container keeps its existing inventory and adds the actual layer IDs and
 the inherited runtime hashes. Held packages count as installed. It
 reports differences offline so an unrelated development PR can continue.
+For a same-tag Python digest refresh, Renovate proposes both FROM pins and
+the inventory reference together. Container checks the actual candidate
+against the PR base policy with only that reference replaced. Different
+layers, packages, sources or notices require separate review. Check registry
+provenance and maturity before merging. This comparison does not authorize
+publication.
 Missing required local notices, invalid identity or changed sqv bytes or identity fail
 immediately. A publisher checks the exact scanned image ID before registry
 login and stops on any unreviewed difference. Stable uses the policy, checker

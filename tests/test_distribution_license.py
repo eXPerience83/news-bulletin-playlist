@@ -110,6 +110,26 @@ def reviewed():
     return policy, candidate
 
 
+def test_python_digest_refresh_uses_previous_evidence(reviewed) -> None:
+    policy, candidate = reviewed
+    old = policy["base"].split("@")[0] + "@sha256:" + "a" * 64
+    previous = {**policy, "base": old}
+    sources.check_digest_refresh(candidate, policy, previous)
+    with pytest.raises(ValueError, match="Base or inherited layers"):
+        sources.check_digest_refresh(candidate, previous, previous)
+    candidate["bases"][0] = old
+    with pytest.raises(ValueError, match="Base or inherited layers"):
+        sources.check_digest_refresh(candidate, policy, previous)
+    candidate["bases"][0] = policy["base"]
+    candidate["layers"][0] = "sha256:" + "b" * 64
+    with pytest.raises(ValueError, match="Base or inherited layers"):
+        sources.check_digest_refresh(candidate, policy, previous)
+    changed = {**policy, "layers": candidate["layers"][: len(previous["layers"])]}
+    assert not sources.differences(candidate, changed)
+    with pytest.raises(ValueError, match="also changed reviewed evidence"):
+        sources.check_digest_refresh(candidate, changed, previous)
+
+
 def test_notice_change_without_version_change_and_source_delta(reviewed) -> None:
     policy, candidate = reviewed
     candidate["packages"]["bash"][-1] = "f" * 64
