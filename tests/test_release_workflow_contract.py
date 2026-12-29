@@ -612,7 +612,20 @@ esac
         "PLATFORM": "linux/amd64",
         "VERSION_REF": "ghcr.io/experience83/news-bulletin-playlist:v1.2.3",
         "IMAGE_DIGEST": digest,
+        "GITHUB_RUN_ID": "15",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "EVIDENCE_ID": "27",
+        "EVIDENCE_SHA256": "e" * 64,
     }
+    for field in ("EVIDENCE_ID", "EVIDENCE_SHA256"):
+        result = subprocess.run(
+            ["bash", "-c", publish],
+            env={**env, field: "", "EXISTING": "", "RECOVER_DIGEST": ""},
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert not (tmp_path / "written").exists()
     for existing in (digest, "", "sha256:" + "b" * 64):
         result = subprocess.run(
             ["bash", "-c", publish],
@@ -621,6 +634,7 @@ esac
             check=False,
         )
         assert (result.returncode == 0) == (existing == digest)
+        assert b"stable-evidence " not in result.stdout
         assert not (tmp_path / "written").exists()
         result = subprocess.run(
             ["bash", "-c", promote],
@@ -631,6 +645,20 @@ esac
         assert (result.returncode == 0) == (existing == digest)
         assert (tmp_path / "promoted").exists() == (existing == digest)
         (tmp_path / "promoted").unlink(missing_ok=True)
+
+    original = subprocess.run(
+        ["bash", "-c", publish],
+        env={**env, "EXISTING": digest, "RECOVER_DIGEST": "", "RECOVER_IMAGE_ID": ""},
+        capture_output=True,
+        check=True,
+    )
+    receipts = [
+        line
+        for line in original.stdout.decode().splitlines()
+        if line.startswith("stable-evidence ")
+    ]
+    assert receipts == [f"stable-evidence 15 1 27 {'e' * 64} {'d' * 40} {image_id} v1.2.3 {digest}"]
+    assert not (tmp_path / "written").exists()
 
     # A failed final check must stop both kinds of registry writes.
     for script, existing in ((publish, ""), (promote, digest)):
