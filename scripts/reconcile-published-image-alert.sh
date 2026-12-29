@@ -61,27 +61,42 @@ if (( count == 1 )); then
   state="$(jq -er '.[0].state' <<<"$issues")"
   [[ "$number" =~ ^[1-9][0-9]*$ && ( "$state" == open || "$state" == closed ) ]]
 fi
-if (( HIGH + CRITICAL > 0 )); then
-  if [[ "$state" == closed ]]; then
-    gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
-  fi
-  if jq -e --arg identity "$identity" '.[0].body | contains($identity)' \
-      <<<"$issues" >/dev/null; then
-    echo 'The digest and findings are already recorded.'
-    exit 0
-  fi
-  printf '\n@eXPerience83 Review the new or changed findings for %s.\n' "$CHANNEL" >> "$body"
-  if [[ -z "$number" ]]; then
-    gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
-  else
-    # Commit the new fingerprint only after the notification succeeds.
-    gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
-      --body "@eXPerience83 Findings changed for $CHANNEL. Review run $GITHUB_RUN_ID."
-    gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-  fi
-elif [[ "$state" == open ]]; then
-  gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-  gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed
-else
+if (( HIGH + CRITICAL == 0 )) && [[ "$state" != open ]]; then
   echo 'No open actionable vulnerability alert; nothing to change.'
+  exit 0
+fi
+if [[ -z "$number" ]]; then
+  printf '\n@eXPerience83 Review the new or changed findings for %s.\n' "$CHANNEL" >> "$body"
+  gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
+  exit 0
+fi
+if [[ "$state" == closed ]]; then
+  gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
+fi
+
+# If a notification succeeded but the following edit failed, the body alone
+# cannot distinguish a retry from an intervening finding or a recurrence.
+previous="$(jq -c '.[0].body' <<<"$issues" | sha256sum | cut -d' ' -f1)"
+pending="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$number/comments?per_page=100" |
+  jq -r --arg previous "$previous" '
+    if length > 0 and all(.[]; type == "array") then
+      [ .[][] | select(.user.login == "github-actions[bot]")
+        | .body | capture("<!-- rescan-delivery:" + $previous + ":(?<id>[a-f0-9]{64}) -->").id
+      ] | last // "none"
+    else error("Incomplete comment history") end')"
+[[ "$pending" == none || "$pending" =~ ^[0-9a-f]{64}$ ]]
+if [[ "$pending" == none ]] && jq -e --arg identity "$identity" '.[0].body | contains($identity)' \
+    <<<"$issues" >/dev/null; then
+  echo 'The digest and findings are already recorded.'
+else
+  if [[ "$pending" != "$FINGERPRINT" ]]; then
+    change='Findings changed'
+    if (( HIGH + CRITICAL == 0 )); then change='No HIGH or CRITICAL findings remain in the scan'; fi
+    gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
+      --body "@eXPerience83 $change for $CHANNEL. Review run $GITHUB_RUN_ID. <!-- rescan-delivery:$previous:$FINGERPRINT -->"
+  fi
+  gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+fi
+if (( HIGH + CRITICAL == 0 )); then
+  gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed
 fi
