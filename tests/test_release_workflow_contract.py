@@ -121,11 +121,6 @@ def test_published_scan_reconciliation_requires_current_channel_evidence(tmp_pat
     version = evidence / "published-trivy-version.json"
     env = {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2", "CHANNEL": "stable"}
     check = script.split("export SCAN_ATTEMPT=")[0]
-    for token in ("42:1:stable", "42:2:edge", "42:2:stable"):
-        receipt.write_text(token)
-        version.write_text("{}")
-        result = subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=False)
-        assert result.returncode != 0
     version.write_text(
         json.dumps(
             {
@@ -139,7 +134,15 @@ def test_published_scan_reconciliation_requires_current_channel_evidence(tmp_pat
             }
         )
     )
+    for token in ("42:1:stable", "42:2:edge", "43:2:stable"):
+        receipt.write_text(token)
+        result = subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=False)
+        assert result.returncode != 0
+    receipt.write_text("42:2:stable")
     subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=True)
+    version.write_text("{}")
+    result = subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=False)
+    assert result.returncode != 0
 
 
 def test_expiring_image_admission():
@@ -208,11 +211,24 @@ def test_expiring_image_admission():
             patch.object(gate, "datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = now
+            read.return_value = [comment]
+            with patch.object(gate.time, "monotonic", side_effect=[0, 299, 300]):
+                rejected(lambda: run(recheck=False))
+            read.side_effect = gate.TemporaryUnavailable(301)
+            rejected(lambda: run(recheck=False))
+            read.side_effect = None
             read.return_value = [comment, comment]
             rejected(lambda: run(recheck=False))
             outsider = {**comment, "user": {**comment["user"], "id": 0}}
-            read.return_value = [outsider, comment]
-            run(recheck=False)
+            with patch.object(gate.time, "sleep") as pause:
+                read.side_effect = [
+                    TimeoutError(),
+                    gate.TemporaryUnavailable(20),
+                    [outsider, comment],
+                ]
+                run(recheck=False)
+                assert [call.args for call in pause.call_args_list] == [(15,), (20,)]
+            read.side_effect = None
             read.return_value = comment
             run()
             for changed in (
