@@ -112,8 +112,13 @@ def test_published_scan_reconciliation_requires_current_channel_evidence(tmp_pat
     jobs = _mapping(_workflow(EDGE_PATH.with_name("rescan-published-image.yml"))["jobs"], "jobs")
     job = _mapping(jobs["reconcile-alert"], "reconciliation")
     condition = str(job["if"])
-    _assert_contains(condition, "refs/heads/main", "!cancelled()", "result == 'failure'")
-    assert "pull_request" not in condition
+    # Pin the complete writer guard, including the comparison and its grouping.
+    assert " ".join(condition.split()) == (
+        "${{ github.ref == 'refs/heads/main' && "
+        "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
+        "!cancelled() && (needs.published-image-audit.result == 'success' || "
+        "needs.published-image-audit.result == 'failure') }}"
+    )
     script = _script_containing(job, "published-scan-complete.txt")
     evidence = tmp_path / "evidence"
     evidence.mkdir()
@@ -253,7 +258,12 @@ def test_expiring_image_admission():
             ):
                 read.return_value = {**comment, **changed}
                 rejected(run)
-            rejected(lambda: gate.decision(comment, digest, datetime.fromisoformat(expiry)))
+            read.return_value = comment
+            clock.now.return_value = datetime.fromisoformat(expiry)
+            with pytest.raises(ValueError, match="expired"):
+                run()
+            clock.now.return_value = now
+            run()
             rejected(
                 lambda: gate.decision(
                     {**comment, "body": comment["body"].split(" because")[0]}, digest, now
