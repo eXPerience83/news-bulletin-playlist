@@ -241,6 +241,23 @@ def differences(candidate, policy):
     return changes
 
 
+def check_digest_refresh(candidate, policy, previous):
+    """Only the reference may move in a mechanical, same-tag refresh."""
+    old = previous["base"]
+    new = policy["base"]
+    if old == new and candidate["bases"] == [old] * 2:
+        return
+    tag = old.split("@")[0]
+    if new.split("@")[0] != tag or any(base.split("@")[0] != tag for base in candidate["bases"]):
+        return
+    require(re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", new), "Expected a pinned Python digest")
+    expected = {**previous, "base": new}
+    require(policy == expected, "Python digest refresh also changed reviewed evidence")
+    changes = differences(candidate, expected)
+    require(not changes, f"Python digest refresh {old} -> {new} changed content: {changes}")
+    print(f"Python digest refresh {old} -> {new}: reviewed content matches")
+
+
 def write_inventory(out, candidate):
     """Preserve Container's evidence format and add the actual ordered layers."""
     out.mkdir(parents=True, exist_ok=True)
@@ -365,12 +382,14 @@ def main():
     image = sys.argv[1]
     publish = len(sys.argv) == 4 and sys.argv[2] == "publish"
     require(
-        publish or len(sys.argv) == 2 or (len(sys.argv) == 4 and sys.argv[2] == "inventory"),
-        "Usage: IMAGE [publish IMAGE_ID | inventory OUT]",
+        publish or len(sys.argv) == 2 or (len(sys.argv) in (4, 5) and sys.argv[2] == "inventory"),
+        "Usage: IMAGE [publish IMAGE_ID | inventory OUT [REVIEWED_POLICY]]",
     )
     candidate = capture(image, Path.cwd(), policy, sys.argv[3] if publish else None)
-    if len(sys.argv) == 4 and not publish:
+    if len(sys.argv) >= 4 and not publish:
         write_inventory(Path(sys.argv[3]), candidate)
+        if len(sys.argv) == 5:
+            check_digest_refresh(candidate, policy, json.loads(Path(sys.argv[4]).read_text()))
     changes = differences(candidate, policy)
     for change in changes:
         print(change, file=sys.stderr)
