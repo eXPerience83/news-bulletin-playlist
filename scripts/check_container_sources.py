@@ -250,6 +250,7 @@ def check_digest_refresh(candidate, policy, previous):
     tag = old.split("@")[0]
     if new.split("@")[0] != tag or any(base.split("@")[0] != tag for base in candidate["bases"]):
         return
+    require(re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", new), "Expected a pinned Python digest")
     expected = {**previous, "base": new}
     require(policy == expected, "Python digest refresh also changed reviewed evidence")
     changes = differences(candidate, expected)

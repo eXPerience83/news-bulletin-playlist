@@ -115,6 +115,11 @@ def test_python_digest_refresh_uses_previous_evidence(reviewed) -> None:
     old = policy["base"].split("@")[0] + "@sha256:" + "a" * 64
     previous = {**policy, "base": old}
     sources.check_digest_refresh(candidate, policy, previous)
+    unpinned = old.split("@")[0]
+    with pytest.raises(ValueError, match="pinned Python digest"):
+        sources.check_digest_refresh(
+            {**candidate, "bases": [unpinned] * 2}, {**policy, "base": unpinned}, previous
+        )
     with pytest.raises(ValueError, match="Base or inherited layers"):
         sources.check_digest_refresh(candidate, previous, previous)
     candidate["bases"][0] = old
