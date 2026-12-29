@@ -119,7 +119,8 @@ jobs:
             (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
             (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
             (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/news-candidate-trivy-version.json" >/dev/null
-          bash scripts/check-image-vulnerabilities.sh enforce news-bulletin-playlist:ci "$report"
+          bash scripts/check-image-vulnerabilities.sh baseline news-bulletin-playlist:ci "$report" \
+            "$(cat "$RUNNER_TEMP/news-candidate-image-id.txt")"
 
       - name: Upload candidate security evidence
         if: always()

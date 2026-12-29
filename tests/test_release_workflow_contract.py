@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -81,9 +83,15 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
         assert result.returncode != 0, key
 
     names = [step.get("name") for step in steps]
-    gate = names.index("Enforce fixable-critical image vulnerability policy before registry login")
-    assert gate < names.index("Log in to GHCR")
+    gate = names.index("Enforce critical image vulnerability policy before registry login")
+    assert (
+        names.index("Collect exact publication scan evidence")
+        < names.index("Upload publication vulnerability evidence")
+        < gate
+        < names.index("Log in to GHCR")
+    )
     audit = str(steps[gate]["run"])
+    assert steps[gate]["env"]["CRITICAL_REVIEW_ISSUE"] == "${{ inputs.critical_review_issue }}"
     _assert_contains(
         audit,
         "publication-vulnerabilities.json",
@@ -92,6 +100,175 @@ def test_publication_requires_fresh_owner_and_exact_scan(channel: str) -> None:
     )
     publish = _script_containing(_publish_job(workflow), "local_id=")
     _assert_contains(publish, "publication-image-id.txt", "docker image inspect", '= "$local_id"')
+    _assert_contains(publish, ' "$local_id" --recheck')
+    assert (
+        publish.index("imagetools inspect")
+        < publish.index("--recheck")
+        < publish.index("docker push")
+    )
+
+
+def test_published_scan_reconciliation_requires_current_channel_evidence(tmp_path: Path):
+    jobs = _mapping(_workflow(EDGE_PATH.with_name("rescan-published-image.yml"))["jobs"], "jobs")
+    job = _mapping(jobs["reconcile-alert"], "reconciliation")
+    condition = str(job["if"])
+    # Pin the complete writer guard, including the comparison and its grouping.
+    assert " ".join(condition.split()) == (
+        "${{ github.ref == 'refs/heads/main' && "
+        "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
+        "!cancelled() && (needs.published-image-audit.result == 'success' || "
+        "needs.published-image-audit.result == 'failure') }}"
+    )
+    script = _script_containing(job, "published-scan-complete.txt")
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    receipt = evidence / "published-scan-complete.txt"
+    version = evidence / "published-trivy-version.json"
+    env = {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2", "CHANNEL": "stable"}
+    check = script.split("export SCAN_ATTEMPT=")[0]
+    version.write_text(
+        json.dumps(
+            {
+                "Version": "1",
+                "VulnerabilityDB": {
+                    "Version": 2,
+                    "UpdatedAt": "a",
+                    "DownloadedAt": "b",
+                    "NextUpdate": "c",
+                },
+            }
+        )
+    )
+    for token in ("42:1:stable", "42:2:edge", "43:2:stable"):
+        receipt.write_text(token)
+        result = subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=False)
+        assert result.returncode != 0
+    receipt.write_text("42:2:stable")
+    subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=True)
+    version.write_text("{}")
+    result = subprocess.run(["bash", "-c", check], cwd=tmp_path, env=env, check=False)
+    assert result.returncode != 0
+
+
+def test_expiring_image_admission():
+    import os
+    import tempfile
+    from datetime import datetime, timedelta
+    from unittest.mock import patch
+
+    from scripts import critical_admission as gate
+
+    repo = "eXPerience83/fixture"
+    source = "a" * 40
+    workflow = f"{repo}/.github/workflows/publish.yml@refs/heads/main"
+    images = {"candidate": ["sha256:" + "b" * 64, "c" * 64]}
+    scope = {
+        "repository": repo,
+        "workflow": workflow,
+        "policy": source,
+        "source": source,
+        "run": "123",
+        "attempt": 1,
+        "issue": "9",
+        "images": images,
+    }
+    now = datetime.now(UTC).replace(microsecond=0)
+    expiry = (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    digest = gate.fingerprint(scope)
+    comment = {
+        "id": 42,
+        "user": {"id": gate.OWNER_ID, "login": gate.OWNER, "type": "User"},
+        "author_association": "OWNER",
+        "issue_url": f"https://api.github.com/repos/{repo}/issues/9",
+        "body": f"Accept CRITICAL {digest} until {expiry} because synthetic test",
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+
+    def run(candidate=images, *, recheck=True):
+        gate.approve(repo, ("publish.yml",), source, candidate, issue="9", recheck=recheck)
+
+    def rejected(call):
+        try:
+            call()
+        except ValueError:
+            return
+        raise AssertionError("Unexpected approval")
+
+    with tempfile.TemporaryDirectory() as directory:
+        env = {
+            "RUNNER_TEMP": directory,
+            "GITHUB_REPOSITORY": repo,
+            "GITHUB_WORKFLOW_REF": workflow,
+            "GITHUB_WORKFLOW_SHA": source,
+            "GITHUB_SHA": source,
+            "GITHUB_RUN_ID": "123",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_ACTOR": gate.OWNER,
+            "GITHUB_ACTOR_ID": str(gate.OWNER_ID),
+            "GITHUB_TRIGGERING_ACTOR": gate.OWNER,
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_REF": "refs/heads/main",
+        }
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(gate, "read_comments") as read,
+            patch.object(gate, "datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = now
+            read.return_value = [comment]
+            with patch.object(gate.time, "monotonic", side_effect=[0, 299, 300]):
+                rejected(lambda: run(recheck=False))
+            read.side_effect = gate.TemporaryUnavailable(301)
+            rejected(lambda: run(recheck=False))
+            read.side_effect = None
+            read.return_value = [comment, comment]
+            rejected(lambda: run(recheck=False))
+            outsider = {**comment, "user": {**comment["user"], "id": 0}}
+            with patch.object(gate.time, "sleep") as pause:
+                read.side_effect = [
+                    TimeoutError(),
+                    gate.TemporaryUnavailable(20),
+                    [outsider, comment],
+                ]
+                run(recheck=False)
+                assert [call.args for call in pause.call_args_list] == [(15,), (20,)]
+            read.side_effect = None
+            read.return_value = comment
+            run()
+            for changed in (
+                {"candidate": ["sha256:" + "d" * 64, "c" * 64]},
+                {"candidate": ["sha256:" + "b" * 64, "d" * 64]},
+            ):
+                rejected(lambda changed=changed: run(changed))
+            for key, value in (
+                ("GITHUB_RUN_ATTEMPT", "2"),
+                ("GITHUB_RUN_ID", "124"),
+                ("GITHUB_ACTOR_ID", "0"),
+                ("GITHUB_REF", "refs/heads/other"),
+            ):
+                with patch.dict(os.environ, {key: value}):
+                    rejected(run)
+            for changed in (
+                {"user": None},
+                {"user": {**comment["user"], "id": 0}},
+                {"updated_at": expiry},
+                {"body": comment["body"] + "."},
+                {"issue_url": "other"},
+            ):
+                read.return_value = {**comment, **changed}
+                rejected(run)
+            read.return_value = comment
+            clock.now.return_value = datetime.fromisoformat(expiry)
+            with pytest.raises(ValueError, match="expired"):
+                run()
+            clock.now.return_value = now
+            run()
+            rejected(
+                lambda: gate.decision(
+                    {**comment, "body": comment["body"].split(" because")[0]}, digest, now
+                )
+            )
 
 
 def test_edge_publication_contract_is_locked() -> None:
@@ -134,6 +311,7 @@ def test_edge_publication_contract_is_locked() -> None:
         "local_id",
     )
     _assert_contains(pre_promote_guard, "branches/main", "SOURCE_SHA")
+    assert promote.index("--recheck") < promote.index("docker buildx imagetools create")
     _assert_contains(
         promote,
         'source_ref="${image}@${IMAGE_DIGEST}"',
@@ -184,7 +362,11 @@ def test_stable_publication_contract_is_locked() -> None:
     promote = _script_containing(publish, '--tag "${image}:stable-amd64"')
 
     assert publish_version.index(guard) < publish_version.index('docker push "$version_ref"')
-    assert guard + "\ndocker buildx imagetools create" in promote
+    assert (
+        promote.index(guard)
+        < promote.index("--recheck")
+        < promote.index("docker buildx imagetools create")
+    )
     _assert_contains(
         build,
         '--build-arg "SOURCE_REVISION=${SOURCE_SHA}"',
@@ -378,6 +560,27 @@ esac
     digest = "sha256:" + "a" * 64
     image_id = "sha256:" + "c" * 64
     (tmp_path / "publication-image-id.txt").write_text(image_id)
+    (tmp_path / "check-image-vulnerabilities.sh").write_bytes(
+        (STABLE_PATH.parents[2] / "scripts/check-image-vulnerabilities.sh").read_bytes()
+    )
+    (tmp_path / "publication-vulnerabilities.json").write_text(
+        json.dumps(
+            {
+                "SchemaVersion": 2,
+                "ArtifactType": "container_image",
+                "ArtifactName": "news-bulletin-playlist:stable-candidate",
+                "Metadata": {"ImageID": image_id},
+                "Results": [
+                    {"Class": "os-pkgs", "Packages": [{"Name": "libc6"}]},
+                    {
+                        "Class": "lang-pkgs",
+                        "Type": "python-pkg",
+                        "Packages": [{"Name": "Babel"}, {"Name": "Pillow"}],
+                    },
+                ],
+            }
+        )
+    )
     env = {
         "PATH": f"{tmp_path}:{Path(sys.executable).parent}:/usr/bin:/bin",
         "BLOCK": "0",
@@ -450,13 +653,12 @@ def test_stable_vulnerability_gate_precedes_registry_login() -> None:
     steps = _steps(_publish_job(_workflow(STABLE_PATH)))
     names = [step.get("name") for step in steps]
     scan = names.index("Scan the exact tested stable image for OS and Python vulnerabilities")
-    gate = names.index("Enforce fixable-critical image vulnerability policy before registry login")
+    gate = names.index("Enforce critical image vulnerability policy before registry login")
     assert names.index("Stop stable candidate") < scan < gate < names.index("Log in to GHCR")
     config = _mapping(steps[scan].get("with"), "Trivy inputs")
     assert config["image-ref"] == "news-bulletin-playlist:stable-candidate"
     assert config["cache"] == "false"
     assert _publish_job(_workflow(STABLE_PATH))["env"]["POLICY_SHA"] == "${{ github.workflow_sha }}"
-    script = str(steps[gate]["run"])
-    _assert_contains(
-        script, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"', "enforce"
-    )
+    evidence = str(steps[names.index("Collect exact publication scan evidence")]["run"])
+    _assert_contains(evidence, 'git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh"')
+    _assert_contains(str(steps[gate]["run"]), "enforce")
