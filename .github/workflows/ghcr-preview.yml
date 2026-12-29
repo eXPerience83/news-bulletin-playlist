@@ -1,0 +1,41 @@
+name: GHCR read-only preview
+
+on:
+  schedule:
+    - cron: "37 4 * * 3"
+  workflow_dispatch:
+    inputs:
+      channel_review:
+        description: "One-off channel review without an age threshold (read-only)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  preview:
+    if: >-
+      github.repository == 'eXPerience83/news-bulletin-playlist' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.actor_id == '16572400' &&
+      github.triggering_actor == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.15"
+      - name: Compare observed versions without issuing deletion approval
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CHANNEL_REVIEW: ${{ inputs.channel_review || 'false' }}
+        run: python3 -I scripts/ghcr_preview.py

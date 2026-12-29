@@ -22,30 +22,33 @@ concurrency:
 
 jobs:
   published-image-audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [edge, stable, beta]
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      validated: ${{ steps.result.outputs.validated }}
-      scan_attempt: ${{ steps.result.outputs.scan_attempt }}
-      image_ref: ${{ steps.image.outputs.ref }}
-      fixable_critical: ${{ steps.result.outputs.fixable_critical }}
-      critical: ${{ steps.result.outputs.critical }}
-      high: ${{ steps.result.outputs.high }}
-      fixable_high: ${{ steps.result.outputs.fixable_high }}
     steps:
       - name: Checkout audit scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Resolve and pull immutable public edge digest
+      - name: Resolve and pull the exact supported public image
         id: image
+        env:
+          CHANNEL: ${{ matrix.channel }}
         shell: bash
         run: |
           set -euo pipefail
           image=ghcr.io/experience83/news-bulletin-playlist
-          digest="$(docker buildx imagetools inspect "$image:edge-amd64" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          tag="$CHANNEL-amd64"
+          if [[ "$CHANNEL" == beta ]]; then
+            # This publisher uses an immutable version and source SHA, not a moving Beta alias.
+            tag=beta-0.3.0b1-fe54dc4d7f2e312380822e7d46250e0079b8c43c
+          fi
+          digest="$(docker buildx imagetools inspect "$image:$tag" --format '{{json .Manifest.Digest}}' | tr -d '"')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           ref="$image@$digest"
           docker pull --platform linux/amd64 "$ref"
@@ -72,6 +75,7 @@ jobs:
       - name: Check coverage and report actionable vulnerabilities
         shell: bash
         env:
+          CHANNEL: ${{ matrix.channel }}
           IMAGE_REF: ${{ steps.image.outputs.ref }}
         run: |
           set -euo pipefail
@@ -81,46 +85,35 @@ jobs:
             (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
             (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
             (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "$RUNNER_TEMP/published-trivy-version.json" >/dev/null
-          bash scripts/check-image-vulnerabilities.sh baseline "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
+          bash scripts/check-image-vulnerabilities.sh baseline "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/published-image-id.txt")"
+          curl --disable --proto '=https' --fail --silent --show-error --max-time 30 --max-filesize 10485760 \
+            https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json \
+            --output "$RUNNER_TEMP/kev.json"
+          printf '%s\n' "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$CHANNEL" > "$RUNNER_TEMP/published-scan-complete.txt"
 
       - name: Upload public image audit evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: published-image-security-${{ github.run_attempt }}
+          name: published-image-security-${{ github.run_attempt }}-${{ matrix.channel }}
           path: |
             ${{ runner.temp }}/published-image-ref.txt
             ${{ runner.temp }}/published-image-id.txt
             ${{ runner.temp }}/published-trivy-version.json
             ${{ runner.temp }}/published-image-vulnerabilities.json
+            ${{ runner.temp }}/kev.json
+            ${{ runner.temp }}/published-scan-complete.txt
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Record validated counts for alert reconciliation
-        id: result
-        shell: bash
-        run: |
-          set -euo pipefail
-          jq -er '[.Results[] | .Vulnerabilities[]?] |
-            "high=\(map(select(.Severity == "HIGH")) | length)",
-            "fixable_high=\(map(select(.Severity == "HIGH" and (.FixedVersion // "") != "")) | length)",
-            "critical=\(map(select(.Severity == "CRITICAL")) | length)",
-            "fixable_critical=\(map(select(.Severity == "CRITICAL" and (.FixedVersion // "") != "")) | length)"' \
-            "$RUNNER_TEMP/published-image-vulnerabilities.json" >> "$GITHUB_OUTPUT"
-          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
-          printf 'scan_attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          echo 'validated=true' >> "$GITHUB_OUTPUT"
-
-      - name: Enforce policy on scheduled or manual main runs
-        if: github.event_name != 'pull_request'
-        shell: bash
-        env:
-          IMAGE_REF: ${{ steps.image.outputs.ref }}
-        run: bash scripts/check-image-vulnerabilities.sh enforce "$IMAGE_REF" "$RUNNER_TEMP/published-image-vulnerabilities.json"
-
   reconcile-alert:
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [edge, stable, beta]
     needs: published-image-audit
-    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.published-image-audit.outputs.validated == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !cancelled() && (needs.published-image-audit.result == 'success' || needs.published-image-audit.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -132,14 +125,45 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - name: Download the exact channel and attempt evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: published-image-security-${{ github.run_attempt }}-${{ matrix.channel }}
+          path: evidence
       - name: Reconcile one published-image security issue
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SCAN_ATTEMPT: ${{ needs.published-image-audit.outputs.scan_attempt }}
-          IMAGE_REF: ${{ needs.published-image-audit.outputs.image_ref }}
-          HIGH: ${{ needs.published-image-audit.outputs.high }}
-          FIXABLE_HIGH: ${{ needs.published-image-audit.outputs.fixable_high }}
-          CRITICAL: ${{ needs.published-image-audit.outputs.critical }}
-          FIXABLE_CRITICAL: ${{ needs.published-image-audit.outputs.fixable_critical }}
-        run: bash scripts/reconcile-published-image-alert.sh
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -euo pipefail
+          test "$(cat evidence/published-scan-complete.txt)" = "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$CHANNEL"
+          jq -e '(.Version | type == "string" and length > 0) and
+            (.VulnerabilityDB.Version | type == "number" and . > 0) and
+            (.VulnerabilityDB.UpdatedAt | type == "string" and length > 0) and
+            (.VulnerabilityDB.NextUpdate | type == "string" and length > 0) and
+            (.VulnerabilityDB.DownloadedAt | type == "string" and length > 0)' "evidence/published-trivy-version.json" >/dev/null
+          export SCAN_ATTEMPT="$GITHUB_RUN_ATTEMPT"
+          export IMAGE_REF="$(cat evidence/published-image-ref.txt)"
+          report=evidence/published-image-vulnerabilities.json
+          bash scripts/check-image-vulnerabilities.sh baseline "$IMAGE_REF" "$report" \
+            "$(cat evidence/published-image-id.txt)"
+          jq -e '(.vulnerabilities | type == "array" and length > 0) and
+            ((.vulnerabilities | length) == .count) and
+            all(.vulnerabilities[]; .cveID | test("^CVE-[0-9]{4}-[0-9]{4,}$")) and
+            (([.vulnerabilities[].cveID] | unique | length) == .count)' evidence/kev.json >/dev/null
+          jq -cS --slurpfile kev evidence/kev.json --arg ref "$IMAGE_REF" '
+            ($kev[0].vulnerabilities | map(.cveID)) as $ids |
+            {ref: $ref, findings: [.Results[] | .Vulnerabilities[]? |
+              {id: .VulnerabilityID, package: .PkgName, installed: .InstalledVersion,
+               severity: .Severity, fixed: (.FixedVersion // ""),
+               exploited: (.VulnerabilityID as $id | $ids | index($id) != null)}] | sort | unique}
+          ' "$report" > evidence/findings.json
+          FINGERPRINT="$(sha256sum evidence/findings.json | cut -d' ' -f1)"
+          KNOWN="$(jq '[.findings[] | select(.exploited)] | length' evidence/findings.json)"
+          HIGH="$(jq '[.findings[] | select(.severity == "HIGH")] | length' evidence/findings.json)"
+          CRITICAL="$(jq '[.findings[] | select(.severity == "CRITICAL")] | length' evidence/findings.json)"
+          FIXABLE_HIGH="$(jq '[.findings[] | select(.severity == "HIGH" and .fixed != "")] | length' evidence/findings.json)"
+          FIXABLE_CRITICAL="$(jq '[.findings[] | select(.severity == "CRITICAL" and .fixed != "")] | length' evidence/findings.json)"
+          export FINGERPRINT KNOWN HIGH CRITICAL FIXABLE_HIGH FIXABLE_CRITICAL
+          bash scripts/reconcile-published-image-alert.sh

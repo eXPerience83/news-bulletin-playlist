@@ -3,6 +3,10 @@ name: Publish stable AMD64
 on:
   workflow_dispatch:
     inputs:
+      critical_review_issue:
+        description: "Optional issue for a live owner decision on this exact build"
+        required: false
+        type: string
       version:
         description: "Exact Docker version to publish or recover (vMAJOR.MINOR.PATCH)"
         required: true
@@ -165,7 +169,7 @@ jobs:
           cache: false
           cache-dir: ${{ runner.temp }}/trivy-cache
 
-      - name: Enforce fixable-critical image vulnerability policy before registry login
+      - name: Collect exact publication scan evidence
         shell: bash
         run: |
           set -euo pipefail
@@ -178,6 +182,29 @@ jobs:
           docker image inspect news-bulletin-playlist:stable-candidate --format '{{.Id}}' > "$RUNNER_TEMP/publication-image-id.txt"
           git rev-parse HEAD > "$RUNNER_TEMP/publication-source-revision.txt"
           git show "$POLICY_SHA:scripts/check-image-vulnerabilities.sh" > "$RUNNER_TEMP/check-image-vulnerabilities.sh"
+          git show "$POLICY_SHA:scripts/critical_admission.py" > "$RUNNER_TEMP/critical_admission.py"
+
+      - name: Upload publication vulnerability evidence
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stable-image-security
+          path: |
+            ${{ runner.temp }}/publication-vulnerabilities.json
+            ${{ runner.temp }}/publication-trivy-version.json
+            ${{ runner.temp }}/publication-image-id.txt
+            ${{ runner.temp }}/publication-source-revision.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Enforce critical image vulnerability policy before registry login
+        env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
           bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
             "$(cat "$RUNNER_TEMP/publication-image-id.txt")"
 
@@ -192,19 +219,6 @@ jobs:
           cp Dockerfile "$RUNNER_TEMP/Dockerfile"
           (cd "$RUNNER_TEMP" && bash check-container-sources.sh news-bulletin-playlist:stable-candidate publish "$(cat "$RUNNER_TEMP/publication-image-id.txt")")
 
-      - name: Upload publication vulnerability evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: stable-image-security
-          path: |
-            ${{ runner.temp }}/publication-vulnerabilities.json
-            ${{ runner.temp }}/publication-trivy-version.json
-            ${{ runner.temp }}/publication-image-id.txt
-            ${{ runner.temp }}/publication-source-revision.txt
-          if-no-files-found: warn
-          retention-days: 7
-
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -214,8 +228,14 @@ jobs:
 
       - name: Publish or reuse immutable version tag
         id: version
+        env:
+          EVIDENCE_ID: ${{ steps.evidence.outputs.artifact-id }}
+          EVIDENCE_SHA256: ${{ steps.evidence.outputs.artifact-digest }}
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
+          [[ "$EVIDENCE_ID" =~ ^[1-9][0-9]*$ && "$EVIDENCE_SHA256" =~ ^[a-f0-9]{64}$ ]]
           image="${IMAGE_NAME}"
           version_ref="${image}:${VERSION}"
           local_id="$(cat "$RUNNER_TEMP/publication-image-id.txt")"
@@ -244,6 +264,8 @@ jobs:
             fi
             python -I "$RUNNER_TEMP/check_stable_release.py"
             docker tag news-bulletin-playlist:stable-candidate "$version_ref"
+            bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+              "$local_id" --recheck
             docker push "$version_ref"
             digest="$(docker buildx imagetools inspect "$version_ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -260,11 +282,19 @@ jobs:
             exit 1
           fi
 
+          # A recovery may have its own scan, but cannot originate new recovery evidence.
+          if [[ -z "$RECOVER_DIGEST" ]]; then
+            printf 'stable-evidence %s %s %s %s %s %s %s %s\n' \
+              "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EVIDENCE_ID" "$EVIDENCE_SHA256" \
+              "$SOURCE_SHA" "$local_id" "$VERSION" "$digest"
+          fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "version_ref=$version_ref" >> "$GITHUB_OUTPUT"
 
       - name: Promote exact digest to stable aliases
         env:
+          CRITICAL_REVIEW_ISSUE: ${{ inputs.critical_review_issue }}
+          PUBLICATION_SOURCE_SHA: ${{ inputs.source_sha }}
           IMAGE_DIGEST: ${{ steps.version.outputs.digest }}
           VERSION_REF: ${{ steps.version.outputs.version_ref }}
         run: |
@@ -278,6 +308,8 @@ jobs:
           fi
 
           python -I "$RUNNER_TEMP/check_stable_release.py"
+          bash "$RUNNER_TEMP/check-image-vulnerabilities.sh" enforce news-bulletin-playlist:stable-candidate "$RUNNER_TEMP/publication-vulnerabilities.json" \
+            "$(cat "$RUNNER_TEMP/publication-image-id.txt")" --recheck
           docker buildx imagetools create \
             --prefer-index=false \
             --tag "${image}:stable" \

@@ -212,10 +212,23 @@ def differences(candidate, policy):
         for key in sorted(expected.keys() | actual.keys()):
             if actual.get(key) != expected.get(key):
                 before, after = expected.get(key), actual.get(key)
-                if group == "packages":
-                    changes.append(f"{key}: {before} -> {after}")
+                if key not in expected or key not in actual:
+                    action = "Added" if key not in expected else "Removed"
+                    changes.append(f"{action} {group} {key}: {before} -> {after}")
+                elif group == "packages":
+                    fields = (
+                        "binary version",
+                        "architecture",
+                        "source",
+                        "source version",
+                        "notice SHA-256",
+                    )
+                    for label, old, new in zip(fields, before, after, strict=True):
+                        if old != new:
+                            changes.append(f"{key} {label}: {old} -> {new}")
                 else:
-                    changes.append(f"Changed runtime file {key}: {before} -> {after}")
+                    label = "license notice" if ".dist-info/licenses/" in key else "runtime file"
+                    changes.append(f"Changed {label} {key}: {before} -> {after}")
     for name, fields in candidate["links"].items():
         for field, raw in zip(("built_using", "static_built_using"), fields, strict=True):
             expected = policy[field] if name == "sqv" else []
@@ -224,7 +237,7 @@ def differences(candidate, policy):
                 ", ".join(f"{p} (= {v})" for p, v in actual) != ", ".join(sorted(raw.split(", ")))
                 or [f"{p} {v}" for p, v in actual] != expected
             ):
-                changes.append(f"Changed {name} {field}")
+                changes.append(f"Changed {name} {field}: {expected} -> {raw}")
     return changes
 
 
